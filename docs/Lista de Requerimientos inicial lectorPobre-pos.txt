@@ -1,0 +1,30 @@
+REQUERIMIENTOS DEL SISTEMA lectorPobre-pos
+
+1. El sistema deberá ser capaz de exportar un csv que el panel de control de lectorPobre-catalog deberá poder leer para actualizar el stock automáticamente. 
+2. El sistema deberá tener soporte de lectura de csv para la creación automatizada de nuevos productos para el pos de forma más sencilla y rápida.
+3. El sistema deberá permitir crear nuevos productos de forma manual uno por uno. 
+4. El sistema deberá permitir la creación de tickets de los clientes, a modo de notas de lo que se compro. 
+5. El sistema deberá almacenar esos tickets en un historial 
+6. El sistema deberá rescatar los precios del catálogo web y hacer el cálculo de la nota total del cliente aproximada de acuerdo a los productos de cada ticket. 
+7. El sistema deberá permitir tener activos al mismo tiempo varios tickets de diferentes o del mismo cliente. 
+8. El sistema deberá contar con un sistema de corte, o de cambio de sesión, únicamente para la limpieza de tickets, el calculo final de lo vendido, con la s ganancias en bruto y las ganancias netas (con el campo que se definió de cuánto cuesta producir un articulo)
+9. El sistema deberá salvaguardar los tickets de sesiones anteriores por lo menos durante dos meses de forma predeterminada, en una memoria aparte del historial, permitiendo acceder a ella para borrar la memoria de sesiones de trabajo anteriores.
+10. El sistema deberá poder mostrar los tickets detallados de las sesiones anteriores mientras no se hayan borrado. 
+11. El sistema deberá contar con opciones de pago, únicamente para el conteo del balance final, no se realiza el pago desde el sistema.
+12. El sistema deberá contar con la opción de pago en efectivo. 
+13. El sistema deberá contar con la opción de pago con tarjeta
+14. El sistema deberá contar con la opción de pago con terminal (descontando por defecto ese 5% de comisión)
+15. En el balance final el sistema deberá mostrar cuánto fue la cantidad especifica de dinero ganado en bruto divido por el tipo de pago. Considerando que el balance de la venta total bruta no incluir lo que se pago con tarjeta o terminal (esto porque al hacer el conteo del dinero en físico no se debe generar descuadre). 
+16. El sistema no imprime tickets
+17. El sistema no cuenta con un sistema de roles ni de seguridad de sesión porque es un programa local. 
+18. El sistema permite convertir en PDF sencillo un ticket por si el cliente lo solicita de forma digital. 
+19. El sistema deberá permitir añadir artículos al ticket de uno en uno, o varios al mismo tiempo, dependiendo del stock disponible. 
+20. El sistema deberá permitir eliminar artículos de un ticket mientras este no se ha confirmado. Tanto de uno en uno como limpiar el ticket por completo. 
+21. El sistema deberá permitir cancelar, eliminando el ticket y dando la decisión si se desea o no recuperar el stock de los artículos, esto por si se comenten errores en la captura de un ticket.
+22. El sistema deberá permitir el guardado de la fecha y hora de los tickets en el UI y en el mismo ticket (al igual que en su exportación a PDF simple).
+23. El sistema deberá ser seguro
+24. El sistema deberá esta optimizado tanto en consumo de memoria RAM como en consumo de memoria de almacenamiento. 
+25. El sistema deberá usable y mantenible.
+26. El sistema debe de contar con buenas prácticas de UI/UX así como de IHC para permitir la mayor usabilidad a los usuarios. 
+27. El sistema deberá contar con un buscador de artículos y categorías (se pueden reutilizar lo que se tiene en la web en cuanto la lógica y solo adaptar la UI/UX) para facilitar la búsqueda de artículos para agregarlos. 
+28. La selección de los artículos para el ticket deberá hacerse desde un selector de artículos, no desde un buscador en el ticket, mostrando una preview de una imagen optimizada del articulo para evitar confusiones con artículos similares 
