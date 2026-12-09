@@ -1,6 +1,6 @@
-# Plan de Implementación Paso a Paso — `lectorpobre-pos` (v1.1)
+# Plan de Implementación Paso a Paso — `lectorpobre-pos` (v1.2)
 
-> **Versión:** 1.1 · **Fecha:** 2026-12-09  
+> **Versión:** 1.2 · **Fecha:** 2026-12-09  
 > **Alineado con:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (`v1.2`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.2`) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) (`v2.2`) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) (`v2.2`) · [`DEVELOPMENT_GUIDELINES.md`](DEVELOPMENT_GUIDELINES.md) (`v1.2`) · `agent-config/`  
 > **Audiencia:** Desarrollador principal y agentes de codificación IA (Hydrogen, Neon, etc.).  
 > **Principio rector:** **Infraestructura GitHub/CI/Releases/SonarCloud primero → scaffolding, scripts automáticos y docs → entorno Android `.apk` → desarrollo POS Mobile-First + Tableta hasta `.apk` productivo → Modo Demo Web y hosting al final.**
@@ -246,18 +246,24 @@ on:
     tags:
       - 'v*.*.*'
 
+# Menor privilegio a nivel global; escritura acotada solo al job que publica el Release
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
   build-and-release-apk:
     name: Build & Publish Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -271,9 +277,15 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+      - name: Verify no test files inside src/
+        run: |
+          if find src -type f \( -name '*.spec.ts' -o -name '*.test.ts' \) | grep -q .; then
+            echo "Error: se encontraron archivos de prueba dentro de src/ (deben vivir en tests/)."
+            exit 1
+          fi
       - run: pnpm exec vue-tsc --noEmit
       - run: pnpm lint
-      - run: pnpm exec vitest run
+      - run: pnpm run test:coverage
       - run: pnpm build
 
       - uses: actions/setup-java@v4
@@ -290,9 +302,11 @@ jobs:
       - name: Build Debug APK (MVP / si aún no hay keystore en Secrets)
         if: ${{ vars.USE_SIGNED_RELEASE != 'true' }}
         working-directory: android
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../lectorpobre-pos-${{ github.ref_name }}-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "../lectorpobre-pos-${TAG_NAME}-debug.apk"
 
       - name: Build & Sign Release APK (Producción)
         if: ${{ vars.USE_SIGNED_RELEASE == 'true' }}
@@ -312,7 +326,10 @@ jobs:
 
       - name: Rename Signed APK
         if: ${{ vars.USE_SIGNED_RELEASE == 'true' }}
-        run: cp "${{ steps.sign_app.outputs.signedReleaseFile }}" "lectorpobre-pos-${{ github.ref_name }}.apk"
+        env:
+          TAG_NAME: ${{ github.ref_name }}
+          SIGNED_APK: ${{ steps.sign_app.outputs.signedReleaseFile }}
+        run: cp "${SIGNED_APK}" "lectorpobre-pos-${TAG_NAME}.apk"
 
       - name: Generate SHA256 Checksum
         run: sha256sum lectorpobre-pos-*.apk > SHA256SUMS.txt
@@ -329,7 +346,10 @@ jobs:
             SHA256SUMS.txt
 ```
 
-> **Ventaja del flag `vars.USE_SIGNED_RELEASE`:** Al inicio puedes publicar releases de prueba (`v0.1.0-alpha.1` / `v0.1.0`) entregando `lectorpobre-pos-v0.1.0-debug.apk` sin configurar secretos todavía; cuando vayas a instalar el `.apk` definitivo en el taller, agregas los 4 *Secrets* y creas la variable de repositorio `USE_SIGNED_RELEASE=true` en **Settings → Secrets and variables → Actions → Variables** sin modificar el workflow.
+> **Ventajas y endurecimiento de `.github/workflows/release.yml`:**
+> - **Anti-*script injection*:** `${{ github.ref_name }}` y `${{ steps.sign_app.outputs.signedReleaseFile }}` nunca se interpolan directo dentro de `run:`; se pasan por `env:` (`TAG_NAME`, `SIGNED_APK`).
+> - **Pinning SHA en producción:** Al configurar el repo definitivo, fija también por commit SHA completo (como en `pnpm/action-setup`) los Actions externos `android-actions/setup-android`, `gradle/actions/setup-gradle`, `r0adkll/sign-android-release` y `softprops/action-gh-release`.
+> - **Flag `vars.USE_SIGNED_RELEASE`:** Al inicio puedes publicar releases de prueba (`v0.1.0-alpha.1` / `v0.1.0`) entregando `lectorpobre-pos-v0.1.0-debug.apk` sin secretos; cuando instales el `.apk` definitivo en el taller, agrega los 4 *Secrets* y crea la variable `USE_SIGNED_RELEASE=true` en **Settings → Secrets and variables → Actions → Variables** sin editar el workflow.
 
 #### C. Extensiones recomendadas en Antigravity / VS Code y cómo instalarlas
 
@@ -360,7 +380,19 @@ code --install-extension qwtel.sqlite-viewer
 
 ### 2.5 Tubería de CI/CD en `.github/workflows/ci.yml`
 
-Siguiendo las lecciones aprendidas de `lectorPobre-catalog` (incluyendo la optimización de Playwright en `ubuntu-24.04` con caché de Chromium y Gitleaks verificado por SHA256), crea `.github/workflows/ci.yml` desde Fase 0 (inicialmente fallarán/se omitirán checks hasta crear `package.json` en Fase 1):
+#### A. Buenas prácticas obligatorias en archivos `.yml` (heredadas de `lectorPobre-catalog`)
+1. **Menor privilegio (`permissions`):** declarar `permissions: contents: read` en la raíz de `ci.yml` y `release.yml`, otorgando `contents: write` únicamente al job específico que publica el GitHub Release.
+2. **Pinning por SHA en Actions de terceros:** fijar por commit SHA completo + comentario de versión (`pnpm/action-setup@fe02b34... # v4.0.0`, `SonarSource/sonarqube-scan-action@0303d6b... # v5.0.0`, y fijar igualmente los Actions de Android/Release al congelarlos en `main`). En instalaciones globales puntuales de CLI (si se añade algún workflow auxiliar como `lighthouse.yml`), usar `--ignore-scripts`.
+3. **Runners estables y `timeout-minutes` en todos los jobs:** usar `runs-on: ubuntu-24.04` (evita `ubuntu-latest` / Ubuntu 26.04 `resolute`, donde `apt-get` en Playwright provocaba cancelaciones por tiempo) y asignar `timeout-minutes` explícito a **cada job** (`10` en calidad/seguridad/Sonar/E2E; `20` en Gradle/APK).
+4. **Disparadores en ramas de trabajo + concurrencia:** incluir `'*-*'` y `'*/**'` en `on.push.branches` junto con `concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }` para validar cada rama `feat/*` o `fix/*` desde el primer push sin desperdiciar minutos.
+5. **Node 24 para Actions + historial completo (`fetch-depth: 0`):** definir `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true` y exigir `fetch-depth: 0` tanto en `security-scan` (Gitleaks sobre todo el historial Git) como en `sonarcloud` (cálculo exacto de *New Code* y cobertura nueva).
+6. **Integridad criptográfica y anti-*script injection*:** descargar binarios como Gitleaks forzando TLS `>= 1.2` (`curl --proto "=https" --tlsv1.2`) y validando su hash con `sha256sum -c -` antes de ejecutar; nunca interpolar `${{ github.ref_name }}` ni outputs externos directo en `run:` (pasarlos siempre vía `env:`).
+7. **Caché de Playwright sin `--with-deps`:** cachear `~/.cache/ms-playwright` con `actions/cache@v4` usando clave `playwright-chromium-ubuntu-24.04-${{ hashFiles('pnpm-lock.yaml') }}`, condicionar `if: steps.playwright-cache.outputs.cache-hit != 'true'` y ejecutar `pnpm exec playwright install chromium` (sin `--with-deps`).
+8. **Reglas YAML de `.github/release.yml`:** cero tabulaciones (`tabs: false`), comodín `"*"` siempre entrecomillado y recordar que GitHub aplica `.github/release.yml` una vez fusionado en `main`.
+
+#### B. Contenido de `.github/workflows/ci.yml`
+
+Siguiendo todas las prácticas anteriores, crea `.github/workflows/ci.yml` desde Fase 0 (con guardas seguras para `e2e-smoke` y `android-apk-build` durante Fase 0/1):
 
 ```yaml
 name: CI — Quality, Security & APK
@@ -370,6 +402,8 @@ on:
     branches:
       - main
       - develop
+      - '*-*'
+      - '*/**'
   pull_request:
     branches:
       - main
@@ -389,6 +423,7 @@ jobs:
   quality-and-tests:
     name: quality-and-tests
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -401,6 +436,12 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
+      - name: Verify no test files inside src/
+        run: |
+          if find src -type f \( -name '*.spec.ts' -o -name '*.test.ts' \) | grep -q .; then
+            echo "Error: se encontraron archivos de prueba dentro de src/ (deben vivir en tests/)."
+            exit 1
+          fi
       - name: TypeScript typecheck (vue-tsc)
         run: pnpm exec vue-tsc --noEmit
       - name: ESLint (Flat Config + Hexagonal boundary)
@@ -419,6 +460,7 @@ jobs:
   security-scan:
     name: security-scan
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -446,6 +488,7 @@ jobs:
     name: sonarcloud
     needs: [quality-and-tests]
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
@@ -524,7 +567,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-> Nota: las guardas `hashFiles('tests/e2e/*.spec.ts') != ''` y `hashFiles('android/gradlew') != ''` evitan fallos en Fase 0/1 mientras se crean los módulos y el proyecto `android/`. Una vez creado `tests/e2e/`, elimina esa guarda si quieres ejecución obligatoria en `main`.
+> Nota: las guardas `hashFiles('tests/e2e/*.spec.ts') != ''` y `hashFiles('android/gradlew') != ''` evitan fallos en Fase 0/1 mientras se crean los módulos y el proyecto `android/`. Una vez creados `tests/e2e/` y `android/`, elimina ambas guardas para ejecución incondicional.
 
 ---
 
@@ -682,11 +725,20 @@ Crea o completa dentro del repositorio antes de programar lógica:
 - **Rama sugerida:** `feat/sqlite-3fn-adapters`
 - **Requisitos cubiertos:** `RF-01`..`RF-04`, `RF-08`..`RF-14`, `RF-17`..`RF-25`, `RNF-01`, `RNF-03`, `RNF-04`, `RNF-05`, `RNF-06`, `RNF-07`, `RNF-09`, `RNF-10`
 
+> **Guía obligatoria de implementación SQL (`docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` v2.2):**
+> Antes de escribir **una sola línea de SQL o repositorio**, todo agente IA debe leer y seguir literalmente [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md):
+> - **§2 (Paso 1):** mapeo campo por campo desde Sanity NoSQL (`category`, `subcategory`, `product`, `productVariant`, `variantAttribute`) hacia SQLite.
+> - **§3 y §4 (Pasos 2–3):** diagrama ER completo (16 tablas), invariante de variante implícita `is_default = 1` y auditoría de normalización 1FN/2FN/3FN (snapshots históricos permitidos en `ticket_items`).
+> - **§5 (Paso 4):** script DDL exacto de `001_initial_schema.sql`, las 2 vistas (`v_variant_available_stock`, `v_ticket_totals`), los 3 triggers padre-hija de subcategorías e índices únicos (`idx_unique_default_variant`, `UNIQUE (ticket_id, variant_id)`).
+> - **§6 (Paso 5):** consultas SQL de referencia y flujos transaccionales ACID (`BEGIN IMMEDIATE`, `upsertTicketItem`, confirmación, cancelación con `restoreStock`, corte y purga).
+> - **§7 y §8 (Pasos 6–7):** puente CSV `P6.5-C` v2, respaldo `PRAGMA wal_checkpoint(TRUNCATE)` + `PRAGMA integrity_check` y aislamiento físico de Modo Demo.
+> - **Regla estricta:** prohibido inventar nombres de tablas, columnas, vistas, índices o triggers distintos a los definidos en [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md).
+
 #### Archivos a crear
 1. **Esquema y migraciones en `src/database/`:**
-   - `migrations/001_initial_schema.sql`: definición completa de las **16 tablas en 3FN** (`categories`, `subcategories`, `products`, `product_variants`, `variant_attributes`, `product_subcategories`, `product_keywords`, `payment_methods`, `work_sessions`, `tickets`, `ticket_items`, `session_cuts`, `session_cut_breakdowns`, `inventory_movements`, `sync_logs`, `app_settings`), **2 vistas** (`v_variant_available_stock`, `v_ticket_totals`), **3 triggers** padre-hija de subcategorías (`INSERT`/`UPDATE` + limpieza al cambiar categoría), índice único parcial `idx_unique_default_variant` (`is_default = 1`), **`UNIQUE (ticket_id, variant_id)`** en `ticket_items`, `CHECK (status != 'confirmed' OR payment_method_code IS NOT NULL)` en `tickets`, y semillas iniciales (`payment_methods`: `cash` 0 bps, `transfer` 0 bps, `terminal` 500 bps; `app_settings`: `last_ticket_seq = '0'`, `low_stock_threshold = '3'`).
+   - `migrations/001_initial_schema.sql`: definición exacta según §5 de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (**16 tablas en 3FN**: `categories`, `subcategories`, `products`, `product_variants`, `variant_attributes`, `product_subcategories`, `product_keywords`, `payment_methods`, `work_sessions`, `tickets`, `ticket_items`, `session_cuts`, `session_cut_breakdowns`, `inventory_movements`, `sync_logs`, `app_settings`; **2 vistas** `v_variant_available_stock` y `v_ticket_totals`; **3 triggers**; índice único parcial `idx_unique_default_variant`; **`UNIQUE (ticket_id, variant_id)`**; `CHECK` y semillas iniciales).
    - `migrationRunner.ts`: ejecuta al abrir BD: si `PRAGMA user_version === 0`, corre `PRAGMA auto_vacuum = INCREMENTAL;` **antes** de `WAL` y **fuera de transacción**; aplica siempre `PRAGMA foreign_keys = ON;`, `WAL`, `synchronous = NORMAL`, `busy_timeout = 5000`; corre migraciones pendientes *forward-only* incrementando `user_version`.
-   - `repositories/` (100 % SQL parametrizado con `?`, sin `BLOB`s):
+   - `repositories/` (100 % SQL parametrizado con `?` siguiendo §6 de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`, sin `BLOB`s):
      - `productRepository.ts`: CRUD manual `pos_only`, creación automática de variante implícita `is_default = 1` en productos simples, alta/edición multi-variante con atributos 3FN y actualización de caché de miniatura sin duplicar descargas cuando hereda del padre.
      - `ticketRepository.ts`: `createDraftTicket` (folio monotónico vía `last_ticket_seq`), `upsertTicketItem` (`ON CONFLICT(ticket_id, variant_id)`), `removeTicketItem`, `clearDraftTicket`, `confirmTicket` en `BEGIN IMMEDIATE` (valida cupo con `WHERE stock >= ?`, congela `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot`, `unit_cost_cents_snapshot`, descuenta `product_variants.stock`, registra `inventory_movements` `'ticket_sale'`), `cancelConfirmedTicket` (decisión explícita `restoreStock`: `'ticket_cancel_restore'` vs `'ticket_cancel_no_restore'`).
      - `inventoryRepository.ts`: `adjustVariantStock` (`restock` / `manual_adjust` + Kardex), consultas por variante y listado de movimientos.
@@ -700,13 +752,13 @@ Crea o completa dentro del repositorio antes de programar lógica:
    - `capacitor/CapacitorPreferencesAdapter.ts`: `@capacitor/preferences`.
    - `web/nodeSqliteAdapter.ts`: adaptador real sobre `better-sqlite3` para correr la suite completa de integración en Vitest/Node.
    - `index.ts`: factory única de resolución de adaptadores por entorno.
-3. **Pruebas de integración reales y rendimiento (`tests/integration/`):**
-   - `database.integration.spec.ts`: **`IT-DB-01`..`IT-DB-11`** y **`SEC-03`** ejecutando `001_initial_schema.sql` real (sin DDL duplicado).
+3. **Pruebas de integración reales y rendimiento (`tests/integration/` — prohibido ubicar tests en `src/`):**
+   - `database.integration.spec.ts`: **`IT-DB-01`..`IT-DB-11`** y **`SEC-03`** ejecutando `001_initial_schema.sql` real (sin DDL duplicado ni repositorios mockeados).
    - `performance.spec.ts`: benchmark **`PT-01a`..`PT-01d`** con **`2,000` variantes** sembradas (`< 100 ms` filtro/búsqueda, `< 50 ms` confirmación ACID, `< 500 ms` exportación CSV).
 
 #### Definition of Done (`3.2`)
-- `pnpm run db:verify` pasa en verde (16 tablas, 2 vistas, 3 triggers).
-- Cobertura **`>= 85 %`** en `src/database/` con todas las pruebas `IT-DB-01..11`, `SEC-03` y `PT-01a..d` en verde.
+- `pnpm run db:verify` pasa en verde (16 tablas, 2 vistas, 3 triggers exactos según `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`).
+- Cobertura **`>= 90 %`** en todo archivo nuevo o modificado (superando el piso histórico `>= 85 %` de `src/database/`), duplicación **`< 1 %`**, `0` tests en `src/` y `IT-DB-01..11`, `SEC-03`, `PT-01a..d` 100 % en verde contra SQLite real.
 
 ---
 
