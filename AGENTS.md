@@ -92,21 +92,19 @@ Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicame
 
 ## 7. Puertas de Calidad No Negociables (Quality Gates)
 
-1. **0 issues en SonarCloud (`RC-04`):** 0 Bugs, 0 Vulnerabilidades, 0 Security Hotspots sin justificación, 0 Code Smells, complejidad cognitiva `<= 15`, `< 1 %` duplicación (CPD), regexes lineales anti-ReDoS (`S5852`) y HTML semántico válido (`S6819`).
-2. **Cobertura diferenciada verificada con Vitest V8 (`coverage/lcov.info`):**
-   - `src/core/domain/` y `src/core/services/`: **`>= 90 %`** (ramas).
-   - `src/database/`: **`>= 85 %`** (integración SQLite real con `better-sqlite3` sobre `001_initial_schema.sql`).
-   - `src/modules/*/store`: **`>= 70 %`**.
-   - Global: `>= 75 %` MVP (`>= 80 %` v1.0), exigiendo `>= 90 %` en lógica crítica nueva o modificada.
-3. **Política Anti-Mocking en Secciones Críticas (*Real Code First*):** prohibido mockear lógica monetaria, cortes, cálculo de stock/variantes, codec CSV `P6.5-C`, repositorios SQLite reales o renderizado Vue para inflar cobertura; mockea únicamente fronteras externas de plataforma (`IFileTransferAdapter`, `IDeviceFeedbackAdapter`, `IPreferencesAdapter`).
-4. **Rendimiento y recursos móviles (`RNF-02`–`RNF-04`):** RAM `<= 150 MB` y SQLite `< 20 MB` con `2,000` variantes; búsqueda `< 100 ms`, confirmación ACID `< 50 ms`, CSV `< 500 ms` (`PT-01`).
-5. **Seguridad y privacidad Git (`SEC-01`):** cero secretos, `.keystore`, `.jks`, `.db`, `.sqlite*` o `.csv` reales en Git (validado por Gitleaks en CI), cero interpolación SQL, cero `v-html`, cero fuga de datos reales en Modo Demo.
+1. **0 issues en SonarCloud y `< 1 %` de duplicación (`RC-04`):** 0 Bugs, 0 Vulnerabilidades, 0 Security Hotspots sin justificación, 0 Code Smells, complejidad cognitiva `<= 15`, **duplicación `< 1 %` (CPD) verificada en todo código nuevo o modificado**, regexes lineales anti-ReDoS (`S5852`) y HTML semántico válido (`S6819`).
+2. **Cobertura mínima `>= 90 %` en todo código nuevo o modificado (`coverage/lcov.info`):**
+   - Al terminar cualquier implementación, verifica en el reporte V8 por archivo (`pnpm run test:coverage`) que **todo código nuevo o modificado alcance `>= 90 %` de cobertura** (sentencias y ramas), superando los pisos históricos por capa de `VyV_LectorPobre_POS.md` (`>= 90 %` `src/core/`, `>= 85 %` `src/database/` con SQLite real, `>= 70 %` `src/modules/*/store`, `>= 75 %`/`80 %` global) para garantizar el Quality Gate en verde.
+3. **Ubicación estricta de pruebas (cero tests en `src/`):** todos los tests (`*.spec.ts`, `*.test.ts`), fábricas (`tests/factories/`), Page Objects (`tests/e2e/pages/`) y fixtures (`tests/fixtures/`) viven **exclusivamente dentro de `tests/`** (`tests/unit/`, `tests/integration/`, `tests/e2e/`). **PROHIBIDO co-localizar archivos de prueba o mocks dentro de `src/`** para mantener limpio el código productivo y alineado con `sonar.sources=src` / `sonar.tests=tests`.
+4. **Política Anti-Mocking en Partes Críticas (*Real Code First* — cero falsos positivos):** **PROHIBIDO simular o mockear partes críticas del sistema bajo prueba** (aritmética monetaria en centavos, comisiones `bps`, fórmulas de corte, cálculo/reservas de stock y variantes, codec/saneamiento CSV `P6.5-C`, repositorios y consultas SQLite reales, triggers/constraints/rollback ACID, lógica de Pinia stores o renderizado real de componentes Vue) para **evitar *falsos pass* que oculten fallos reales en producción**. Ejecuta siempre código real y SQLite real (`better-sqlite3` sobre `001_initial_schema.sql`); mockea únicamente fronteras externas de OS/hardware inevitables (`IFileTransferAdapter`, `IDeviceFeedbackAdapter`, `IPreferencesAdapter`).
+5. **Rendimiento y recursos móviles (`RNF-02`–`RNF-04`):** RAM `<= 150 MB` y SQLite `< 20 MB` con `2,000` variantes; búsqueda `< 100 ms`, confirmación ACID `< 50 ms`, CSV `< 500 ms` (`PT-01`).
+6. **Seguridad y privacidad Git (`SEC-01`):** cero secretos, `.keystore`, `.jks`, `.db`, `.sqlite*` o `.csv` reales en Git (validado por Gitleaks en CI), cero interpolación SQL, cero `v-html`, cero fuga de datos reales en Modo Demo.
 
 ---
 
 ## 8. Verificación Obligatoria Antes de Entregar Cambios
 
-En Windows PowerShell 5.1 separa comandos con `;` (nunca `&&`) y revisa `$LASTEXITCODE` tras cada paso; si `pnpm` global falla, antepón `npx pnpm`:
+Al terminar cualquier implementación, ejecuta siempre estos comandos (en Windows PowerShell 5.1 separa con `;`, nunca `&&`, y revisa `$LASTEXITCODE` tras cada paso; si `pnpm` global falla, antepón `npx pnpm`):
 
 ```bash
 pnpm exec vue-tsc --noEmit
@@ -115,6 +113,7 @@ pnpm run test:coverage
 pnpm build
 ```
 
+- Confirma explícitamente tras la ejecución: **`>= 90 %` de cobertura en todo archivo nuevo o modificado**, **duplicación `< 1 %` (CPD)**, **cero archivos de test dentro de `src/`** y **cero mocks sobre partes críticas del sistema**.
 - Si modificaste rutas, flujos UI o el selector táctil, ejecuta también la suite E2E Playwright contra el build de producción (`pnpm build && pnpm preview`, `sql.js`) cubriendo viewports **`360×800 px`** y **`1024×768 px`** sin `waitForTimeout` (si no se ejecuta en la sesión, decláralo explícitamente).
 
 ---

@@ -37,11 +37,13 @@ pnpm run test:coverage
 pnpm build
 ```
 
-- **Umbrales obligatorios de cobertura V8 (`pnpm run test:coverage`):**
-  - `src/core/domain/` y `src/core/services/`: **`>= 90 %`** (ramas).
-  - `src/database/`: **`>= 85 %`** (integración SQLite real).
-  - `src/modules/*/store`: **`>= 70 %`**.
-  - Global: `>= 75 %` MVP (`>= 80 %` `v1.0.0`), exigiendo `>= 90 %` en lógica crítica nueva o modificada.
+- **Umbrales obligatorios al terminar cualquier implementación (`pnpm run test:coverage`):**
+  - **Todo archivo nuevo o modificado:** **`>= 90 %` de cobertura** (sentencias y ramas) y **`< 1 %` de duplicación (CPD)**.
+  - **Pisos mínimos históricos por capa (`VyV_LectorPobre_POS.md`):**
+    - `src/core/domain/` y `src/core/services/`: **`>= 90 %`** (ramas).
+    - `src/database/`: **`>= 85 %`** (integración SQLite real).
+    - `src/modules/*/store`: **`>= 70 %`**.
+    - Global: `>= 75 %` MVP (`>= 80 %` `v1.0.0`).
 - **Playwright E2E (si hubo cambios de UI/rutas/flujos):** ejecuta contra el build de producción (`pnpm build && pnpm preview`, `sql.js`) cubriendo **`360×800 px`** y **`1024×768 px`** sin `waitForTimeout`. Si no se ejecuta en esta sesión, decláralo explícitamente como no ejecutado en el reporte.
 
 ---
@@ -55,7 +57,9 @@ Inspecciona los cambios verificando cada puerta de calidad del proyecto (`docs/D
 4. **Vue 3.5+ / TS 5 / Pinia:** `strict` + `noUncheckedIndexedAccess` + `verbatimModuleSyntax` (`import type`), cero `any`/`as any`, `as const`/`satisfies`; *Reactive Props Destructure* directo sin variable intermedia, `defineModel()`, `useTemplateRef()`, `useId()`, `shallowRef` en listados largos, limpieza de timers/listeners/`URL.revokeObjectURL` en `onBeforeUnmount`; persistencia inmediata de borradores `'draft'` en SQLite (`RNF-09`).
 5. **SQLite 3FN, dinero, CSV y XSS:** `PRAGMA auto_vacuum = INCREMENTAL` antes de `WAL` y fuera de transacción en BD nueva (`user_version === 0`), `PRAGMA foreign_keys = ON`, SQL 100 % parametrizado (`?`), `ticket_items` con `UNIQUE (ticket_id, variant_id)`, variante implícita `is_default = 1`, cero `BLOB`s, dinero exclusivamente en centavos MXN (`INTEGER`) + comisiones en `bps`, `PapaParse` UTF-8 con Dry-Run y saneamiento anti-*CSV Formula Injection* (`P6.5-C` v2), respaldo con `wal_checkpoint(TRUNCATE)` y restauración con `integrity_check`, y **cero `v-html`**.
 6. **Alcance estricto:** nada fuera de alcance (sin login/roles, sin impresión térmica, sin pasarela bancaria, sin `quality_grade`, sin SDK directo de Sanity, sin barra de búsqueda dentro del ticket `RF-07`, sin Tauri compilado en Fase 1).
-7. **Testing y Política Anti-Mocking:** pruebas sobre lógica/SQLite real (`better-sqlite3` ejecutando `src/database/migrations/001_initial_schema.sql`), fábricas en `tests/factories/`, `FakeClock`, AAA + DAMP, `wrapper.unmount()` en Vitest y cero `waitForTimeout` en Playwright.
+7. **Testing, ubicación exclusiva en `tests/` y Política Anti-Mocking:**
+   - **Cero tests en `src/`:** confirma que ningún archivo `*.spec.ts`, `*.test.ts`, fábrica o mock viva dentro de `src/`; toda prueba debe estar dentro de `tests/`.
+   - **Cero falsos positivos (*Anti-Mocking*):** verifica que ninguna parte crítica del sistema (aritmética en centavos, comisiones `bps`, cortes, cálculo/reservas de stock y variantes, CSV `P6.5-C`, repositorios y SQLite real con `better-sqlite3` sobre `001_initial_schema.sql`, stores o renderizado Vue real) haya sido simulada o mockeada ocultando posibles fallos. Usa fábricas en `tests/factories/`, `FakeClock`, AAA + DAMP, `wrapper.unmount()` en Vitest y cero `waitForTimeout` en Playwright.
 8. **UI/UX Mobile-First + Tableta XPPen (`pos-ui-ux-quality`):** validar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` siempre que el diff toque `src/modules/`, `src/shared/components/`, layouts o estilos (`360×800 px` smartphone Zona del Pulgar + *Bottom Sheet*, `768–1279 px` XPPen *Navigation Rail* + *Split View*, targets `>= 48×48 px` / CTA `>= 56 px`, separación destructiva `>= 12 px`, `tabular-nums` en `$ MXN`, modales `RC-03`, hápticos `IDeviceFeedbackAdapter`, safe areas Android, contraste `>= 4.5:1`, banner `"MODO DEMO — Datos ficticios"` `RC-07` y **cero emojis**).
 9. **Control de versiones (`CHANGELOG.md` y `.github/release.yml`):** verifica si los cambios requieren entrada en `CHANGELOG.md` (Keep a Changelog en español + SemVer), mapea etiquetas del PR según `.github/release.yml`, y si es release `develop` → `main`, verifica título `release(vX.Y.Z): <resumen en inglés>` y descripción en español acorde a `.github/PULL_REQUEST_TEMPLATE.md`.
 
@@ -74,7 +78,7 @@ Inspecciona los cambios verificando cada puerta de calidad del proyecto (`docs/D
      2. Dominio puro y contratos de puertos (`src/core/`).
      3. Adaptadores de plataforma (`src/platform/`).
      4. Módulos UI, stores y componentes (`src/modules/`, `src/shared/`).
-     5. Pruebas (`tests/`, `**/*.spec.ts`) si van separadas del módulo.
+     5. Pruebas (`tests/` — prohibido ubicar tests dentro de `src/`) si van separadas del módulo.
      6. Documentación, versionado y configuración (`CHANGELOG.md`, `.github/`, `docs/`, `README.md`, `.agents/`, config).
    - Si todos los cambios pertenecen a una única unidad pequeña y cohesiva, propón 1 solo commit. Cada commit debe dejar el repositorio coherente y compilable.
    - Entrega los comandos numerados en **Conventional Commits** en español con trazabilidad al ERS listos para auditar y ejecutar manualmente:
