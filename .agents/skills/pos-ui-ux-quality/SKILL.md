@@ -1,0 +1,124 @@
+---
+name: pos-ui-ux-quality
+description: >-
+  Guía y auditoría especializada de diseño e implementación UI/UX Mobile-First y Tabletas
+  para lectorpobre-pos (smartphones Android 360×800 px y tabletas XPPen Magic Drawing/Note Pad
+  768–1279 px). Aplica Material Design 3 Adaptive Layouts, patrones POS de alta velocidad
+  (Square POS / Shopify POS), Ley de Fitts y Zona del Pulgar (>= 48×48 px / CTA >= 56 px),
+  cifras tabulares (tabular-nums), selector visual dedicado (RF-07), multi-ticket/variantes
+  en <= 3 toques, UX offline-first sin bloqueos, Modo Demo (RC-07), hápticos (RC-03), WCAG 2.2 AA,
+  safe areas Android y cero emojis. Usar siempre al diseñar, crear, modificar o auditar vistas,
+  componentes Vue, Bottom Sheets, rieles o estilos Tailwind/CSS.
+---
+
+# Skill `pos-ui-ux-quality` — Diseño e Implementación UI/UX Mobile-First & Tabletas (`lectorpobre-pos`)
+
+Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (`src/modules/`), componentes compartidos (`src/shared/components/`), layouts adaptativos o estilos (`tailwind.config.*`, `src/assets/css/`).
+
+---
+
+## 1. Identidad Visual, Tipografía Numérica y Tokens (`RC-02`, `RC-06`)
+
+- **Dominio:** punto de venta e inventario offline-first para **Lector Pobre**, estudio independiente de arte y manualidades (llaveros, prints, stickers, pines y accesorios; **NO es una librería**). Identidad *Taller Urbano Neo-Pop* coherente con el catálogo web.
+- **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `lucide-vue-next`.
+- **Tipografía optimizada para escaneo rápido en caja:**
+  - `Outfit` para títulos y totales destacados; `Inter` para etiquetas y datos operativos.
+  - **`tabular-nums` (`font-variant-numeric: tabular-nums`) obligatorio** en todos los precios, cantidades, subtotales, comisiones (`5 %` terminal) y totales en `$ MXN` para alinear decimales verticalmente y evitar errores de lectura bajo presión.
+  - Truncamiento estricto a 1–2 líneas (`truncate` / `line-clamp-2`) en tarjetas de selector; escalar peso y tamaño tipográfico en importes y totales finales.
+- **Legibilidad bajo luz exterior de bazar:** contraste mínimo **`>= 4.5:1`** en texto y **`>= 3:1`** en controles/bordes UI; superficies tonales claras y definidas (sin depender de sombras sutiles invisibles bajo luz solar directa). Si se habilita Dark Mode, respetar elevación sin negros puros (`#0f1217` / `#181e26`) y verificar contraste equivalente.
+- **Tokens centralizados:** usar únicamente tokens de `tailwind.config.*` y `src/assets/css/`; prohibido hardcodear hexadecimales de marca o usar `:style` inline para tokens de diseño. Respetar siempre `@media (prefers-reduced-motion: reduce)`.
+
+---
+
+## 2. Arquitectura Adaptativa: Smartphone Android → Tableta XPPen (`RC-01`, Material Design 3)
+
+La interfaz se diseña **primero para operación de pie con una sola mano en smartphone** y se adapta progresivamente mediante *Adaptive Window Size Classes* de Material Design 3:
+
+| Clase / Dispositivo | Ancho / Prioridad | Patrón de Layout Obligatorio | Ergonomía Clave |
+|---|---|---|---|
+| **Compact — Smartphone Android** | `< 768 px` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/carrito en **Bottom Sheet** deslizable (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal y CTA `"Cobrar $XX.XX"` siempre al alcance natural del pulgar; prohibido apilar selector y ticket completo lado a lado en 6". |
+| **Medium/Expanded — Tableta XPPen Magic Drawing / Note Pad** | `768–1279 px` (**P1**) | **Navigation Rail** lateral compacto + **Master-Detail / Split View** (selector visual filtrable a la izquierda, ticket activo y total permanente a la derecha, patrón Square/Shopify POS). | Contexto permanente del total sin cambiar de vista; cómodo tanto para **dedo** como para **lápiz óptico (*stylus*)** sin depender de `hover`. |
+| **Escritorio PC (Fase 2 Tauri)** | `>= 1280 px` (**P2**) | Mismo *Split View* con mayor densidad tabular opcional en historial/cortes y `hover:` limpio. | Encapsular atajos de teclado sin romper la experiencia táctil ni requerir refactoring de vistas. |
+
+- **Safe Areas / Edge-to-Edge (Android 15/16+):**
+  - Aplicar `env(safe-area-inset-top)` en el encabezado y en el banner persistente de Modo Demo.
+  - Aplicar `env(safe-area-inset-bottom)` en la *Bottom Tab Bar*, *Bottom Sheets* y barras sticky inferiores para evitar solapamientos con barras de gestos o navegación del sistema.
+
+---
+
+## 3. Ergonomía Táctil, Ley de Fitts y Prevención de Errores (`RC-01`, `RC-03`, WCAG 2.2 AA)
+
+- **Objetivos táctiles (superando WCAG 2.2 AA `2.5.8` para entorno POS):**
+  - Mínimo obligatorio **`48×48 px` (`min-h-12 min-w-12`)** en todo botón, chip de categoría/variante, stepper `+`/`-` y fila interactiva.
+  - Acciones primarias de alta frecuencia (`"Cobrar"`, `"Confirmar venta"`, teclado numérico y botones de efectivo rápido) con altura recomendada **`>= 56 px` (`min-h-14`)**.
+  - Si un icono mide `20–24 px`, expandir su caja interactiva con *padding* (`p-3` / `min-h-12 min-w-12`) para mantener limpieza visual sin sacrificar área táctil.
+- **Espaciado anti *fat-finger* y separación de riesgo:**
+  - Mínimo **`>= 8 px` (`gap-2`)** entre controles densos (botones `+`/`-`, chips de variantes, teclado numérico).
+  - Mínimo **`>= 12–16 px` (`gap-3` / `gap-4`)** o separación visual clara entre acciones frecuentes de cobro (`"Cobrar"`) y acciones destructivas (`"Vaciar ticket"`, `"Cancelar venta"`).
+- **Confirmación de acciones destructivas (`RC-03`):**
+  - Activar acciones en `click`/`touchend` (**WCAG 2.2 `2.5.2 Pointer Cancellation`**; nunca en `touchstart` irreversible).
+  - Exigir diálogo modal explícito antes de:
+    1. Cancelar un ticket confirmado (obligando a elegir explícitamente si se recupera stock o no).
+    2. Ejecutar corte de sesión mientras existan tickets `'draft'` abiertos.
+    3. Purgar sesiones archivadas (**doble confirmación** si siguen dentro del periodo de retención de `60 días`).
+- **Retroalimentación háptica diferenciada (`RC-03` via `IDeviceFeedbackAdapter`):**
+  - `light` al sumar/modificar ítem; `medium` al confirmar venta o corte; `heavy` al bloquear por stock insuficiente o acción inválida.
+
+---
+
+## 4. Flujos POS de Alta Velocidad (Square / Shopify aplicados a `RF-07`–`RF-14`)
+
+- **Selector visual dedicado (`RF-07` — regla estricta de alcance):**
+  - Mostrar **1 tarjeta por producto padre** con miniatura cacheada (`<= 240×240 px`, `aspect-square`, fallback gráfico offline sin CLS), nombre (`line-clamp-2`), categoría, precio o rango (`Desde $XX.XX`) en `tabular-nums` y semáforo multimodal de disponibilidad (texto + icono Lucide + color).
+  - **PROHIBIDO** incluir una barra de búsqueda libre dentro de la vista del ticket activo (`RF-07`). La búsqueda y filtros viven únicamente en el selector visual.
+- **Venta rápida en `<= 3` toques (`RC-01`):**
+  - **Producto simple:** **1 toque** en la tarjeta lo añade de inmediato al ticket borrador activo.
+  - **Producto con variantes:** tocar la tarjeta abre un selector táctil rápido (*Bottom Sheet* en smartphone / modal compacto en tableta) agrupado por atributo, con chips **`>= 48×48 px`**, miniatura propia o heredada del padre, precio y stock real de cada variante. Las variantes sin stock permanecen visibles pero atenuadas (`opacity-60`, `disabled`/`aria-disabled`, badge `"Agotado"`) impidiendo sobreventa.
+- **Multi-ticket y edición en línea (`RF-09`..`RF-12`):**
+  - Cambiar entre múltiples tickets `'draft'` mediante pestañas/chips accesibles (`role="tablist"` / `role="tab"`) persistiendo cada cambio al instante en SQLite (`RNF-09`).
+  - Modificar cantidades (`+`/`-`) y eliminar línea directamente **en línea** dentro de cada renglón del ticket, sin navegar a pantallas secundarias ni abrir formularios pesados.
+- **Cobro sin fricción (`RF-13`, `RF-14`):**
+  - Selector claro de método de pago (`Efectivo`, `Transferencia`, `Tarjeta · 5 %`) mostrando en vivo comisión (`bps` redondeada por ticket) e importe neto cuando aplique.
+  - Botones de **denominación rápida en efectivo** (`Exacto`, `$50`, `$100`, `$200`, `$500`) + entrada numérica limpia para calcular cambio instantáneamente sin teclear cada dígito.
+  - **Post-venta no bloqueante:** confirmación local en `< 50 ms` (`RNF-04`) liberando de inmediato un CTA primario para iniciar el siguiente ticket; exportar/compartir comprobante o PDF es opcional y nunca bloquea la fila.
+
+---
+
+## 5. UX Resiliente Offline-First, Rendimiento y Modo Demo (`RNF-01`–`RNF-04`, `RC-07`)
+
+- **Offline por defecto (`RNF-01`):** SQLite local es siempre la fuente de verdad. **Prohibido** mostrar modales de alerta tipo *"Sin conexión"* o spinners de carga en ventas, filtros o cortes locales. Cualquier estado de sincronización pendiente con el catálogo web se comunica de forma ambiental y discreta (badge sutil en el módulo correspondiente).
+- **Banner persistente de Modo Demo (`RC-07`):** cuando el Modo Demo esté activo (`lectorpobre_demo.db`), renderizar en **todas las rutas** un banner superior fijo de alto contraste (`env(safe-area-inset-top)`) con icono Lucide + texto literal `"MODO DEMO — Datos ficticios"`.
+- **Memoria y fluidez con hasta `2,000` variantes (`RNF-02`–`RNF-04`):**
+  - Paginación o renderizado virtualizado en listados largos (`<= 150 MB` RAM).
+  - Usar `shallowRef` en colecciones grandes del catálogo/kardex/historial.
+  - Miniaturas con `aspect-square` fijo (cero CLS), `loading="lazy"` y `decoding="async"`.
+  - Si se crean URLs de previsualización (`URL.createObjectURL`) desde filesystem local, liberar siempre con `URL.revokeObjectURL` en `onBeforeUnmount` / `onScopeDispose`.
+
+---
+
+## 6. Accesibilidad WAI-ARIA APG + WCAG 2.2 AA (`RC-02`)
+
+- **Grupos de opciones (`radiogroup` APG):** usar `role="radiogroup"` + `aria-labelledby` (ID estable con `useId()` de Vue 3.5), `role="radio"` + `aria-checked` y navegación con flechas + *roving tabindex* en selectores de variantes y métodos de pago.
+- **Modales y Bottom Sheets (`dialog` APG):** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, mover foco al abrir, **focus trap** (`Tab` / `Shift+Tab`), cierre con `Escape` y restauración exacta del foco al disparador original. En *Bottom Sheets* arrastrables, incluir siempre botón de cierre o alternativa de toque simple (**WCAG 2.2 `2.5.7 Dragging Movements`**).
+- **Feedback dinámico (`aria-live`):** cambios de total del ticket, alertas de stock insuficiente/límite y confirmación de venta deben anunciarse mediante `aria-live="polite"` (`role="status"` / `role="alert"`).
+- **Foco visible no obstruido (`2.4.11`):** aplicar `scroll-margin-top` / `scroll-margin-bottom` para que banners sticky o la *Bottom Tab Bar* jamás tapen el elemento enfocado.
+- **Codificación multimodal (`RC-02`):** nunca comunicar stock agotado, stock bajo, método de pago o Modo Demo solo por color; combinar **texto explícito + icono Lucide + color**.
+
+---
+
+## 7. Calidad de Código UI (Vue 3.5+ / Tailwind / SonarCloud)
+
+- **Vue 3.5 nativo:** *Reactive Props Destructure* directo en `defineProps<Props>()` (nunca asignar `defineProps()` a variable intermedia), `defineModel()`, `useTemplateRef()` y `useId()`; **prohibido `v-html` (`RNF-05`)**.
+- **HTML semántico nativo (`S6819`):** usar `<button>`, `<nav>`, `<main>`, `<fieldset>`/`<legend>`, `<article>` en lugar de `<div>`/`<span>` clickables.
+- **Orden de clases Tailwind:** `Layout → Tamaño → Espaciado → Tipografía → Visual → Interacción → Responsivo → Estados`.
+- **Anti-duplicación (`< 1 %` CPD SonarCloud):** si un bloque o combinación de clases Tailwind aparece en **`>= 3` lugares**, extraerlo a `src/shared/components/`.
+
+---
+
+## 8. Checklist de Verificación UI/UX POS (Antes de Entregar)
+
+1. **Smartphone Android (`360×800 px`):** `0` scroll horizontal, CTA y barra inferior en zona del pulgar, safe areas respetadas, ticket en *Bottom Sheet*.
+2. **Tableta XPPen (`1024×768 px`):** *Navigation Rail* + *Split View* estable (catálogo izquierda, ticket y total fijo derecha), usable con dedo y lápiz óptico.
+3. **Ergonomía y anti-error:** todos los targets `>= 48×48 px` (CTA primario `>= 56 px`), separación `>= 8 px` entre controles densos y `>= 12 px` respecto a acciones destructivas, `tabular-nums` en todos los montos `$ MXN`, modales de confirmación en cancelación/corte/purga (`RC-03`).
+4. **Invariantes POS:** `0` buscadores dentro del ticket (`RF-07`), venta simple en 1 toque y variantes en `<= 3` toques, banner `"MODO DEMO — Datos ficticios"` visible en todas las rutas (`RC-07`), cero emojis (solo Lucide) y contraste `>= 4.5:1`.
+5. **Pruebas:** limpieza de listeners/timers/`objectURLs` tras `wrapper.unmount()` en Vitest y flujos E2E Playwright en **`360×800 px` y `1024×768 px`** sin `waitForTimeout`.
