@@ -1,6 +1,6 @@
 # Plan de Verificación y Validación (V&V) — `lectorpobre-pos`
 
-> **Versión:** 2.2 (Alineada con ERS v1.2, BD SQL 3FN v2.2 y Arquitectura v2.2)  
+> **Versión:** 2.3 (Alineada con ERS v1.3, BD SQL 3FN v2.3 y Arquitectura v2.3)  
 > **Proyecto:** `lectorpobre-pos` — App Offline-First de Punto de Venta e Inventario (`.apk` Android / XPPen) para **Lector Pobre**  
 > **Basado en:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · [`stack_tecnologico.md`](stack_tecnologico.md) · Referencia web: `docs/VyV_LectorPobre.md` en el repositorio `lectorpobre`  
 > **Estándar de referencia:** IEEE 829 (documentación de pruebas) · ISO/IEC 25010 (calidad de software)  
@@ -22,7 +22,7 @@
 10. [Criterios de Entrada/Salida y Cobertura Diferenciada](#10-criterios-de-entradasalida-y-cobertura-diferenciada)
 11. [Matriz de Riesgos](#11-matriz-de-riesgos)
 12. [Hoja de Ruta de V&V: MVP Rápido vs. Post-MVP](#12-hoja-de-ruta-de-vv-mvp-rápido-vs-post-mvp)
-13. [Matriz de Trazabilidad Completa (`ERS v1.2` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v12--pruebas)
+13. [Matriz de Trazabilidad Completa (`ERS v1.3` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v13--pruebas)
 
 ---
 
@@ -40,7 +40,7 @@ Este documento define qué se verifica y valida en `lectorpobre-pos`, con qué h
 | Capa | Tecnología | Niveles de prueba aplicables |
 |---|---|---|
 | Núcleo de dominio, CSV y PDF (`src/core/`) | TypeScript puro + PapaParse + constructor PDF | Unitarias (Vitest) + Contratos CSV `P6.5-C` |
-| Persistencia relacional 3FN (`src/database/`) | SQLite 3 (**16 tablas**, 2 vistas, 3 triggers) | Integración real en memoria (`better-sqlite3` en Vitest Node; `sql.js` en navegador/Playwright) + Benchmark |
+| Persistencia relacional 3FN (`src/database/`) | SQLite 3 (**21 tablas**, **3 vistas**, **3 triggers**) | Integración real en memoria (`better-sqlite3` en Vitest Node; `sql.js` en navegador/Playwright) + Benchmark |
 | Estado reactivo (`src/modules/*/store`) | Pinia | Unitarias + Integración ligera |
 | Interfaz Touch-First / IHC (`src/modules/`) | Vue 3 + Tailwind CSS | Smoke E2E (Playwright Chromium + `sql.js`) + UAT en Android/XPPen |
 | Empaquetado nativo (`android/`) | Capacitor + Gradle | Build CI + UAT en dispositivo físico (Share, Haptics, Respaldo `.db`, Update `.apk`) |
@@ -78,13 +78,13 @@ Para evitar sobreingeniería incompatible con **1 desarrollador**, **ejecución 
 
 ```text
               ┌───────────────────────────────────┐
-              │   UAT Manual en Android / XPPen   │  ← Checklist pre-APK (hápticos, Share, PDF, Backup 1-botón)
+              │   UAT Manual en Android / XPPen   │  ← Checklist pre-APK (hápticos, Share, PDFs, Backup 1-botón)
               ├───────────────────────────────────┤
-              │   Smoke E2E (Playwright + sql.js) │  ← 6 flujos críticos (celular 360x800 + XPPen 1024x768)
+              │   Smoke E2E (Playwright + sql.js) │  ← 7 flujos críticos (celular 360x800 + XPPen 1024x768)
               ├───────────────────────────────────┤
-              │   Integración SQLite (better-sqlite3) │ ← 16 tablas, FKs, 3 triggers, variantes, multi-ticket ACID, cortes, 2 meses
+              │   Integración SQLite (better-sqlite3) │ ← 21 tablas, FKs, 3 vistas, 3 triggers, multi-ticket, entradas, terceros
               ├───────────────────────────────────┤
-              │   Unitarias + Contratos CSV/PDF   │  ← Centavos, bps 5%, efectivo físico, PDF y CSV P6.5-C
+              │   Unitarias + Contratos CSV/PDF   │  ← Centavos, bps, consignación, efectivo físico, PDFs y CSV set/delta
               └───────────────────────────────────┘
     Base continua (CI GitHub Actions): vue-tsc · ESLint · gitleaks · pnpm audit · SonarCloud
 ```
@@ -268,6 +268,8 @@ Ejecutadas con **Vitest + `@vue/test-utils`**, sin acceso a red ni a Capacitor n
 | `UT-DOM-06` | Filtro estricto de exportación Web (`P6.5-C` v2) y herencia de imagen | Productos/variantes `web_sync` vs `pos_only` × `sanity_id` nulo/presente + variante sin `imagen_variante_url` | Solo pasan variantes cuyo padre tiene `product_scope === 'web_sync' && sanity_id !== null`; variante sin foto propia hereda miniatura del padre sin duplicar descarga | `RF-04`, `RNF-03` |
 | `UT-DOM-07` | Búsqueda difusa (incl. variantes/SKU) y filtrado multi-subcategoría `AND` | Query con acentos/typos o SKU de variante + 2 subcategorías seleccionadas | Coincide insensible a acentos sobre nombre, etiqueta/atributos de variante y SKU, y cumple `AND` | `RF-06` |
 | `UT-DOM-08` | Generación de PDF sencillo de ticket con etiqueta de variante | Ticket con 1 producto simple y 1 variante (`Grande · Holográfico`), fecha/hora ISO local y método de pago | Devuelve bytes PDF válidos (`%PDF-`) con folio, fecha/hora, nombre + etiqueta de variante y total | `RF-16` |
+| `UT-DOM-09` | Cálculo contable de liquidación en consignación y compra en firme (`partnerCalculator.ts`) | 3 piezas vendidas a `$100.00`, costo `$35.00`, comisión aliado `20 %` (`2000 bps`) | Bruto `30000` ($300), comisión aliado `6000` ($60), pago neto `24000` ($240), costo `10500` ($105), ganancia neta `13500` ($135) | `RF-30` |
+| `UT-DOM-10` | Generación de PDFs sencillos de Nota de Entrada, Remisión/Consignación y Liquidación (`inventoryNotePdfBuilder.ts`) | Notas con folio (`ENT-`/`REM-`/`LIQ-`), fecha/hora, aliado (*Casa Esmeralda*), variantes y montos | Devuelve bytes PDF válidos (`%PDF-`) con encabezado del documento, detalle congelado, estado/comisión y leyenda sin validez fiscal | `RF-28`, `RF-29`, `RF-30` |
 
 ### 5.2 Contrato CSV `P6.5-C` v2 (`tests/unit/csv/`)
 
@@ -279,6 +281,7 @@ Ejecutadas con **Vitest + `@vue/test-utils`**, sin acceso a red ni a Capacitor n
 | `UT-CSV-04` | Cálculo de plan *Dry-Run* (altas nuevas de producto + 4 variantes y updates) | CSV con 4 filas compartiendo `sanity_id` nuevo (`variant_key` distinto), fila modificada, sin cambios y con error | Agrupa el padre nuevo con 4 variantes (`create_web_sync`), clasifica `update`/`unchanged`/`error` sin escribir en BD | `RF-03`, `RF-12` |
 | `UT-CSV-05` | Serialización `P6.5-C` v2 exacta | Lista filtrada de variantes `web_sync` | Cabecera `sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`, precio `%.2f` | `RF-04`, `RNF-08` |
 | `UT-CSV-06` | Defensa anti-*CSV Formula Injection* | Motivo o nombre empezando con `=`, `+`, `-`, `@`, `\t`, `\r` | Antepone `'` de forma segura al serializar | `RNF-05`, `RNF-08` |
+| `UT-CSV-07` | Parseo y validación de plantilla ligera CSV modo `delta` (`+N`/`-N`) | CSV `sku,delta,motivo` mezclando `+10` entrada, `-3` salida externa y `delta = 0` inválido para `web_sync` y `pos_only` | Clasifica deltas válidos e inválidos sin modificar BD en *Dry-Run*, soporta `pos_only` por `sku` y detecta si existen incrementos `+N` para Nota de Entrada | `RF-03`, `RF-28`, `RNF-08` |
 
 ### 5.3 Pinia Stores y Componentes Clave (`tests/unit/modules/`)
 
@@ -296,7 +299,7 @@ Ejecutadas en Vitest usando **SQLite real en memoria vía `better-sqlite3`** (No
 
 | ID | Caso de Prueba | Flujo SQL Real | Resultado Esperado | Req. ERS |
 |---|---|---|---|---|
-| `IT-DB-01` | Migración inicial 3FN en BD real en disco y `auto_vacuum` | Ejecutar `open()` (`auto_vacuum = INCREMENTAL` antes de `WAL` si `user_version = 0`) + `001_initial_schema.sql` | `PRAGMA auto_vacuum = 2` (`INCREMENTAL`) verificado en disco, **16 tablas**, 2 vistas (`v_variant_available_stock`, `v_ticket_totals`), 3 triggers, `last_ticket_seq = '0'` y semilla `payment_methods` (`cash`, `transfer`, `terminal` 500 bps); `user_version = 1` | `RNF-03`, `RNF-07` |
+| `IT-DB-01` | Migración inicial 3FN en BD real en disco y `auto_vacuum` | Ejecutar `open()` (`auto_vacuum = INCREMENTAL` antes de `WAL` si `user_version = 0`) + `001_initial_schema.sql` | `PRAGMA auto_vacuum = 2` (`INCREMENTAL`) verificado en disco, **21 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers**, contadores monotónicos (`last_ticket_seq`, `last_inventory_note_seq`, `last_settlement_seq` = `'0'`) y semilla `payment_methods`; `user_version = 1` | `RNF-03`, `RNF-07` |
 | `IT-DB-02` | Migración incremental sin pérdida de datos | Insertar ticket y sesión en v1 → ejecutar migración v2 simulada | Tickets, sesiones y kardex previos intactos, `user_version = 2` | `RNF-07` |
 | `IT-DB-03` | `PRAGMA foreign_keys = ON`, 3 triggers y restricciones `CHECK`/`UNIQUE` | Insertar `ticket_items` huérfano; duplicar `(ticket_id, variant_id)` vs permitir 2 `variant_id` del mismo `product_id`; intentar 2 filas `is_default = 1` para el mismo `product_id`; INSERT `confirmed` con `payment_method_code = NULL`; INSERT/UPDATE subcategoría ajena; cambiar `products.category_id`; `web_sync` sin `sanity_id` | Rechaza FK huérfana, `UNIQUE constraint failed` (incl. `idx_unique_default_variant`), `CHECK constraint failed` y `SUBCATEGORY_CATEGORY_MISMATCH`; permite 2 variantes distintas del mismo diseño en un ticket y limpia subcategorías incompatibles al cambiar categoría padre | `RF-01`, `RF-02`, `RNF-06`, `RNF-07` |
 | `IT-DB-04` | Multi-ticket `'draft'`, precios en vivo y confirmación ACID | Crear Ticket 1 y Ticket 2 en `'draft'` verificando folio monotónico y `v_ticket_totals` tras cambio de precio de variante; validar `EMPTY_TICKET` / `INVALID_AMOUNT`; reabrir BD y confirmar Ticket 1 con `'terminal'` | Borradores persisten en SQLite tras cierre; en `'draft'` lee precio vigente de `product_variants` y rechaza descuento > subtotal; al confirmar: `status='confirmed'`, `applied_commission_bps=500`, `ticket_items` congelado (incl. `variant_label_snapshot`), `product_variants.stock` descontado, `inventory_movements` `'ticket_sale'` por `variant_id` | `RF-08`, `RF-09`, `RF-12`, `RF-13`, `RNF-06`, `RNF-09` |
@@ -307,6 +310,8 @@ Ejecutadas en Vitest usando **SQLite real en memoria vía `better-sqlite3`** (No
 | `IT-DB-09` | Importación CSV v2 (crear producto con 4 variantes `web_sync` + update) y Exportación `P6.5-C` v2 | Importar CSV v2 con 1 producto nuevo de 4 variantes `web_sync` + 1 update de variante; crear 1 producto manual `pos_only`; exportar CSV | Nuevo producto padre + 4 filas `product_variants` + `variant_attributes` creados automáticamente; exportación `P6.5-C` v2 incluye **solo** variantes `web_sync` con `sanity_id` y excluye el `pos_only` | `RF-03`, `RF-04`, `RNF-08` |
 | `IT-DB-10` | Aislamiento físico Prod vs Demo | Escribir producto y ticket en `demo.db`, cambiar a `prod.db` | `prod.db` no contiene datos demo | `RF-26`, `RNF-05` |
 | `IT-DB-11` | Respaldo con checkpoint WAL y restauración validada | Confirmar ticket, ejecutar `checkpointWalTruncate` + export `.db`, probar restaurar archivo válido vs archivo corrupto | Copia exportada supera `PRAGMA integrity_check`; archivo corrupto es rechazado (`BACKUP_CORRUPTED`) sin tocar BD productiva | `RF-24`, `RF-25`, `RNF-03` |
+| `IT-DB-12` | Notas de entrada cronológicas y aplicación CSV modo `delta` (`+N`/`-N`) | Importar CSV `delta` (`+5` en `web_sync`, `-2` en `pos_only` por `sku`, intento que deje `< 0`) generando Nota de Entrada `ENT-` + entrada manual de 2 variantes | `sync_logs.mode = 'delta'`, rollback/error `INSUFFICIENT_STOCK` si `stock + delta < 0`, `inventory_notes` con `source = 'csv_delta'`, `restock` en Kardex y cero impacto en `session_cuts` | `RF-03`, `RF-28`, `RF-31`, `RNF-06` |
+| `IT-DB-13` | Flujo completo de terceros: Consignación (*Casa Esmeralda*), Compra en firme, Saldo vivo, Liquidación y aislamiento de cortes | Alta *Casa Esmeralda* (`consignment`, `2000 bps`); enviar `6` de stock `10`; devolver `2`; liquidar `3` (intentando devolver `2` tras liquidar → error); registrar compra en firme (`pending` → `paid`); exportar CSV `P6.5-C` y purgar sesión cerrada | Stock local refleja `6` y luego `6` tras liquidar (export `P6.5-C` coincide), `v_partner_consignment_stock` = `1`, `INSUFFICIENT_CONSIGNMENT_STOCK` al exceder saldo, `session_cuts` intactos y purga de sesión no borra notas ni liquidaciones | `RF-29`, `RF-30`, `RF-31`, `RF-04`, `RF-23` |
 
 ---
 
@@ -324,6 +329,7 @@ Se ejecutan en viewport móvil **`360×800`** (smartphone) y **`1024×768`** (ta
 | `ST-04` | Importación CSV v2 Dry-Run (alta nueva + variantes + update) y Exportación `P6.5-C` v2 | `1024×768` | Cargar fixture CSV v2 → ver preview agrupado por producto y variante → confirmar → exportar CSV solo `web_sync` | `RF-03`, `RF-04` |
 | `ST-05` | Cancelación con decisión de stock + corte físico vs terminal + banner Modo Demo | `360×800` | Cancelar ticket decidiendo devolver stock; cerrar sesión verificando efectivo físico excluyendo terminal 5 %; banner `MODO DEMO` visible en todas las rutas | `RF-14`, `RF-17`..`RF-20`, `RF-26`, `RC-07` |
 | `ST-06` | Consulta de memoria de sesiones (2 meses) + descarga PDF de ticket | `1024×768` | Ver detalle de ticket en sesión cerrada, generar PDF sencillo y purgar manualmente sesión archivada | `RF-16`, `RF-21`..`RF-23` |
+| `ST-07` | Notas de entrada, envío/liquidación a tercero (*Casa Esmeralda*) y reporte cronológico + PDFs | `1024×768` | Crear nota de entrada, enviar stock en consignación a aliado, liquidar piezas vendidas, filtrar reporte cronológico por fecha/aliado y generar PDFs sin alterar cortes de caja | `RF-28`..`RF-31` |
 
 ### 7.2 Benchmark de Rendimiento Local (`PT-01`)
 
@@ -366,6 +372,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | `UAT-06` | Compartir CSV `P6.5-C` y Ticket PDF sencillo | Smartphone Android | Hoja nativa Share envía `stock_actualizado.csv` legible en Excel y PDF sencillo con fecha/hora legible por el cliente | `RF-04`, `RF-16` |
 | `UAT-07` | **Actualización de `.apk` sin pérdida de datos** | Instalar `v0.2.0.apk` firmado con la misma `.keystore` sobre `v0.1.0.apk` | Tickets, sesiones archivadas (2 meses) y stock permanecen intactos | `RNF-07` |
 | `UAT-08` | Respaldo con **1 botón**, restauración y Modo Demo | Smartphone Android | Tocar "Hacer respaldo" genera `.db` válido en 1 paso; restaurar archivo funciona; Modo Demo limpio para portafolio | `RF-24`..`RF-26` |
+| `UAT-09` | Compartir Nota de Remisión / Entrada PDF y probar CSV `delta` en Android real | Smartphone y XPPen | Enviar PDF de Nota de Remisión (*Casa Esmeralda*) vía Android Share e importar CSV `delta` de reposición verificando actualización rápida y exportación `P6.5-C` | `RF-03`, `RF-28`..`RF-30` |
 
 ---
 
@@ -376,8 +383,8 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | Hito | Criterios Obligatorios para Liberar |
 |---|---|
 | **Cada PR / Commit a `main`** | `vue-tsc --noEmit` = 0 errores · `eslint` = 0 errores · `vitest` 100 % verde · `gitleaks` = 0 hallazgos · `pnpm build` exitoso |
-| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-*`, `UT-CSV-*`, `IT-DB-01..11`, `PT-01` y `SEC-*` en verde + `UAT-01..08` verificados en físico |
-| **Versión Consolidada (`v1.0.0`)** | Todo lo anterior + `ST-01..06` (Playwright) en verde + Quality Gate de SonarCloud en verde |
+| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-*`, `UT-CSV-*`, `IT-DB-01..13`, `PT-01` y `SEC-*` en verde + `UAT-01..09` verificados en físico |
+| **Versión Consolidada (`v1.0.0`)** | Todo lo anterior + `ST-01..07` (Playwright) en verde + Quality Gate de SonarCloud en verde |
 
 ### 10.2 Cobertura Diferenciada Realista (1 Desarrollador)
 
@@ -404,6 +411,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | `R-POS-05` | Corrupción o pérdida de base de datos al actualizar el `.apk` o respaldar con WAL abierto | 2 | 5 | **10** | Misma `.keystore` + `user_version` + `PRAGMA wal_checkpoint(TRUNCATE)` + `integrity_check`; `IT-DB-02`, `IT-DB-11`, `UAT-07`, `UAT-08` |
 | `R-POS-06` | Subir `.keystore`, `.db` real o datos reales a GitHub público | 2 | 5 | **10** | `.gitignore` blindado + `gitleaks` en CI + Modo Demo aislado; `SEC-01`, `IT-DB-10` |
 | `R-POS-07` | Dependencia accidental de `@capacitor/*` en UI/dominio bloqueando Fase 2 PC | 3 | 3 | **9** | Puertos en `src/core/ports/` + ESLint `no-restricted-imports`; `SEC-06` |
+| `R-POS-08` | Mezclar mercancía en consignación (ej. *Casa Esmeralda*) con caja física de bazar o sobrevender en web piezas enviadas a terceros | 4 | 5 | **20** | Libro independiente (`inventory_notes` + `partner_settlements`), descuento atómico al enviar (`IT-DB-13`), vista `v_partner_consignment_stock` y separación estricta de `session_cuts` |
 
 ---
 
@@ -413,23 +421,23 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ### Fase A — En paralelo con el MVP (Obligatorio desde Semana 1)
 1. Configurar `.gitignore` blindado, `eslint` (`no-restricted-imports`), `vue-tsc` y **`.github/workflows/ci.yml`** (`quality-and-tests` + `security-scan`).
-2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..08`, `UT-CSV-01..06`) y las de **integración SQLite 3FN real** (`IT-DB-01..11`) conforme construyes `core/` y `database/`.
-3. Ejecutar **UAT-01..08** en smartphone Android y tableta XPPen antes del primer bazar real.
+2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..10`, `UT-CSV-01..07`) y las de **integración SQLite 3FN real** (`IT-DB-01..13`) conforme construyes `core/` y `database/`.
+3. Ejecutar **UAT-01..09** en smartphone Android y tableta XPPen antes del primer bazar real.
 
 ### Fase B — Consolidación Post-MVP (Semana de pulido / Portafolio)
-1. Agregar los 6 **Smoke E2E de Playwright** (`ST-01..06`) y `PT-01` (benchmark 2,000 productos).
+1. Agregar los 7 **Smoke E2E de Playwright** (`ST-01..07`) y `PT-01` (benchmark 2,000 productos).
 2. Conectar **SonarCloud** al repositorio público para mostrar badge de Quality Gate en verde.
 3. Activar el job **`android-apk-build`** en GitHub Actions para generar `.apk` de prueba automáticamente en cada release tag.
 
 ---
 
-## 13. Matriz de Trazabilidad Completa (`ERS v1.2` → Pruebas)
+## 13. Matriz de Trazabilidad Completa (`ERS v1.3` → Pruebas)
 
 | Req. ERS | Descripción Corta | Unitarias (`UT-*`) | Integración (`IT-DB-*`) | E2E / Perf (`ST-*` / `PT-*`) | Seg. / UAT / Inspección |
 |---|---|---|---|---|---|
 | `RF-01` | Alta manual individual de productos | — | `IT-DB-07` | — | — |
 | `RF-02` | Edición y ajuste manual con kardex | — | `IT-DB-07` | — | — |
-| `RF-03` | Importación CSV (crear nuevos + actualizar) | `UT-CSV-01`..`UT-CSV-04` | `IT-DB-09` | `ST-04` | — |
+| `RF-03` | Importación CSV (`set` web y ajuste rápido `delta`) | `UT-CSV-01`..`UT-CSV-04`, `UT-CSV-07` | `IT-DB-09`, `IT-DB-12` | `ST-04` | `UAT-09` |
 | `RF-04` | Exportación CSV `P6.5-C` solo `web_sync` | `UT-DOM-06`, `UT-CSV-05` | `IT-DB-09` | `ST-04` | `UAT-06` |
 | `RF-05` | Indicadores disponibilidad y stock bajo | `UT-DOM-05`, `UT-UI-02` | — | — | — |
 | `RF-06` | Buscador difuso + categorías/subcategorías `AND` | `UT-DOM-07` | — | `ST-03`, `PT-01a/b` | — |
@@ -454,6 +462,10 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 | `RF-25` | Restauración validada de respaldo `.db` | — | `IT-DB-11` | — | `UAT-08` |
 | `RF-26` | Modo Demo aislado para portafolio | `UT-UI-03` | `IT-DB-10` | `ST-05` | `SEC-07`, `UAT-08` |
 | `RF-27` | Acceso inmediato sin login ni roles | — | — | `ST-01` | `UAT-01` |
+| `RF-28` | Notas cronológicas de entrada de mercancía con PDF | `UT-DOM-10` | `IT-DB-12` | `ST-07` | `UAT-09` |
+| `RF-29` | Terceros, envíos/devoluciones y remisión PDF | `UT-DOM-10` | `IT-DB-13` | `ST-07` | `UAT-09` |
+| `RF-30` | Saldo en consignación, liquidación y pago firme | `UT-DOM-09`, `UT-DOM-10` | `IT-DB-13` | `ST-07` | — |
+| `RF-31` | Reporte cronológico independiente de entradas/terceros | — | `IT-DB-12`, `IT-DB-13` | `ST-07` | — |
 | `RNF-01` | Operación 100 % Offline-First | — | `IT-DB-01`..`IT-DB-11` | — | `UAT-03` |
 | `RNF-02` | Optimización de memoria RAM (`<= 150 MB`) | — | — | — | Perfilado `2,000` prod. + `UAT-03` |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum`, sin BLOBs) | — | `IT-DB-01`, `IT-DB-08`, `IT-DB-11` | — | Revisión DDL + `UAT-03` |
@@ -461,7 +473,7 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 | `RNF-05` | Seguridad local, saneamiento y privacidad Git | `UT-CSV-06` | `IT-DB-10` | — | `SEC-01`..`SEC-05`, `SEC-07` |
 | `RNF-06` | Precisión en centavos MXN y atomicidad ACID | `UT-DOM-01`..`UT-DOM-03` | `IT-DB-03`..`IT-DB-05` | — | — |
 | `RNF-07` | Integridad 3FN y migraciones `user_version` | — | `IT-DB-01`..`IT-DB-03` | — | `UAT-07` |
-| `RNF-08` | Interoperabilidad CSV `P6.5-C` | `UT-CSV-01`..`UT-CSV-06` | `IT-DB-09` | `ST-04`, `PT-01d` | `SEC-05` |
+| `RNF-08` | Interoperabilidad CSV `P6.5-C` (`set` y `delta`) | `UT-CSV-01`..`UT-CSV-07` | `IT-DB-09`, `IT-DB-12` | `ST-04`, `PT-01d` | `SEC-05` |
 | `RNF-09` | Tolerancia a cierre abrupto (borradores SQLite) | — | `IT-DB-04` | — | `UAT-05` |
 | `RNF-10` | Desacoplamiento hexagonal para Fase 2 PC | — | — | — | `SEC-06` |
 | `RC-01` | Usabilidad, ergonomía táctil e IHC | — | — | `ST-01`, `ST-02` | `UAT-01`, `UAT-02`, `UAT-05` |
@@ -474,4 +486,4 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ---
 
-*Última actualización: Diciembre 2026 · Plan de V&V v2.2 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, con soporte de variantes/subproductos).*
+*Última actualización: Diciembre 2026 · Plan de V&V v2.3 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, variantes, CSV `set`/`delta`, entradas y terceros).*

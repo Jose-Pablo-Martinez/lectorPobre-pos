@@ -13,7 +13,7 @@
 
 **`lectorpobre-pos`** is the **offline-first Point of Sale (POS) and local inventory application** built for **LectorPobre**, an independent art and craft studio specializing in **handmade and semi-artisanal pieces (custom-designed keychains, art prints, stickers, pins, and accessories. Note: It is NOT a bookstore / bookshop)**.
 
-Designed **Mobile-First & Touch-First** for in-person sales at craft fairs (*bazares*) and live events on **Android smartphones and tablets**, development prioritizes shipping the **offline Android `.apk` first**, leaving the browser-based **Web Demo** for the final stage (and desktop PC support for Phase 2). Core capabilities include a visual product and variant catalog selector, simultaneous draft tickets, payment tracking across cash, bank transfer, and card terminal (with automatic fee calculation), shift/event cash cuts with profit summaries, session history, simple PDF ticket export, one-tap local backups, and CSV inventory synchronization with the online catalog.
+Designed **Mobile-First & Touch-First** for in-person sales at craft fairs (*bazares*) and live events on **Android smartphones and tablets**, development prioritizes shipping the **offline Android `.apk` first**, leaving the browser-based **Web Demo** for the final stage (and desktop PC support for Phase 2). While the web catalog remains the commercial source of truth for online prices and stock, core POS capabilities include a visual product and variant catalog selector, simultaneous draft tickets, payment tracking across cash, bank transfer, and card terminal (with automatic fee calculation), shift/event cash cuts with profit summaries, chronological merchandise entry logs, third-party point-of-sale management (consignment and wholesale), simple PDF receipts/notes, one-tap local backups, and fast CSV stock synchronization (`set` and `delta`) with the online catalog.
 
 ### Table of Contents
 
@@ -55,9 +55,9 @@ Designed **Mobile-First & Touch-First** for in-person sales at craft fairs (*baz
 
 | Technology | Purpose |
 |---|---|
-| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Offline "backend" layer: MXN cent arithmetic, `terminal` 5% (`500 bps`) commissions, session cuts, stock guards, CSV `P6.5-C` codec, PDF ticket generation, and parameterized SQL |
-| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Strict 3NF local DB (`16 tables`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` in Vitest / `sql.js` in browser) |
-| **PapaParse** | RFC 4180 UTF-8 CSV parser/serializer (BOM handling, `set` mode, anti-CSV Formula Injection) |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Offline "backend" layer: MXN cent arithmetic, `terminal` 5% (`500 bps`) commissions, session cuts, partner consignment settlements, stock guards, CSV `P6.5-C` (`set`/`delta`) codec, PDF ticket & note builders, and parameterized SQL |
+| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Strict 3NF local DB (`21 tables`, `3 views`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` in Vitest / `sql.js` in browser) |
+| **PapaParse** | RFC 4180 UTF-8 CSV parser/serializer (BOM handling, `set` & `delta` modes, anti-CSV Formula Injection) |
 | **MXN Integer Cents** | All prices, discounts, totals, and net profits stored as `INTEGER` cents (zero float drift) |
 
 #### Testing, Security & CI/CD
@@ -76,17 +76,17 @@ Designed **Mobile-First & Touch-First** for in-person sales at craft fairs (*baz
 ```
  ┌──────────────────────────────────────────────────────────────────────┐
  │          Touch-First UI (Vue 3 + Tailwind CSS + Lucide)              │
- │   modules/pos · inventory · sessions · csv-sync · settings           │
+ │   modules/pos · inventory · partners · sessions · csv-sync · settings  │
  └──────────────────────────────────┬───────────────────────────────────┘
                                     │
  ┌──────────────────────────────────▼───────────────────────────────────┐
  │               Reactive State (Pinia Stores)                          │
- │  catalogStore · ticketsStore · sessionStore · syncStore · settings   │
+ │  catalog · tickets · partners · session · sync · settings            │
  └──────────────┬───────────────────────────────────────┬───────────────┘
                 │                                       │
  ┌──────────────▼──────────────────┐     ┌──────────────▼───────────────┐
  │   Pure Domain Core (src/core/)  │     │  Repositories & Migrations   │
- │   MXN cents · bps 5% · PDF ·    │◄────┤  (src/database/ — 3NF SQL)   │
+ │   MXN cents · bps · PDFs ·      │◄────┤  (src/database/ — 3NF SQL)   │
  │   PapaParse P6.5-C CSV codec    │     │  Parameterized SQL + Kardex  │
  └──────────────┬──────────────────┘     └──────────────┬───────────────┘
                 │                                       │
@@ -178,8 +178,8 @@ lectorpobre-pos/
 │
 ├── src/
 │   ├── core/                        # Framework-agnostic pure TypeScript domain
-│   │   ├── domain/                  # Product, ProductVariant, VariantAttribute, WorkSession, Ticket, SessionCut, Kardex, AppErrorCode
-│   │   ├── services/                # money.ts (MXN cents), cutCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts
+│   │   ├── domain/                  # Product, ProductVariant, WorkSession, Ticket, Partner, InventoryNote, AppErrorCode
+│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # OS-specific adapter implementations
@@ -187,16 +187,17 @@ lectorpobre-pos/
 │   │   ├── web/                     # Browser / Demo (sql.js) & Vitest Node (better-sqlite3) adapters
 │   │   └── index.ts                 # Runtime platform adapter factory
 │   │
-│   ├── database/                    # SQLite 3NF persistence layer (16 tables, 2 views, 3 triggers)
+│   ├── database/                    # SQLite 3NF persistence layer (21 tables, 3 views, 3 triggers)
 │   │   ├── migrations/              # Forward-only SQL scripts (001_initial_schema.sql, PRAGMA user_version)
 │   │   ├── seeds/                   # Synthetic catalog & work sessions for Demo Mode (lectorpobre_demo.db)
-│   │   └── repositories/            # Parameterized SQL repositories (Product, Ticket, Inventory, Session, Sync)
+│   │   └── repositories/            # Parameterized SQL repositories (Product, Ticket, Inventory, InventoryNote, Partner, Session, Sync)
 │   │
 │   ├── modules/                     # Vertical feature slices (Vue 3 + Pinia stores)
 │   │   ├── pos/                     # Visual selector (with cached preview), multi-ticket tabs & Bottom Sheet / Split View
-│   │   ├── inventory/               # Search/AND filters, 1-by-1 creation, stock traffic-light, web_sync/pos_only & Kardex
+│   │   ├── inventory/               # Search/AND filters, 1-by-1 creation, stock traffic-light, entry notes, web_sync/pos_only & Kardex
+│   │   ├── partners/                # Third-party stores (consignment/wholesale), dispatches, returns, settlements & PDFs
 │   │   ├── sessions/                # Active session history, cut (cash-only physical / transfer / terminal 5%), 2-month archive & PDF
-│   │   ├── csv-sync/                # CSV dry-run importer (create new web products + update) & filtered P6.5-C exporter
+│   │   ├── csv-sync/                # CSV dry-run importer (set & delta) & filtered P6.5-C exporter
 │   │   └── settings/                # Isolated Demo Mode toggle, one-tap SQLite backup/restore & local diagnostics
 │   │
 │   ├── shared/
@@ -250,8 +251,8 @@ Full planning and technical documentation is available in [`docs/`](docs/):
 | Document | Description |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Base technology stack, device matrix, and Phase 1/2 scope |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..27`, `RNF-01..10`, `RC-01..07`) |
-| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Step-by-step Sanity NoSQL → strict 3NF SQLite 3 schema (16 tables, variants), ACID flows & `P6.5-C` v2 CSV bridge |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..31`, `RNF-01..10`, `RC-01..07`) |
+| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Step-by-step Sanity NoSQL → strict 3NF SQLite 3 schema (21 tables, 3 views, variants, partners), ACID flows & `P6.5-C` v2 CSV bridge |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Detailed modular + hexagonal architecture, port contracts, security & ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Pragmatic Verification & Validation (V&V) plan for solo developer & offline `.apk` |
 | [`DEVELOPMENT_GUIDELINES.md`](docs/DEVELOPMENT_GUIDELINES.md) | Code quality, Vue 3.5+, TypeScript 5, ESLint 9, SQLite & testing standards |
@@ -290,7 +291,7 @@ Desktop support (Windows/macOS/Linux) is excluded from Phase 1 to ship the mobil
 
 **`lectorpobre-pos`** es la aplicación **offline-first de Punto de Venta (POS) y gestión de inventario local** para **LectorPobre**, un estudio independiente de **arte y manualidades** especializado en piezas hechas a mano y semiartesanales (llaveros de diseño propio, prints de ilustración, stickers, pines y accesorios; **no es una librería**).
 
-Diseñada con enfoque **Mobile-First & Touch-First** para ventas presenciales en bazares y eventos desde **smartphones y tabletas Android**, la planeación prioriza primero la entrega de la **aplicación nativa en `.apk`**, dejando al final el **Modo Demo web** (y el soporte de escritorio PC para Fase 2). Sus capacidades principales incluyen un selector visual de productos y variantes, manejo simultáneo de múltiples tickets, registro de cobros en efectivo, transferencia y terminal (con cálculo automático de comisión), cortes de caja con resumen de ganancias, historial de sesiones, exportación de tickets en PDF, respaldos locales rápidos y sincronización de existencias vía CSV con el catálogo en línea.
+Diseñada con enfoque **Mobile-First & Touch-First** para ventas presenciales en bazares y eventos desde **smartphones y tabletas Android**, la planeación prioriza primero la entrega de la **aplicación nativa en `.apk`**, dejando al final el **Modo Demo web** (y el soporte de escritorio PC para Fase 2). Manteniendo el catálogo web como fuente de verdad comercial de precios y productos en línea, sus capacidades principales incluyen un selector visual de productos y variantes, manejo simultáneo de múltiples tickets, registro de cobros en efectivo, transferencia y terminal (con cálculo automático de comisión), cortes de caja con resumen de ganancias, control cronológico de entradas de mercancía, gestión de puntos de venta aliados (consignación y compra en firme), exportación de tickets y notas en PDF, respaldos locales rápidos y actualización ágil de existencias vía CSV (`set` y `delta`) hacia la web.
 
 ### Tabla de Contenidos
 
@@ -332,9 +333,9 @@ Diseñada con enfoque **Mobile-First & Touch-First** para ventas presenciales en
 
 | Tecnología | Propósito |
 |---|---|
-| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Capa de "backend" offline: reglas en centavos MXN, comisiones de `terminal` (`500 bps` / 5 %), cortes de caja, stock disponible, codec CSV `P6.5-C`, PDF y consultas SQL parametrizadas |
-| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Base 3FN (`16 tablas`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` Vitest / `sql.js` web) |
-| **PapaParse** | Parseo y serialización CSV RFC 4180 UTF-8 (manejo BOM, modo `set`, anti-*CSV Formula Injection*) |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Capa de "backend" offline: reglas en centavos MXN, comisiones (`terminal` `500 bps` / 5 % y aliados), cortes de caja, liquidaciones de consignación, stock disponible, codec CSV `P6.5-C` (`set`/`delta`), PDFs y consultas SQL parametrizadas |
+| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Base 3FN (`21 tablas`, `3 vistas`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` Vitest / `sql.js` web) |
+| **PapaParse** | Parseo y serialización CSV RFC 4180 UTF-8 (manejo BOM, modos `set` y `delta`, anti-*CSV Formula Injection*) |
 | **Centavos MXN (`INTEGER`)** | Precios, descuentos, totales, comisiones y ganancias netas guardados como enteros en centavos (cero errores flotantes) |
 
 #### Testing, Seguridad y CI/CD
@@ -353,17 +354,17 @@ Diseñada con enfoque **Mobile-First & Touch-First** para ventas presenciales en
 ```
  ┌──────────────────────────────────────────────────────────────────────┐
  │          UI Touch-First (Vue 3 + Tailwind CSS + Lucide)              │
- │   modules/pos · inventory · sessions · csv-sync · settings           │
+ │   modules/pos · inventory · partners · sessions · csv-sync · settings  │
  └──────────────────────────────────┬───────────────────────────────────┘
                                     │
  ┌──────────────────────────────────▼───────────────────────────────────┐
  │               Estado Reactivo (Pinia Stores)                         │
- │  catalogStore · ticketsStore · sessionStore · syncStore · settings   │
+ │  catalog · tickets · partners · session · sync · settings            │
  └──────────────┬───────────────────────────────────────┬───────────────┘
                 │                                       │
  ┌──────────────▼──────────────────┐     ┌──────────────▼───────────────┐
  │   Núcleo de Dominio (src/core/) │     │  Repositorios y Migraciones  │
- │   Centavos MXN · bps 5% · PDF · │◄────┤  (src/database/ — SQL 3FN)   │
+ │   Centavos MXN · bps · PDFs ·   │◄────┤  (src/database/ — SQL 3FN)   │
  │   Codec CSV PapaParse P6.5-C    │     │  SQL parametrizado + Kardex  │
  └──────────────┬──────────────────┘     └──────────────┬───────────────┘
                 │                                       │
@@ -455,8 +456,8 @@ lectorpobre-pos/
 │
 ├── src/
 │   ├── core/                        # Dominio puro independiente de framework
-│   │   ├── domain/                  # Product, ProductVariant, VariantAttribute, WorkSession, Ticket, SessionCut, Kardex, AppErrorCode
-│   │   ├── services/                # money.ts (centavos MXN), cutCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts
+│   │   ├── domain/                  # Product, ProductVariant, WorkSession, Ticket, Partner, InventoryNote, AppErrorCode
+│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # Implementaciones de adaptadores por plataforma
@@ -464,16 +465,17 @@ lectorpobre-pos/
 │   │   ├── web/                     # Adaptadores Navegador/Demo (sql.js) y Vitest Node (better-sqlite3)
 │   │   └── index.ts                 # Factory que resuelve el adaptador en tiempo de ejecución
 │   │
-│   ├── database/                    # Capa de persistencia SQLite 3FN (16 tablas, 2 vistas, 3 triggers)
+│   ├── database/                    # Capa de persistencia SQLite 3FN (21 tablas, 3 vistas, 3 triggers)
 │   │   ├── migrations/              # Scripts SQL incrementales (001_initial_schema.sql, PRAGMA user_version)
 │   │   ├── seeds/                   # Catálogo y sesiones ficticias para Modo Demo (lectorpobre_demo.db)
-│   │   └── repositories/            # Repositorios SQL parametrizados (Product, Ticket, Inventory, Session, Sync)
+│   │   └── repositories/            # Repositorios SQL parametrizados (Product, Ticket, Inventory, InventoryNote, Partner, Session, Sync)
 │   │
 │   ├── modules/                     # Módulos funcionales (Vue 3 + Pinia stores)
 │   │   ├── pos/                     # Selector visual con preview, pestañas multi-ticket y Bottom Sheet / Split View
-│   │   ├── inventory/               # Buscador/filtros AND, alta manual 1 a 1, semáforo, web_sync/pos_only y Kardex
+│   │   ├── inventory/               # Buscador/filtros AND, alta manual 1 a 1, semáforo, notas de entrada, web_sync/pos_only y Kardex
+│   │   ├── partners/                # Puntos de venta terceros (consignación y compra en firme), remisiones, liquidaciones y PDFs
 │   │   ├── sessions/                # Historial activo, corte (efectivo físico / transferencia / terminal 5 %), memoria 2 meses y PDF
-│   │   ├── csv-sync/                # Importador Dry-Run (alta nuevos + update) y exportador filtrado P6.5-C
+│   │   ├── csv-sync/                # Importador Dry-Run (set y delta) y exportador filtrado P6.5-C
 │   │   └── settings/                # Conmutador de Modo Demo aislado, respaldo SQLite en 1 botón y diagnóstico local
 │   │
 │   ├── shared/
@@ -527,8 +529,8 @@ La documentación técnica completa se encuentra en [`docs/`](docs/):
 | Documento | Descripción |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Stack tecnológico base, matriz de dispositivos y alcance Fase 1/2 |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..27`, `RNF-01..10`, `RC-01..07`) |
-| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Guía paso a paso Sanity NoSQL → SQLite 3 en 3FN (16 tablas, variantes), flujos ACID y puente CSV `P6.5-C` v2 |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..31`, `RNF-01..10`, `RC-01..07`) |
+| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Guía paso a paso Sanity NoSQL → SQLite 3 en 3FN (21 tablas, 3 vistas, variantes, terceros), flujos ACID y puente CSV `P6.5-C` v2 |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Arquitectura detallada modular + hexagonal, contratos de puertos, seguridad y ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Plan de Verificación y Validación (V&V) adaptado a 1 desarrollador y `.apk` offline |
 | [`DEVELOPMENT_GUIDELINES.md`](docs/DEVELOPMENT_GUIDELINES.md) | Estándares de código, Vue 3.5+, TypeScript 5, ESLint 9, SQLite y testing |

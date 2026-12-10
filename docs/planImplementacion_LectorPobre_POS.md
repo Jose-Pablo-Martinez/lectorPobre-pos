@@ -1,7 +1,7 @@
-# Plan de Implementación Paso a Paso — `lectorpobre-pos` (v1.2)
+# Plan de Implementación Paso a Paso — `lectorpobre-pos` (v1.3)
 
-> **Versión:** 1.2 · **Fecha:** 2026-12-09  
-> **Alineado con:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (`v1.2`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.2`) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) (`v2.2`) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) (`v2.2`) · [`DEVELOPMENT_GUIDELINES.md`](DEVELOPMENT_GUIDELINES.md) (`v1.2`) · `agent-config/`  
+> **Versión:** 1.3 · **Fecha:** 2026-12-10  
+> **Alineado con:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (`v1.3`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.3`) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) (`v2.3`) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) (`v2.3`) · [`DEVELOPMENT_GUIDELINES.md`](DEVELOPMENT_GUIDELINES.md) (`v1.3`) · `.agents/`  
 > **Audiencia:** Desarrollador principal y agentes de codificación IA (Hydrogen, Neon, etc.).  
 > **Principio rector:** **Infraestructura GitHub/CI/Releases/SonarCloud primero → scaffolding, scripts automáticos y docs → entorno Android `.apk` → desarrollo POS Mobile-First + Tableta hasta `.apk` productivo → Modo Demo Web y hosting al final.**
 
@@ -94,7 +94,7 @@ keystore.properties
    - `src/core/domain`, `src/core/ports`, `src/core/services`
    - `src/database/migrations`, `src/database/repositories`, `src/database/seeds`
    - `src/platform/capacitor`, `src/platform/web`
-   - `src/modules/pos`, `src/modules/inventory`, `src/modules/sessions`, `src/modules/csv-sync`, `src/modules/settings`
+   - `src/modules/pos`, `src/modules/inventory`, `src/modules/partners`, `src/modules/sessions`, `src/modules/csv-sync`, `src/modules/settings`
    - `src/shared/components`, `src/shared/utils`
    - `tests/factories`, `tests/unit/core`, `tests/unit/csv`, `tests/unit/modules`, `tests/integration`, `tests/e2e/pages`, `tests/fixtures`
 
@@ -107,7 +107,7 @@ $dirs = @(
   'src/core/domain', 'src/core/ports', 'src/core/services',
   'src/database/migrations', 'src/database/repositories', 'src/database/seeds',
   'src/platform/capacitor', 'src/platform/web',
-  'src/modules/pos', 'src/modules/inventory', 'src/modules/sessions', 'src/modules/csv-sync', 'src/modules/settings',
+  'src/modules/pos', 'src/modules/inventory', 'src/modules/partners', 'src/modules/sessions', 'src/modules/csv-sync', 'src/modules/settings',
   'src/shared/components', 'src/shared/utils',
   'tests/factories', 'tests/unit/core', 'tests/unit/csv', 'tests/unit/modules',
   'tests/integration', 'tests/e2e/pages', 'tests/fixtures'
@@ -627,7 +627,7 @@ Implementa estos scripts ejecutables con `node` desde `package.json`:
 1. **`scripts/setup-env.mjs` (`"setup": "node scripts/setup-env.mjs"`):**
    - Equivalente al de `lectorPobre-catalog`: verifica `.env.example`, crea `.env.local` **sin sobrescribir** si ya existe, detecta variables vacías, valida si existe `ANDROID_HOME` y muestra los siguientes pasos en consola (`pnpm install`, `pnpm run android:doctor`, `pnpm run db:verify`).
 2. **`scripts/verify-sqlite-schema.mjs` (`"db:verify": "node scripts/verify-sqlite-schema.mjs"`):**
-   - Abre una BD temporal en memoria con `better-sqlite3`, ejecuta `src/database/migrations/001_initial_schema.sql`, verifica los pragmas, las **16 tablas**, **2 vistas** (`v_variant_available_stock`, `v_ticket_totals`), **3 triggers** de subcategorías y `PRAGMA integrity_check`. Ideal para correr en CI o tras tocar SQL.
+   - Abre una BD temporal en memoria con `better-sqlite3`, ejecuta `src/database/migrations/001_initial_schema.sql`, verifica los pragmas, las **21 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers** de subcategorías y `PRAGMA integrity_check`. Ideal para correr en CI o tras tocar SQL.
 3. **`scripts/android-doctor.mjs` (`"android:doctor": "node scripts/android-doctor.mjs"`):**
    - Diagnostica en Windows/macOS/Linux si están disponibles `node` (`>= 20`), `pnpm`, `java` (JDK 17 o 21), variable `ANDROID_HOME`, `adb` y la carpeta `android/`, indicando qué falta antes de compilar un `.apk`.
 4. **`scripts/seed-demo.mjs` (`"seed:demo": "node scripts/seed-demo.mjs"`):** *(se completa en Fase 4)*
@@ -671,7 +671,7 @@ Crea o completa dentro del repositorio antes de programar lógica:
 
 ## 5. Fase 3 — Desarrollo de la App POS Offline-First (Prioridad `.apk` Mobile + Tableta)
 
-> **Protocolo estándar por cada subfase (`3.1` → `3.8`):**
+> **Protocolo estándar por cada subfase (`3.1` → `3.9`):**
 > 1. Crear rama corta desde `develop` (`feat/...` o `test/...`).
 > 2. Leer los contratos aplicables en `docs/` y las reglas/skills en `.agents/`.
 > 3. Retirar los `.gitkeep` de las carpetas donde se creen archivos reales.
@@ -685,16 +685,17 @@ Crea o completa dentro del repositorio antes de programar lógica:
 ### 3.1 Núcleo de Dominio Puro, Contratos de Puertos y Fábricas de Pruebas (`src/core/`, `tests/factories/`)
 
 - **Rama sugerida:** `feat/core-domain-ports`
-- **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-13`, `RF-16`, `RF-19`, `RF-20`, `RNF-05`, `RNF-06`, `RNF-08`, `RNF-10`
+- **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-13`, `RF-16`, `RF-19`, `RF-20`, `RF-28`, `RF-29`, `RF-30`, `RNF-05`, `RNF-06`, `RNF-08`, `RNF-10`
 
 #### Archivos a crear
 1. **Modelos y errores en `src/core/domain/`:**
-   - `errors.ts`: clase `AppError` y objeto `APP_ERROR_CODES` (`as const`) con los **14 códigos cerrados** (`INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `INVALID_AMOUNT`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`).
+   - `errors.ts`: clase `AppError` y objeto `APP_ERROR_CODES` (`as const`) con los **17 códigos cerrados** (`INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `PARTNER_NOT_FOUND`, `INSUFFICIENT_CONSIGNMENT_STOCK`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `EMPTY_INVENTORY_NOTE`, `INVALID_AMOUNT`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`).
    - `product.ts`: `Product`, `ProductVariant`, `VariantAttribute`, `ProductScope` (`'web_sync' | 'pos_only'`), `Category`, `Subcategory`, `StockStatus` (`'available' | 'low_stock' | 'out_of_stock'`).
    - `ticket.ts`: `Ticket`, `TicketItem`, `TicketStatus` (`'draft' | 'confirmed' | 'cancelled'`), `PaymentMethod` (`'cash' | 'transfer' | 'terminal'`), `ConfirmTicketInput`.
    - `session.ts`: `WorkSession`, `SessionCut`, `SessionCutBreakdown`.
-   - `inventory.ts`: `InventoryMovement`, `MovementType` (`'ticket_sale' | 'ticket_cancel_restore' | 'ticket_cancel_no_restore' | 'restock' | 'manual_adjust' | 'csv_import' | 'initial_load'`).
-   - `csv.ts`: `CsvStockRow`, `CsvImportAction` (`'create_web_sync' | 'update' | 'unchanged' | 'error'`), `CsvImportPlan`.
+   - `inventory.ts`: `InventoryMovement`, `MovementType` (10 valores exactos: `'ticket_sale' | 'ticket_cancel_restore' | 'ticket_cancel_no_restore' | 'restock' | 'manual_adjust' | 'csv_import' | 'initial_load' | 'partner_consignment_out' | 'partner_consignment_return' | 'partner_wholesale_out'`).
+   - `partner.ts`: `PartnerLocation`, `PartnerBusinessModel` (`'consignment' | 'wholesale' | 'both'`), `InventoryNote`, `InventoryNoteType` (`'entry' | 'partner_consignment_out' | 'partner_consignment_return' | 'partner_wholesale_out'`), `InventoryNoteItem`, `PartnerSettlement`, `PartnerSettlementItem`, `PartnerConsignmentBalance`.
+   - `csv.ts`: `CsvImportMode` (`'set' | 'delta'`), `CsvStockRow`, `CsvDeltaRow`, `CsvImportAction` (`'create_web_sync' | 'update' | 'delta_adjust' | 'unchanged' | 'error'`), `CsvImportPlan`.
    - `index.ts`: re-exportación tipada (`export type`).
 2. **Contratos de puertos en `src/core/ports/`:**
    - `IDatabaseAdapter.ts`: `SqlRunResult`, `IDatabaseTransaction`, `IDatabaseAdapter` (`open`, `close`, `query`, `execute`, `runTransaction`, `getUserVersion`, `setUserVersion`, `checkpointWalTruncate`, `exportDatabaseFile`, `validateAndRestoreDatabase`).
@@ -704,15 +705,16 @@ Crea o completa dentro del repositorio antes de programar lógica:
    - `IClock.ts`: interfaz `IClock` (`nowIsoUtc(): string`) + implementación `SystemClock` (ISO-8601 UTC `...T...Z`).
 3. **Servicios puros en `src/core/services/` (`<= 25` líneas por función, máx. 3 parámetros):**
    - `money.ts`: aritmética en **centavos enteros MXN (`INTEGER`)**, `DEFAULT_TERMINAL_COMMISSION_BPS = 500`, `calculateCommissionCents` (redondeo por ticket individual), `calculateGrossProfitCents`, `calculateCashChangeCents` y `formatMxnCents`.
-   - `stockRules.ts`: semáforo por variante (`evaluateVariantStockStatus`), estado agregado en tarjeta padre (`out_of_stock` únicamente si **todas** las variantes activas tienen stock `0`), validación de cupo en multi-ticket (`validateDraftReservation`) y filtro `isExportableToWeb(product)` (`productScope === 'web_sync' && sanityId !== null`).
+   - `stockRules.ts`: semáforo por variante (`evaluateVariantStockStatus`), estado agregado en tarjeta padre (`out_of_stock` únicamente si **todas** las variantes activas tienen stock `0`), validación de cupo en multi-ticket (`validateDraftReservation`), validación de saldo en consignación (`validateConsignmentBalance`) y filtro `isExportableToWeb(product)` (`productScope === 'web_sync' && sanityId !== null`).
    - `cutCalculator.ts`: agregación de tickets `'confirmed'` por método separando `physical_cash_gross_cents` (solo `'cash'`, excluyendo `'transfer'` y `'terminal'`), `total_all_methods_gross_cents` (**Ingreso Bruto**), `gross_profit_before_fees_cents` (**Utilidad Bruta**), `total_commission_cents` y `net_profit_cents` (**Ganancia Neta**).
+   - `partnerCalculator.ts`: cálculo de liquidaciones de consignación en centavos MXN (`gross_sales_cents`, `partner_commission_cents` en `bps`, `net_payout_cents`, `total_production_cost_cents`, `net_profit_cents`) y totales referenciales de remisión/compra en firme.
    - `textNormalizer.ts`: normalización sin acentos + tokenización conjuntiva compartida para catálogo y búsqueda (`normalizeText`, `matchesSearchTokens`), sin regexes ReDoS (`S5852`).
-   - `csvCodec.ts`: parser/serializador RFC 4180 sobre `PapaParse`: remoción BOM (`\xEF\xBB\xBF`), rechazo binario `\x00`, límites `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas, cabeceras `P6.5-C` v2 (`sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`), agrupación de variantes nuevas bajo `sanity_id` padre para el plan *Dry-Run*, y saneamiento ante `=`, `+`, `-`, `@`, `\t`, `\r` prefijando `'` (anti-*CSV Formula Injection*).
-   - `ticketPdfBuilder.ts`: constructor puro de documento PDF sencillo (`%PDF-`) con folio, fecha/hora ISO local, ítems (incluyendo etiqueta de variante), método de pago y total, sin depender del DOM ni impresión térmica.
+   - `csvCodec.ts`: parser/serializador RFC 4180 sobre `PapaParse`: remoción BOM (`\xEF\xBB\xBF`), rechazo binario `\x00`, límites `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas, cabeceras `P6.5-C` v2 (`sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`), modo `set` (agrupación de variantes nuevas bajo `sanity_id` padre) + modo `delta` (plantilla ligera `(sku | sanity_id + variant_key),delta,motivo` para `web_sync` y `pos_only`), y saneamiento ante `=`, `+`, `-`, `@`, `\t`, `\r` prefijando `'` (anti-*CSV Formula Injection*).
+   - `pdfPrimitives.ts` + `ticketPdfBuilder.ts` + `inventoryNotePdfBuilder.ts`: constructor puro de PDFs sencillos (`%PDF-`) compartiendo primitivas comunes (`< 1 %` CPD) para **tickets de venta**, **Notas de Entrada (`ENT-`)**, **Remisiones/Consignación/Compra en Firme/Devolución (`REM-`)** y **Liquidaciones (`LIQ-`)** sin depender del DOM ni impresión térmica.
 4. **Fábricas tipadas en `tests/factories/` y pruebas unitarias:**
-   - `clockFactory.ts` (`FakeClock`), `productFactory.ts` (`makeProduct`, `makeVariant`), `ticketFactory.ts` (`makeTicket`, `makeTicketItem`), `sessionFactory.ts` (`makeWorkSession`).
-   - `tests/unit/core/`: `money.spec.ts`, `cutCalculator.spec.ts`, `stockRules.spec.ts`, `textNormalizer.spec.ts`, `ticketPdfBuilder.spec.ts` cubriendo **`UT-DOM-01`..`UT-DOM-08`**.
-   - `tests/unit/csv/`: `csvCodec.spec.ts` cubriendo **`UT-CSV-01`..`UT-CSV-06`** y **`SEC-05`**.
+   - `clockFactory.ts` (`FakeClock`), `productFactory.ts` (`makeProduct`, `makeVariant`), `ticketFactory.ts` (`makeTicket`, `makeTicketItem`), `sessionFactory.ts` (`makeWorkSession`), `partnerFactory.ts` (`makePartnerLocation`, `makeInventoryNote`, `makePartnerSettlement`).
+   - `tests/unit/core/`: `money.spec.ts`, `cutCalculator.spec.ts`, `partnerCalculator.spec.ts`, `stockRules.spec.ts`, `textNormalizer.spec.ts`, `ticketPdfBuilder.spec.ts`, `inventoryNotePdfBuilder.spec.ts` cubriendo **`UT-DOM-01`..`UT-DOM-10`**.
+   - `tests/unit/csv/`: `csvCodec.spec.ts` cubriendo **`UT-CSV-01`..`UT-CSV-07`** y **`SEC-05`**.
 
 #### Definition of Done (`3.1`)
 - Cobertura de ramas **`>= 90 %`** en `src/core/domain/` y `src/core/services/` sin mockear lógica de dominio.
@@ -720,30 +722,32 @@ Crea o completa dentro del repositorio antes de programar lógica:
 
 ---
 
-### 3.2 Persistencia SQLite 3FN (16 tablas), Repositorios y Adaptadores de Plataforma (`src/database/`, `src/platform/`)
+### 3.2 Persistencia SQLite 3FN (21 tablas), Repositorios y Adaptadores de Plataforma (`src/database/`, `src/platform/`)
 
 - **Rama sugerida:** `feat/sqlite-3fn-adapters`
-- **Requisitos cubiertos:** `RF-01`..`RF-04`, `RF-08`..`RF-14`, `RF-17`..`RF-25`, `RNF-01`, `RNF-03`, `RNF-04`, `RNF-05`, `RNF-06`, `RNF-07`, `RNF-09`, `RNF-10`
+- **Requisitos cubiertos:** `RF-01`..`RF-04`, `RF-08`..`RF-14`, `RF-17`..`RF-25`, `RF-28`..`RF-31`, `RNF-01`, `RNF-03`, `RNF-04`, `RNF-05`, `RNF-06`, `RNF-07`, `RNF-09`, `RNF-10`
 
-> **Guía obligatoria de implementación SQL (`docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` v2.2):**
+> **Guía obligatoria de implementación SQL (`docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` v2.3):**
 > Antes de escribir **una sola línea de SQL o repositorio**, todo agente IA debe leer y seguir literalmente [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md):
-> - **§2 (Paso 1):** mapeo campo por campo desde Sanity NoSQL (`category`, `subcategory`, `product`, `productVariant`, `variantAttribute`) hacia SQLite.
-> - **§3 y §4 (Pasos 2–3):** diagrama ER completo (16 tablas), invariante de variante implícita `is_default = 1` y auditoría de normalización 1FN/2FN/3FN (snapshots históricos permitidos en `ticket_items`).
-> - **§5 (Paso 4):** script DDL exacto de `001_initial_schema.sql`, las 2 vistas (`v_variant_available_stock`, `v_ticket_totals`), los 3 triggers padre-hija de subcategorías e índices únicos (`idx_unique_default_variant`, `UNIQUE (ticket_id, variant_id)`).
-> - **§6 (Paso 5):** consultas SQL de referencia y flujos transaccionales ACID (`BEGIN IMMEDIATE`, `upsertTicketItem`, confirmación, cancelación con `restoreStock`, corte y purga).
-> - **§7 y §8 (Pasos 6–7):** puente CSV `P6.5-C` v2, respaldo `PRAGMA wal_checkpoint(TRUNCATE)` + `PRAGMA integrity_check` y aislamiento físico de Modo Demo.
+> - **§2 (Paso 1):** mapeo campo por campo desde Sanity NoSQL (`category`, `subcategory`, `product`, `productVariant`, `variantAttribute`) hacia SQLite + entidades de entradas y puntos de venta terceros (§2.5).
+> - **§3 y §4 (Pasos 2–3):** diagrama ER completo (**21 tablas**), invariante de variante implícita `is_default = 1` y auditoría de normalización 1FN/2FN/3FN (snapshots históricos permitidos en `ticket_items`, `inventory_note_items` y `partner_settlement_items`).
+> - **§5 (Paso 4):** script DDL exacto de `001_initial_schema.sql`, las **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), los **3 triggers** padre-hija de subcategorías e índices únicos (`idx_unique_default_variant`, `UNIQUE (ticket_id, variant_id)`, `UNIQUE (note_id, variant_id)`, `UNIQUE (settlement_id, variant_id)`).
+> - **§6 (Paso 5):** consultas SQL de referencia y flujos transaccionales ACID (`BEGIN IMMEDIATE`, `upsertTicketItem`, confirmación, cancelación con `restoreStock`, corte/purga, y §6.5 para notas de entrada, terceros y liquidaciones).
+> - **§7 y §8 (Pasos 6–7):** puente CSV `P6.5-C` v2 (`set` y actualización rápida `delta`), respaldo `PRAGMA wal_checkpoint(TRUNCATE)` + `PRAGMA integrity_check` y aislamiento físico de Modo Demo.
 > - **Regla estricta:** prohibido inventar nombres de tablas, columnas, vistas, índices o triggers distintos a los definidos en [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md).
 
 #### Archivos a crear
 1. **Esquema y migraciones en `src/database/`:**
-   - `migrations/001_initial_schema.sql`: definición exacta según §5 de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (**16 tablas en 3FN**: `categories`, `subcategories`, `products`, `product_variants`, `variant_attributes`, `product_subcategories`, `product_keywords`, `payment_methods`, `work_sessions`, `tickets`, `ticket_items`, `session_cuts`, `session_cut_breakdowns`, `inventory_movements`, `sync_logs`, `app_settings`; **2 vistas** `v_variant_available_stock` y `v_ticket_totals`; **3 triggers**; índice único parcial `idx_unique_default_variant`; **`UNIQUE (ticket_id, variant_id)`**; `CHECK` y semillas iniciales).
+   - `migrations/001_initial_schema.sql`: definición exacta según §5 de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (**21 tablas en 3FN**: `categories`, `subcategories`, `products`, `product_variants`, `variant_attributes`, `product_subcategories`, `product_keywords`, `payment_methods`, `work_sessions`, `tickets`, `ticket_items`, `session_cuts`, `session_cut_breakdowns`, `inventory_movements`, `sync_logs`, `partner_locations`, `inventory_notes`, `inventory_note_items`, `partner_settlements`, `partner_settlement_items`, `app_settings`; **3 vistas** `v_variant_available_stock`, `v_ticket_totals` y `v_partner_consignment_stock`; **3 triggers**; índices únicos; `CHECK` y semillas iniciales incluyendo `last_inventory_note_seq` y `last_settlement_seq`).
    - `migrationRunner.ts`: ejecuta al abrir BD: si `PRAGMA user_version === 0`, corre `PRAGMA auto_vacuum = INCREMENTAL;` **antes** de `WAL` y **fuera de transacción**; aplica siempre `PRAGMA foreign_keys = ON;`, `WAL`, `synchronous = NORMAL`, `busy_timeout = 5000`; corre migraciones pendientes *forward-only* incrementando `user_version`.
    - `repositories/` (100 % SQL parametrizado con `?` siguiendo §6 de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`, sin `BLOB`s):
      - `productRepository.ts`: CRUD manual `pos_only`, creación automática de variante implícita `is_default = 1` en productos simples, alta/edición multi-variante con atributos 3FN y actualización de caché de miniatura sin duplicar descargas cuando hereda del padre.
-     - `ticketRepository.ts`: `createDraftTicket` (folio monotónico vía `last_ticket_seq`), `upsertTicketItem` (`ON CONFLICT(ticket_id, variant_id)`), `removeTicketItem`, `clearDraftTicket`, `confirmTicket` en `BEGIN IMMEDIATE` (valida cupo con `WHERE stock >= ?`, congela `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot`, `unit_cost_cents_snapshot`, descuenta `product_variants.stock`, registra `inventory_movements` `'ticket_sale'`), `cancelConfirmedTicket` (decisión explícita `restoreStock`: `'ticket_cancel_restore'` vs `'ticket_cancel_no_restore'`).
+     - `ticketRepository.ts`: `createDraftTicket` (folio monotónico vía `last_ticket_seq`), `upsertTicketItem` (`ON CONFLICT(ticket_id, variant_id)`), `removeTicketItem`, `clearDraftTicket`, `confirmTicket` en `BEGIN IMMEDIATE` (valida cupo con `WHERE stock >= ?`, congela snapshots, descuenta `product_variants.stock`, registra `inventory_movements` `'ticket_sale'`), `cancelConfirmedTicket` (decisión explícita `restoreStock`: `'ticket_cancel_restore'` vs `'ticket_cancel_no_restore'`).
      - `inventoryRepository.ts`: `adjustVariantStock` (`restock` / `manual_adjust` + Kardex), consultas por variante y listado de movimientos.
-     - `sessionRepository.ts`: apertura/cierre de `work_sessions`, cálculo/inserción inmutable de `session_cuts` + `session_cut_breakdowns`, `retention_expires_at = closed_at + 60 días` (ISO-8601 UTC vía `IClock`), consultas históricas y `purgeArchivedSessions` (compactación con `PRAGMA incremental_vacuum`).
-     - `syncRepository.ts`: ejecución transaccional del plan *Dry-Run* CSV v2 (altas `'web_sync'` agrupadas por `sanity_id` + updates por `(sanity_id, variant_key)`/`sku`) y registro en `sync_logs`.
+     - `inventoryNoteRepository.ts`: creación transaccional de Notas de Entrada (`entry`, folio `ENT-`), Envíos en Consignación (`partner_consignment_out`), Devoluciones de Consignación (`partner_consignment_return` validado contra `v_partner_consignment_stock`) y Compras en Firme (`partner_wholesale_out`, `pending` → `paid`), además de consultas cronológicas filtrables por fecha, tipo y aliado.
+     - `partnerRepository.ts`: CRUD de `partner_locations` (ej. *Casa Esmeralda*), consulta de saldo vivo en `v_partner_consignment_stock`, registro ACID de liquidaciones (`partner_settlements` + `partner_settlement_items`, folio `LIQ-`) e historial financiero por aliado.
+     - `sessionRepository.ts`: apertura/cierre de `work_sessions`, cálculo/inserción inmutable de `session_cuts` + `session_cut_breakdowns`, `retention_expires_at = closed_at + 60 días` (ISO-8601 UTC vía `IClock`), consultas históricas y `purgeArchivedSessions` (compactación con `PRAGMA incremental_vacuum` sin tocar `inventory_notes`, `partner_locations` ni `partner_settlements`).
+     - `syncRepository.ts`: ejecución transaccional del plan *Dry-Run* CSV v2 tanto en modo `set` (altas `'web_sync'` agrupadas por `sanity_id` + updates) como en modo `delta` (`+N`/`-N` compatible con `web_sync` y `pos_only` por `sku`, validando `stock + delta >= 0` y generando opcionalmente Nota de Entrada `ENT-` con `source = 'csv_delta'`), y registro en `sync_logs`.
      - `settingsRepository.ts`: lectura/escritura de `app_settings` y métodos de respaldo/restauración.
 2. **Adaptadores de plataforma en `src/platform/`:**
    - `capacitor/CapacitorSqliteAdapter.ts`: wrapper de `@capacitor-community/sqlite` implementando `IDatabaseAdapter`, `PRAGMA wal_checkpoint(TRUNCATE);`, exportación `lectorpobre-pos-backup-YYYYMMDD-HHmm.db` y restauración validada con `PRAGMA integrity_check` + `user_version` (`BACKUP_CORRUPTED`).
@@ -753,12 +757,12 @@ Crea o completa dentro del repositorio antes de programar lógica:
    - `web/nodeSqliteAdapter.ts`: adaptador real sobre `better-sqlite3` para correr la suite completa de integración en Vitest/Node.
    - `index.ts`: factory única de resolución de adaptadores por entorno.
 3. **Pruebas de integración reales y rendimiento (`tests/integration/` — prohibido ubicar tests en `src/`):**
-   - `database.integration.spec.ts`: **`IT-DB-01`..`IT-DB-11`** y **`SEC-03`** ejecutando `001_initial_schema.sql` real (sin DDL duplicado ni repositorios mockeados).
+   - `database.integration.spec.ts`: **`IT-DB-01`..`IT-DB-13`** y **`SEC-03`** ejecutando `001_initial_schema.sql` real (sin DDL duplicado ni repositorios mockeados).
    - `performance.spec.ts`: benchmark **`PT-01a`..`PT-01d`** con **`2,000` variantes** sembradas (`< 100 ms` filtro/búsqueda, `< 50 ms` confirmación ACID, `< 500 ms` exportación CSV).
 
 #### Definition of Done (`3.2`)
-- `pnpm run db:verify` pasa en verde (16 tablas, 2 vistas, 3 triggers exactos según `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`).
-- Cobertura **`>= 90 %`** en todo archivo nuevo o modificado (superando el piso histórico `>= 85 %` de `src/database/`), duplicación **`< 1 %`**, `0` tests en `src/` y `IT-DB-01..11`, `SEC-03`, `PT-01a..d` 100 % en verde contra SQLite real.
+- `pnpm run db:verify` pasa en verde (**21 tablas**, **3 vistas**, **3 triggers** exactos según `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` v2.3).
+- Cobertura **`>= 90 %`** en todo archivo nuevo o modificado (superando el piso histórico `>= 85 %` de `src/database/`), duplicación **`< 1 %`**, `0` tests en `src/` y `IT-DB-01..13`, `SEC-03`, `PT-01a..d` 100 % en verde contra SQLite real.
 
 ---
 
@@ -769,10 +773,10 @@ Crea o completa dentro del repositorio antes de programar lógica:
 
 #### Archivos a crear
 1. **Estilos base (`src/assets/css/main.css`):** tokens *Taller Urbano Neo-Pop* (`Outfit`, `Inter`), clase utilitaria `tabular-nums`, variables *safe area* (`env(safe-area-inset-top)`, `env(safe-area-inset-bottom)`), anillos `focus-visible` de alto contraste (`>= 4.5:1`), `scroll-margin-top`/`bottom` (`WCAG 2.2 2.4.11`) y soporte `@media (prefers-reduced-motion: reduce)`.
-2. **Router (`src/router/index.ts`):** rutas `/pos`, `/inventory`, `/sessions`, `/csv-sync`, `/settings` y manejador del botón físico/gesto *Atrás* de Android vía `@capacitor/app` (en `src/platform/capacitor/`).
+2. **Router (`src/router/index.ts`):** rutas `/pos`, `/inventory`, `/partners`, `/sessions`, `/csv-sync`, `/settings` y manejador del botón físico/gesto *Atrás* de Android vía `@capacitor/app` (en `src/platform/capacitor/`).
 3. **Utilidades (`src/shared/utils/`):** `formatMoney.ts`, `formatDate.ts`.
 4. **Componentes reutilizables en `src/shared/components/` (Vue 3.5 nativo: *Reactive Props Destructure*, `defineModel`, `useTemplateRef`, `useId`, cero `v-html`, cero emojis, solo `lucide-vue-next`):**
-   - `AppShellLayout.vue`: layout adaptativo Material Design 3 — *Bottom Tab Bar* (`< 768 px`, Zona del Pulgar) ↔ *Navigation Rail* lateral (`768–1279 px` tableta), integrando `DemoBanner.vue` arriba con `env(safe-area-inset-top)`.
+   - `AppShellLayout.vue`: layout adaptativo Material Design 3 — *Bottom Tab Bar* con 5 destinos principales (`< 768 px`, Zona del Pulgar: `POS`, `Inventario` [con sub-tabs *Catálogo* | *Entradas* | *Aliados*], `Sesiones`, `CSV`, `Ajustes`) ↔ *Navigation Rail* lateral (`768–1279 px` tableta con acceso directo a `/partners`), integrando `DemoBanner.vue` arriba con `env(safe-area-inset-top)`.
    - `TouchButton.vue`: mínimo **`48×48 px`** (`min-h-12 min-w-12`) y variante `cta` **`>= 56 px`** (`min-h-14`).
    - `BottomSheet.vue`: `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, *focus trap*, cierre con `Escape`, retorno de foco y botón explícito de cierre (`WCAG 2.2 2.5.7`).
    - `ConfirmModal.vue`: modal reutilizable para acciones destructivas (`RC-03`) con confirmación simple o doble confirmación explícita.
@@ -810,76 +814,95 @@ Crea o completa dentro del repositorio antes de programar lógica:
 
 ---
 
-### 3.5 Módulo Inventario y Variantes (`src/modules/inventory/`)
+### 3.5 Módulo Inventario, Variantes y Notas de Entrada (`src/modules/inventory/`)
 
 - **Rama sugerida:** `feat/inventory-variants`
-- **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`, `RF-06`, `RNF-02`, `RNF-03`
+- **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`, `RF-06`, `RF-28`, `RNF-02`, `RNF-03`
 
 #### Archivos a crear
-- `InventoryView.vue` y `InventoryFiltersBar.vue`: búsqueda difusa local (nombre padre, etiqueta/atributos de variante, SKU, palabras clave) + filtros `AND` por categoría/subcategorías y estado de stock.
+- `InventoryView.vue` (con navegación interna en móvil a *Catálogo* | *Entradas* | *Aliados*) y `InventoryFiltersBar.vue`: búsqueda difusa local (nombre padre, etiqueta/atributos de variante, SKU, palabras clave) + filtros `AND` por categoría/subcategorías y estado de stock.
 - `ProductFormSheet.vue`: formulario Touch-First para **alta manual 1 a 1 (`pos_only` por defecto)** y edición; conmutador *Producto simple* (crea/edita variante implícita `is_default = 1`) vs *Producto con variantes* (`product_variants` + `variant_attributes`, precio, `cost_cents`, SKU opcional y miniatura propia o heredada del padre); limpia subcategorías si cambia `category_id` (coherente con trigger SQLite).
 - `StockAdjustModal.vue`: ajustes positivos/negativos (`restock` vs `manual_adjust`) por `variant_id` con motivo obligatorio.
 - `KardexHistoryDrawer.vue`: historial cronológico de `inventory_movements` por variante (`stock_before` → `stock_after`, `movement_type`, fecha ISO local).
+- `InventoryEntrySheet.vue` e `InventoryNotesReportView.vue`: captura agrupada de **Notas de Entrada** (`ENT-`, fecha/hora exacta, selector visual táctil multi-variante), consulta cronológica filtrable por fechas y generación/compartición de **PDF sencillo de Nota de Entrada** vía `inventoryNotePdfBuilder.ts`.
 
 #### Pruebas y DoD (`3.5`)
-- Verificar `IT-DB-07` integrado con UI/store: alta `pos_only`, creación implícita `is_default = 1`, ajuste con Kardex y no duplicación de archivo cuando variante hereda miniatura padre (`RNF-03`).
+- Verificar `IT-DB-07` y `IT-DB-12` integrados con UI/store: alta `pos_only`, creación implícita `is_default = 1`, ajuste con Kardex, nota agrupada `ENT-` con PDF válido y no duplicación de archivo cuando variante hereda miniatura padre (`RNF-03`).
 
 ---
 
-### 3.6 Módulo Sesiones, Cortes, Historial 2 Meses y Ticket PDF (`src/modules/sessions/`)
+### 3.6 Módulo Puntos de Venta de Terceros — Consignación y Compra en Firme (`src/modules/partners/`)
+
+- **Rama sugerida:** `feat/partners-consignment-wholesale`
+- **Requisitos cubiertos:** `RF-28`, `RF-29`, `RF-30`, `RF-31`, `RNF-06`, `RC-01`..`RC-03`
+
+#### Archivos a crear
+- `partnersStore.ts` (`Setup Store`): gestiona catálogo de aliados (`partner_locations`, ej. *Casa Esmeralda*), registro ACID de notas (`entry`, `partner_consignment_out`, `partner_consignment_return`, `partner_wholesale_out`), actualización de pago en firme (`pending` → `paid`), liquidaciones de consignación (`settleConsignment`), reporte cronológico independiente (`RF-31`) y disparo de PDFs vía `inventoryNotePdfBuilder.ts`.
+- `PartnersView.vue`: vista adaptativa (tarjetas apiladas en smartphone / *Split View* en tableta) mostrando aliados activos, saldo total en consignación y acceso directo a *Enviar mercancía*, *Devolución*, *Liquidar* y *Reporte cronológico*.
+- `PartnerFormSheet.vue`: alta y edición de punto de venta tercero (`name`, `business_model`: `'consignment' | 'wholesale' | 'both'`, `default_commission_bps`, contacto y notas).
+- `PartnerDispatchSheet.vue`: formulario táctil con el mismo selector visual de variantes para enviar piezas en consignación/compra en firme (`-N` al stock local) o registrar devolución desde consignación (`+N` validado contra `v_partner_consignment_stock`) con exportación inmediata a PDF (`REM-`).
+- `PartnerConsignmentBalanceCard.vue` y `PartnerSettlementSheet.vue`: tablero en vivo del saldo por variante en consignación (`v_partner_consignment_stock`), captura de unidades vendidas, cálculo automático en `tabular-nums` de venta bruta, comisión pactada (`bps`), pago neto, costo y ganancia neta, emisión de liquidación (`LIQ-`) y PDF comprobante.
+
+#### Pruebas y DoD (`3.6`)
+- Cobertura **`>= 90 %`** en `partnersStore` y nuevos componentes/servicios, verificación de `UT-DOM-09`, `UT-DOM-10`, `IT-DB-13` (consignación *Casa Esmeralda* + compra en firme + aislamiento frente a `session_cuts` y purga de sesiones archivadas + impacto en exportación `P6.5-C`).
+
+---
+
+### 3.7 Módulo Sesiones, Cortes, Historial 2 Meses y Ticket PDF (`src/modules/sessions/`)
 
 - **Rama sugerida:** `feat/sessions-cuts-pdf`
 - **Requisitos cubiertos:** `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18`, `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RC-03`
 
 #### Archivos a crear
-- `sessionStore.ts`: abre sesión activa (`work_sessions`), lista tickets de la sesión, calcula totales y comisiones en vivo usando `cutCalculator.ts`, ejecuta corte inmutable (`session_cuts` + `session_cut_breakdowns`), consulta historial (`>= 60 días`) y purga manuales.
+- `sessionStore.ts`: abre sesión activa (`work_sessions`), lista tickets de la sesión, calcula totales y comisiones en vivo usando `cutCalculator.ts`, ejecuta corte inmutable (`session_cuts` + `session_cut_breakdowns`), consulta historial (`>= 60 días`) y purga manuales (garantizando intactas las tablas de notas y terceros).
 - `SessionsView.vue`: vista adaptativa (tabs en móvil / paneles en tableta) entre **Sesión Activa** e **Historial de Sesiones**.
 - `ActiveSessionTicketsList.vue`: tarjetas de tickets `'confirmed'` / `'cancelled'` con fecha/hora, método y variante; acción **Cancelar ticket** abriendo `ConfirmModal` con opción obligatoria `Devolver piezas al stock` vs `No devolver al stock` (`RF-14`, `RC-03`); acción **Exportar PDF** llamando a `ticketPdfBuilder.ts` + `IFileTransferAdapter.saveAndShareBinary`.
-- `SessionCutSummaryCard.vue`: tarjeta de corte con cifras `tabular-nums` resaltando por separado **Efectivo Físico en Caja (`physical_cash_gross_cents`)**, Transferencia, Terminal (5 %), **Ingreso Bruto**, **Utilidad Bruta**, **Comisiones** y **Ganancia Neta**; advierte con modal `ConfirmModal` si hay tickets `'draft'` abiertos antes de cerrar sesión (`RC-03`).
+- `SessionCutSummaryCard.vue`: tarjeta de corte con cifras `tabular-nums` resaltando por separado **Efectivo Físico en Caja (`physical_cash_gross_cents`)**, Transferencia, Terminal (5 %), **Ingreso Bruto**, **Utilidad Bruta**, **Comisiones** y **Ganancia Neta** (aclarando que corresponde solo a ventas de la sesión, excluyendo terceros); advierte con modal `ConfirmModal` si hay tickets `'draft'` abiertos antes de cerrar sesión (`RC-03`).
 - `ArchivedSessionsView.vue`: consulta detallada de sesiones pasadas (`>= 60 días`) y purga manual exigiendo **doble confirmación** si la sesión aún está dentro de sus `60 días` de retención, ejecutando `PRAGMA incremental_vacuum` al terminar.
 
-#### Pruebas y DoD (`3.6`)
-- Cobertura **`>= 70 %`** en `sessionStore`, cero referencias a impresión ESC-POS/Bluetooth (`RF-15`) y verificación de cancelación + corte + retención (`IT-DB-06`, `IT-DB-08`, `UT-DOM-08`).
+#### Pruebas y DoD (`3.7`)
+- Cobertura **`>= 70 %`** en `sessionStore` (`>= 90 %` en código nuevo), cero referencias a impresión ESC-POS/Bluetooth (`RF-15`) y verificación de cancelación + corte + retención (`IT-DB-06`, `IT-DB-08`, `UT-DOM-08`).
 
 ---
 
-### 3.7 Módulo Sincronización CSV `P6.5-C` v2 y Ajustes/Respaldo (`src/modules/csv-sync/`, `src/modules/settings/`)
+### 3.8 Módulo Sincronización CSV `P6.5-C` v2 (`set` y `delta`) y Ajustes/Respaldo (`src/modules/csv-sync/`, `src/modules/settings/`)
 
 - **Rama sugerida:** `feat/csv-sync-settings-backup`
 - **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-24`, `RF-25`, `RF-27`, `RNF-03`, `RNF-05`, `RNF-08`
 
 #### Archivos a crear
 - **`src/modules/csv-sync/`:**
-  - `syncStore.ts`: lee CSV vía `IFileTransferAdapter.pickCsvFile`, genera el plan *Dry-Run* con `csvCodec.ts`, aplica en transacción `syncRepository` y dispara exportación `P6.5-C` v2 vía `saveAndShareCsv`.
-  - `CsvSyncView.vue`, `CsvImportDryRunPanel.vue` (muestra resumen agrupado: nuevos productos + variantes `web_sync`, actualizaciones, sin cambios y errores de fila antes de confirmar), `CsvExportPanel.vue` (muestra conteo exacto de variantes exportables `web_sync AND sanity_id IS NOT NULL`, aclarando exclusión de `pos_only`, y botón `"Exportar CSV P6.5-C"`).
+  - `syncStore.ts`: lee CSV vía `IFileTransferAdapter.pickCsvFile`, detecta/selecciona modo `set` o `delta`, genera el plan *Dry-Run* con `csvCodec.ts`, aplica en transacción `syncRepository` (permitiendo crear Nota de Entrada `ENT-` si hubo incrementos `+N` en modo `delta`) y dispara exportación `P6.5-C` v2 (`set`) vía `saveAndShareCsv`.
+  - `CsvSyncView.vue`, `CsvImportDryRunPanel.vue` (muestra resumen agrupado: nuevos productos + variantes `web_sync`, actualizaciones en `set`, ajustes `delta` `+N`/`-N` en `web_sync`/`pos_only`, opción de Nota de Entrada y errores antes de confirmar), `CsvExportPanel.vue` (muestra conteo exacto de variantes exportables `web_sync AND sanity_id IS NOT NULL`, aclarando exclusión de `pos_only` y descuento previo de salidas a terceros, y botón `"Exportar CSV P6.5-C"`).
 - **`src/modules/settings/`:**
   - `settingsStore.ts`: umbral global `low_stock_threshold`, tasa `terminal` en `bps`, ejecución de respaldo/restauración `.db`, conmutador de Modo Demo (preparado para Fase 4) y diagnóstico de espacio/registros.
   - `SettingsView.vue`: botones táctiles para **Respaldar BD en 1 toque** (`checkpointWalTruncate` → `lectorpobre-pos-backup-YYYYMMDD-HHmm.db`) y **Restaurar respaldo** (`pickDatabaseBackupFile` + `ConfirmModal` + validación `PRAGMA integrity_check` rechazando corruptos con `BACKUP_CORRUPTED`).
 
-#### Pruebas y DoD (`3.7`)
-- Cobertura **`>= 70 %`** en `syncStore` y `settingsStore`, verificación de `IT-DB-09`, `IT-DB-11`, `SEC-04` (XSS en nombres importados sin `v-html`) y `SEC-05` (anti-*CSV Formula Injection*).
+#### Pruebas y DoD (`3.8`)
+- Cobertura **`>= 70 %`** (`>= 90 %` en nuevo código) en `syncStore` y `settingsStore`, verificación de `IT-DB-09`, `IT-DB-11`, `IT-DB-12`, `UT-CSV-07`, `SEC-04` (XSS en nombres importados sin `v-html`) y `SEC-05` (anti-*CSV Formula Injection*).
 
 ---
 
-### 3.8 Pruebas E2E Playwright (`ST-01`..`ST-06`), UAT en Hardware Real y Release `.apk` (`v0.1.0` / `v1.0.0`)
+### 3.9 Pruebas E2E Playwright (`ST-01`..`ST-07`), UAT en Hardware Real y Release `.apk` (`v0.1.0` / `v1.0.0`)
 
 - **Rama sugerida:** `test/e2e-uat-release`
-- **Requisitos cubiertos:** `ST-01`..`ST-06`, `PT-01`, `SEC-01`..`SEC-07`, `UAT-01`..`UAT-08`, `RNF-01`..`RNF-04`
+- **Requisitos cubiertos:** `ST-01`..`ST-07`, `PT-01`, `SEC-01`..`SEC-07`, `UAT-01`..`UAT-09`, `RNF-01`..`RNF-04`
 
 #### Actividades paso a paso
 1. **Suite E2E Playwright (`tests/e2e/`, `playwright.config.ts`):**
    - Configurar `webServer` (`command: 'pnpm build && pnpm preview --port 4173'`, `url: 'http://localhost:4173'`) y proyectos **`mobile-360x800`** (`360×800 px`) y **`tablet-1024x768`** (`1024×768 px`).
-   - Crear Page Objects en `tests/e2e/pages/` (`PosPage.ts`, `InventoryPage.ts`, `SessionsPage.ts`, `CsvSyncPage.ts`) usando exclusivamente locators accesibles (`getByRole`, `getByLabel`, `getByText`, `data-testid`) y **cero `waitForTimeout`**.
-   - Automatizar los 6 flujos críticos (`ST-01`..`ST-06` de `VyV_LectorPobre_POS.md`):
+   - Crear Page Objects en `tests/e2e/pages/` (`PosPage.ts`, `InventoryPage.ts`, `PartnersPage.ts`, `SessionsPage.ts`, `CsvSyncPage.ts`) usando exclusivamente locators accesibles (`getByRole`, `getByLabel`, `getByText`, `data-testid`) y **cero `waitForTimeout`**.
+   - Automatizar los 7 flujos críticos (`ST-01`..`ST-07` de `VyV_LectorPobre_POS.md` v2.3):
      - `ST-01`: multi-ticket + selector visual 1 toque simple / 2 toques variantes (sin buscador en ticket) + descuento de stock (`360×800`).
      - `ST-02`: *Split View* estable en tableta (`1024×768`, targets `>= 48 px`).
      - `ST-03`: búsqueda normalizada + filtros combinados `AND` (`360×800`).
-     - `ST-04`: importación CSV v2 *Dry-Run* (altas + variantes + update) y exportación `P6.5-C` v2 (`1024×768`).
+     - `ST-04`: importación CSV v2 *Dry-Run* (`set` + `delta`) y exportación `P6.5-C` v2 (`1024×768`).
      - `ST-05`: cancelación devolviendo stock + corte físico vs terminal 5 % + verificación de `DemoBanner` (`360×800`).
      - `ST-06`: historial de sesiones (retención 60 días) + generación PDF + purga manual (`1024×768`).
+     - `ST-07`: nota de entrada, envío a tercero (*Casa Esmeralda*), liquidación, reporte cronológico y PDF (`1024×768`).
    - En `.github/workflows/ci.yml`, verificar que `e2e-smoke` pasa en `ubuntu-24.04` en `< 10` minutos.
-2. **Validación UAT en Hardware Real (`UAT-01`..`UAT-08`, smartphone Android y tableta en Modo Avión real):**
-   - Compilar e instalar `.apk` por USB (`adb install -r ...`) y probar físicamente: venta simple en 1 toque, variante en `<= 3` toques, cierre forzado de app conservando borradores `'draft'` (`RNF-09`), respuesta háptica, *Android Share* de PDF y CSV `P6.5-C`, respaldo/restauración `.db`, contraste bajo luz exterior (`>= 4.5:1`), consumo de RAM `<= 150 MB` y SQLite `< 20 MB`.
+2. **Validación UAT en Hardware Real (`UAT-01`..`UAT-09`, smartphone Android y tableta en Modo Avión real):**
+   - Compilar e instalar `.apk` por USB (`adb install -r ...`) y probar físicamente: venta simple en 1 toque, variante en `<= 3` toques, cierre forzado de app conservando borradores `'draft'` (`RNF-09`), respuesta háptica, *Android Share* de PDFs (ticket, nota de entrada y remisión *Casa Esmeralda*) y CSV `P6.5-C` (`set` + `delta`), respaldo/restauración `.db`, contraste bajo luz exterior (`>= 4.5:1`), consumo de RAM `<= 150 MB` y SQLite `< 20 MB`.
    - Probar actualización instalando un segundo `.apk` firmado con la **misma `.keystore`** comprobando conservación íntegra de datos SQLite.
 3. **Liberación oficial del primer release `.apk` (`v0.1.0` MVP / `v1.0.0` Consolidada):**
    - Actualizar `CHANGELOG.md` con los cambios de la versión y enlaces de comparación.
