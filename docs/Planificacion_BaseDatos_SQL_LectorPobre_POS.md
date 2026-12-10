@@ -1,6 +1,6 @@
 # Planificación de Base de Datos SQL (SQLite 3 — 3FN) — `lectorpobre-pos`
 
-> **Versión:** 2.2 (3FN estricta · **16 tablas**, 2 vistas, 3 triggers · soporte nativo de productos simples y productos con variantes/subproductos · sin clasificación de calidad · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones con retención 2 meses · respaldo en 1 botón)  
+> **Versión:** 2.3 (3FN estricta · **21 tablas**, **3 vistas**, **3 triggers** · productos simples y variantes · entradas de mercancía + puntos de venta terceros en consignación/compra en firme · CSV `set`/`delta` · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones 2 meses · respaldo en 1 botón)  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · Referencias del repositorio web `lectorpobre`: `docs/Explicacion_BaseDatos_NoSQL_Esquemas_LectorPobre.md`, `docs/planImplementacion_v1.9.0_variantes.md`, `docs/panelControlImplementacion.md` (`P6.5-C` v2) y esquemas Sanity (`product.ts`, `productVariant.ts`, `variantAttribute.ts`, `category.ts`, `subcategory.ts`, `globalConfig.ts`)  
 > **Motor objetivo:** SQLite 3 (`@capacitor-community/sqlite` en Android/XPPen · `better-sqlite3` en Vitest/Node · `sql.js` en navegador/Modo Demo/Playwright · `@tauri-apps/plugin-sql` en Fase 2 PC)  
@@ -29,11 +29,11 @@ El ecosistema combina dos motores complementarios (*Polyglot Persistence*):
 
 | Dimensión | Catálogo Web (`lectorpobre`) — Sanity.io (NoSQL) | App POS Offline (`lectorpobre-pos`) — SQLite 3 (SQL) |
 |---|---|---|
-| **Rol** | Fuente de verdad del catálogo público web, SEO, reseñas, galería e imágenes CDN | Operación presencial: venta multi-ticket, sesiones/cortes, ganancias netas, kardex y control local de stock |
+| **Rol** | **Única fuente de verdad comercial** del catálogo público web, precios publicados, stock web, SEO, reseñas, galería e imágenes CDN | Operación presencial y control ágil de existencias locales: venta multi-ticket, entradas de mercancía, envíos/liquidaciones a terceros, sesiones/cortes, ganancias netas, kardex y generación de CSV `set` hacia la web |
 | **Conectividad** | Nube (`Sanity Content Lake` + Vercel CDN) | **100 % Offline-First** en smartphone Android o tableta XPPen |
-| **Modelo de datos** | Documentos JSON flexibles con referencias (`->`) y arrays embebidos (`variantes[]`, `subcategorias[]`, `palabrasClave[]`) | **16 tablas** normalizadas en **3FN** (separando diseño padre `products` de unidades vendibles `product_variants` y `variant_attributes`), 2 vistas calculadas, 3 triggers e integridad ACID |
+| **Modelo de datos** | Documentos JSON flexibles con referencias (`->`) y arrays embebidos (`variantes[]`, `subcategorias[]`, `palabrasClave[]`) | **21 tablas** normalizadas en **3FN** (incluyendo catálogo padre `products`, unidades vendibles `product_variants` y gestión independiente de entradas/terceros), **3 vistas** calculadas, **3 triggers** e integridad ACID |
 | **Alcance de piezas** | Solo productos publicados o administrados en el catálogo web (`web_sync`) | Productos de catálogo web (`web_sync`) **+** productos exclusivos locales del POS (`pos_only`). **Nota:** las piezas defectuosas NO se registran en inventario ni en web ni en POS |
-| **Puente de datos** | Nunca recibe conexiones directas desde el `.apk` | Intercambio bidireccional desacoplado en **CSV UTF-8 (`P6.5-C` v2)** a nivel de variante/unidad vendible |
+| **Puente de datos** | Nunca recibe conexiones directas desde el `.apk` | Intercambio bidireccional desacoplado en **CSV UTF-8 (`P6.5-C` v2)** (`set` y actualización rápida `delta`) a nivel de variante/unidad vendible |
 
 ---
 
@@ -142,8 +142,24 @@ En Sanity (`v1.9.0`), `producto` actúa como **diseño o entidad comercial padre
    - Venta total bruta de **caja física** (`physical_cash_gross_cents`: únicamente Efectivo, excluyendo Transferencia y Terminal para evitar descuadres al contar dinero físico).
    - **Ingreso Bruto** (`total_all_methods_gross_cents`), **Utilidad Bruta antes de comisión** (`total_all_methods_gross_cents - total_production_cost_cents`, opcional en UI) y **Ganancia Neta** (`net_profit_cents = Ingreso Bruto - Costo de Producción - suma de comisiones redondeadas por ticket confirmado`).
    - Desglose bruto por tipo de pago en `session_cut_breakdowns` (cumpliendo 3FN sin columnas repetidas como `cash_total`, `transfer_total`, `terminal_total`).
-6. **`inventory_movements` (Kardex):** Registro histórico de cada descuento, reposición, ajuste, importación CSV o cancelación con/sin recuperación de stock.
-7. **`sync_logs` y `app_settings`:** Bitácora de importaciones/exportaciones CSV y parámetros de configuración local (`terminal_commission_bps`, `session_retention_days`, `low_stock_threshold`, `last_ticket_seq`, `demo_mode`, `last_backup_at`).
+6. **`inventory_movements` (Kardex):** Registro histórico de cada descuento, reposición, ajuste, importación CSV, envío/devolución de terceros o cancelación con/sin recuperación de stock.
+7. **`sync_logs` y `app_settings`:** Bitácora de importaciones/exportaciones CSV (`set` y `delta`) y parámetros de configuración local (`terminal_commission_bps`, `session_retention_days`, `low_stock_threshold`, `last_ticket_seq`, `last_inventory_note_seq`, `last_settlement_seq`, `demo_mode`, `last_backup_at`).
+
+---
+
+### 2.5 Entidades de Entradas de Mercancía y Puntos de Venta de Terceros (`RF-28` a `RF-31`)
+
+Para soportar control cronológico de entradas, entregas a terceros por **consignación** (ej. *Casa Esmeralda*) y ventas por **compra en firme** sin ensuciar los cortes de caja de bazar (`work_sessions` / `session_cuts`) ni borrar historial al purgar sesiones archivadas de 60 días, se agregan 5 tablas normalizadas en 3FN y 1 vista calculada:
+
+1. **`partner_locations` (Puntos de venta terceros / aliados):** Catálogo de colaboradores externos (`name` único, `business_model` `'consignment' | 'wholesale' | 'both'`, comisión pactada por defecto en `bps` —ej. `2000` = 20 %—, contacto, dirección, estado activo).
+2. **`inventory_notes` (Notas agrupadas cronológicas):** Cabecera de documento con folio monotónico (`ENT-YYYYMMDD-XXXX` o `REM-YYYYMMDD-XXXX`), `note_type`:
+   - `'entry'`: entrada agrupada de mercancía (manual o vinculada a importación CSV `delta` vía `sync_log_id`), `partner_id = NULL`.
+   - `'partner_consignment_out'`: envío en consignación (`-N` de `product_variants.stock`).
+   - `'partner_consignment_return'`: devolución de piezas no vendidas desde consignación (`+N` a `product_variants.stock`, validado contra `v_partner_consignment_stock`).
+   - `'partner_wholesale_out'`: venta por compra en firme al aliado (`-N` de `product_variants.stock`), con estado de cobro (`'pending'` → `'paid'`, `payment_method_code`, `paid_at`).
+3. **`inventory_note_items` (Renglones de nota con snapshot inmutable):** Referencia a `variant_id` con `UNIQUE (note_id, variant_id)` y snapshots históricos (`product_name_snapshot`, `variant_label_snapshot`, `sku_snapshot`, `unit_price_cents_snapshot`, `unit_cost_cents_snapshot`) para preservar remisiones y entradas en PDF aunque cambien precios futuros en Sanity/POS.
+4. **`partner_settlements` y `partner_settlement_items` (Liquidaciones de consignación):** Folio monotónico `LIQ-YYYYMMDD-XXXX`, método de cobro (`cash`/`transfer`/`terminal`), comisión pactada (`applied_partner_commission_bps`), monto bruto vendido, comisión retenida por el aliado, pago neto recibido, costo total de producción y ganancia neta real (`net_profit_cents`), más el detalle por variante (`quantity_sold`) con snapshots congelados.
+5. **Vista `v_partner_consignment_stock`:** Calcula en vivo `current_consignment_stock = enviado_consignación - devuelto_consignación - liquidado` por `(partner_id, variant_id)` sin almacenar saldos redundantes en tabla.
 
 ---
 
@@ -166,6 +182,15 @@ erDiagram
     session_cuts ||--|{ session_cut_breakdowns : details
     payment_methods ||--o{ session_cut_breakdowns : breaks_down
     product_variants ||--o{ inventory_movements : audits
+    partner_locations ||--o{ inventory_notes : receives_or_returns
+    sync_logs ||--o{ inventory_notes : originates_entry
+    payment_methods ||--o{ inventory_notes : settles_wholesale
+    inventory_notes ||--|{ inventory_note_items : contains
+    product_variants ||--o{ inventory_note_items : referenced_in_note
+    partner_locations ||--o{ partner_settlements : settles_consignment
+    payment_methods ||--o{ partner_settlements : paid_via
+    partner_settlements ||--|{ partner_settlement_items : details
+    product_variants ||--o{ partner_settlement_items : sold_in_consignment
 
     categories {
         TEXT id PK
@@ -321,6 +346,67 @@ erDiagram
         TEXT reason
         TEXT created_at
     }
+
+    partner_locations {
+        TEXT id PK
+        TEXT name UK
+        TEXT business_model
+        INTEGER default_commission_bps
+        TEXT contact_name
+        TEXT contact_phone
+        INTEGER is_active
+        TEXT created_at
+    }
+
+    inventory_notes {
+        TEXT id PK
+        TEXT folio UK
+        TEXT note_type
+        TEXT partner_id FK
+        TEXT source
+        TEXT sync_log_id FK
+        TEXT payment_method_code FK
+        TEXT payment_status
+        TEXT paid_at
+        TEXT created_at
+    }
+
+    inventory_note_items {
+        TEXT id PK
+        TEXT note_id FK
+        TEXT variant_id FK
+        TEXT product_name_snapshot
+        TEXT variant_label_snapshot
+        TEXT sku_snapshot
+        INTEGER quantity
+        INTEGER unit_price_cents_snapshot
+        INTEGER unit_cost_cents_snapshot
+    }
+
+    partner_settlements {
+        TEXT id PK
+        TEXT folio UK
+        TEXT partner_id FK
+        TEXT payment_method_code FK
+        INTEGER applied_partner_commission_bps
+        INTEGER gross_sales_cents
+        INTEGER partner_commission_cents
+        INTEGER net_payout_cents
+        INTEGER total_production_cost_cents
+        INTEGER net_profit_cents
+        TEXT settled_at
+    }
+
+    partner_settlement_items {
+        TEXT id PK
+        TEXT settlement_id FK
+        TEXT variant_id FK
+        TEXT product_name_snapshot
+        TEXT variant_label_snapshot
+        INTEGER quantity_sold
+        INTEGER unit_price_cents_snapshot
+        INTEGER unit_cost_cents_snapshot
+    }
 ```
 
 *(Complementado por `sync_logs` y `app_settings` como tablas auxiliares de bitácora y configuración.)*
@@ -342,6 +428,9 @@ erDiagram
 | `ticket_items` | Sí | Sí (PK `id`) | Sí (eliminado `line_total_cents` redundante; se calcula en `v_ticket_totals`) | **Snapshots históricos permitidos:** `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot` y `unit_cost_cents_snapshot` dependen del instante del ticket cerrado, no del catálogo futuro |
 | `session_cuts` y `session_cut_breakdowns` | Sí (desglose por método en filas, no en columnas `cash_*`, `transfer_*`) | Sí (`cut_id` + `payment_method_code`) | Sí | **Snapshot contable:** preserva el cierre inmutable de la sesión aunque posteriormente se purguen o ajusten datos del catálogo |
 | `inventory_movements` | Sí | Sí (PK `id`, FK `variant_id`) | Sí | Registro histórico *append-only* por variante/unidad vendible |
+| `partner_locations` | Sí | Sí (PK simple `id`) | Sí | Catálogo maestro de aliados comerciales y tasa de comisión pactada por defecto |
+| `inventory_notes` y `inventory_note_items` | Sí (`UNIQUE (note_id, variant_id)`) | Sí (`id`, FK `note_id`, FK `variant_id`) | Sí | **Snapshots históricos permitidos:** `product_name_snapshot`, `variant_label_snapshot`, `sku_snapshot`, precio y costo preservan la remisión/entrada histórica frente a cambios futuros del catálogo |
+| `partner_settlements` y `partner_settlement_items` | Sí (`UNIQUE (settlement_id, variant_id)`) | Sí (`id`, FK `settlement_id`, FK `variant_id`) | Sí | **Snapshots históricos permitidos:** congela comisión pactada (`applied_partner_commission_bps`), importes liquidados y precios/costos del periodo liquidado |
 
 ---
 
@@ -620,7 +709,10 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
             'restock',
             'manual_adjust',
             'csv_import',
-            'initial_load'
+            'initial_load',
+            'partner_consignment_out',
+            'partner_consignment_return',
+            'partner_wholesale_out'
         )
     ),
     quantity_delta  INTEGER NOT NULL,
@@ -651,7 +743,107 @@ CREATE TABLE IF NOT EXISTS sync_logs (
     created_at       TEXT NOT NULL
 );
 
--- 14. Local App Settings
+-- 14. Partner Locations (Third-party points of sale e.g. Casa Esmeralda)
+CREATE TABLE IF NOT EXISTS partner_locations (
+    id                      TEXT PRIMARY KEY,
+    name                    TEXT NOT NULL UNIQUE CHECK (length(trim(name)) BETWEEN 2 AND 100),
+    business_model          TEXT NOT NULL DEFAULT 'consignment' CHECK (business_model IN ('consignment', 'wholesale', 'both')),
+    default_commission_bps  INTEGER NOT NULL DEFAULT 0 CHECK (default_commission_bps BETWEEN 0 AND 10000),
+    contact_name            TEXT,
+    contact_phone           TEXT,
+    address                 TEXT,
+    notes                   TEXT,
+    is_active               INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+    created_at              TEXT NOT NULL,
+    updated_at              TEXT NOT NULL
+);
+
+-- 15. Inventory Notes (Chronological entries, partner dispatches & returns outside cash cuts)
+CREATE TABLE IF NOT EXISTS inventory_notes (
+    id                   TEXT PRIMARY KEY,
+    folio                TEXT NOT NULL UNIQUE,
+    note_type            TEXT NOT NULL CHECK (
+        note_type IN (
+            'entry',
+            'partner_consignment_out',
+            'partner_consignment_return',
+            'partner_wholesale_out'
+        )
+    ),
+    partner_id           TEXT,
+    source               TEXT NOT NULL DEFAULT 'manual' CHECK (source IN ('manual', 'csv_delta')),
+    sync_log_id          TEXT,
+    payment_method_code  TEXT,
+    payment_status       TEXT NOT NULL DEFAULT 'not_applicable' CHECK (payment_status IN ('not_applicable', 'pending', 'paid')),
+    paid_at              TEXT,
+    notes                TEXT,
+    created_at           TEXT NOT NULL,
+    updated_at           TEXT NOT NULL,
+    FOREIGN KEY (partner_id) REFERENCES partner_locations(id) ON DELETE RESTRICT,
+    FOREIGN KEY (sync_log_id) REFERENCES sync_logs(id) ON DELETE SET NULL,
+    FOREIGN KEY (payment_method_code) REFERENCES payment_methods(code) ON DELETE RESTRICT,
+    CHECK ((note_type = 'entry' AND partner_id IS NULL) OR (note_type != 'entry' AND partner_id IS NOT NULL)),
+    CHECK (source = 'manual' OR note_type = 'entry'),
+    CHECK (
+        (note_type != 'partner_wholesale_out' AND payment_status = 'not_applicable' AND payment_method_code IS NULL AND paid_at IS NULL)
+        OR (note_type = 'partner_wholesale_out' AND payment_status = 'pending' AND payment_method_code IS NULL AND paid_at IS NULL)
+        OR (note_type = 'partner_wholesale_out' AND payment_status = 'paid' AND payment_method_code IS NOT NULL AND paid_at IS NOT NULL)
+    )
+);
+
+-- 16. Inventory Note Line Items (immutable snapshots per variant)
+CREATE TABLE IF NOT EXISTS inventory_note_items (
+    id                         TEXT PRIMARY KEY,
+    note_id                    TEXT NOT NULL,
+    variant_id                 TEXT NOT NULL,
+    product_name_snapshot      TEXT NOT NULL,
+    variant_label_snapshot     TEXT NOT NULL DEFAULT '',
+    sku_snapshot               TEXT,
+    quantity                   INTEGER NOT NULL CHECK (quantity > 0),
+    unit_price_cents_snapshot  INTEGER NOT NULL CHECK (unit_price_cents_snapshot >= 0),
+    unit_cost_cents_snapshot   INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_cents_snapshot >= 0),
+    UNIQUE (note_id, variant_id),
+    FOREIGN KEY (note_id) REFERENCES inventory_notes(id) ON DELETE CASCADE,
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+);
+
+-- 17. Partner Consignment Settlements (liquidations independent of work_sessions / session_cuts)
+CREATE TABLE IF NOT EXISTS partner_settlements (
+    id                              TEXT PRIMARY KEY,
+    folio                           TEXT NOT NULL UNIQUE,
+    partner_id                      TEXT NOT NULL,
+    payment_method_code             TEXT NOT NULL,
+    applied_partner_commission_bps  INTEGER NOT NULL DEFAULT 0 CHECK (applied_partner_commission_bps BETWEEN 0 AND 10000),
+    gross_sales_cents               INTEGER NOT NULL CHECK (gross_sales_cents >= 0),
+    partner_commission_cents        INTEGER NOT NULL CHECK (partner_commission_cents >= 0),
+    net_payout_cents                INTEGER NOT NULL CHECK (net_payout_cents >= 0),
+    total_production_cost_cents     INTEGER NOT NULL CHECK (total_production_cost_cents >= 0),
+    net_profit_cents                INTEGER NOT NULL,
+    period_start_at                 TEXT,
+    period_end_at                   TEXT,
+    settled_at                      TEXT NOT NULL,
+    notes                           TEXT,
+    created_at                      TEXT NOT NULL,
+    FOREIGN KEY (partner_id) REFERENCES partner_locations(id) ON DELETE RESTRICT,
+    FOREIGN KEY (payment_method_code) REFERENCES payment_methods(code) ON DELETE RESTRICT
+);
+
+-- 18. Partner Consignment Settlement Line Items
+CREATE TABLE IF NOT EXISTS partner_settlement_items (
+    id                         TEXT PRIMARY KEY,
+    settlement_id              TEXT NOT NULL,
+    variant_id                 TEXT NOT NULL,
+    product_name_snapshot      TEXT NOT NULL,
+    variant_label_snapshot     TEXT NOT NULL DEFAULT '',
+    quantity_sold              INTEGER NOT NULL CHECK (quantity_sold > 0),
+    unit_price_cents_snapshot  INTEGER NOT NULL CHECK (unit_price_cents_snapshot >= 0),
+    unit_cost_cents_snapshot   INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_cents_snapshot >= 0),
+    UNIQUE (settlement_id, variant_id),
+    FOREIGN KEY (settlement_id) REFERENCES partner_settlements(id) ON DELETE CASCADE,
+    FOREIGN KEY (variant_id) REFERENCES product_variants(id) ON DELETE RESTRICT
+);
+
+-- 19. Local App Settings (tables 1..19 + 3b/3c = 21 3FN tables total)
 CREATE TABLE IF NOT EXISTS app_settings (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,
@@ -663,6 +855,8 @@ INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES
     ('terminal_commission_bps', '500', '1970-01-01T00:00:00.000Z'),
     ('session_retention_days', '60', '1970-01-01T00:00:00.000Z'),
     ('last_ticket_seq', '0', '1970-01-01T00:00:00.000Z'),
+    ('last_inventory_note_seq', '0', '1970-01-01T00:00:00.000Z'),
+    ('last_settlement_seq', '0', '1970-01-01T00:00:00.000Z'),
     ('demo_mode', 'false', '1970-01-01T00:00:00.000Z'),
     ('currency', 'MXN', '1970-01-01T00:00:00.000Z');
 
@@ -716,6 +910,39 @@ LEFT JOIN ticket_items ti ON ti.ticket_id = t.id
 LEFT JOIN product_variants pv ON pv.id = ti.variant_id
 GROUP BY t.id;
 
+-- Live consignment stock per partner location and sellable variant
+CREATE VIEW IF NOT EXISTS v_partner_consignment_stock AS
+WITH dispatched AS (
+    SELECT
+        inotes.partner_id,
+        ini.variant_id,
+        SUM(CASE WHEN inotes.note_type = 'partner_consignment_out' THEN ini.quantity ELSE 0 END) AS total_dispatched,
+        SUM(CASE WHEN inotes.note_type = 'partner_consignment_return' THEN ini.quantity ELSE 0 END) AS total_returned
+    FROM inventory_notes inotes
+    JOIN inventory_note_items ini ON ini.note_id = inotes.id
+    WHERE inotes.partner_id IS NOT NULL
+      AND inotes.note_type IN ('partner_consignment_out', 'partner_consignment_return')
+    GROUP BY inotes.partner_id, ini.variant_id
+),
+settled AS (
+    SELECT
+        ps.partner_id,
+        psi.variant_id,
+        SUM(psi.quantity_sold) AS total_settled
+    FROM partner_settlements ps
+    JOIN partner_settlement_items psi ON psi.settlement_id = ps.id
+    GROUP BY ps.partner_id, psi.variant_id
+)
+SELECT
+    d.partner_id,
+    d.variant_id,
+    d.total_dispatched,
+    d.total_returned,
+    COALESCE(s.total_settled, 0) AS total_settled,
+    MAX(0, d.total_dispatched - d.total_returned - COALESCE(s.total_settled, 0)) AS current_consignment_stock
+FROM dispatched d
+LEFT JOIN settled s ON s.partner_id = d.partner_id AND s.variant_id = d.variant_id;
+
 -- Indexes for fast offline catalog & session queries
 CREATE INDEX IF NOT EXISTS idx_subcategories_category ON subcategories(category_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id, is_active);
@@ -731,6 +958,13 @@ CREATE INDEX IF NOT EXISTS idx_ticket_items_ticket ON ticket_items(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_ticket_items_variant ON ticket_items(variant_id);
 CREATE INDEX IF NOT EXISTS idx_movements_variant_created ON inventory_movements(variant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_status_closed ON work_sessions(status, closed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inventory_notes_type_created ON inventory_notes(note_type, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inventory_notes_partner_created ON inventory_notes(partner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_inventory_note_items_note ON inventory_note_items(note_id);
+CREATE INDEX IF NOT EXISTS idx_inventory_note_items_variant ON inventory_note_items(variant_id);
+CREATE INDEX IF NOT EXISTS idx_partner_settlements_partner_settled ON partner_settlements(partner_id, settled_at DESC);
+CREATE INDEX IF NOT EXISTS idx_partner_settlement_items_settlement ON partner_settlement_items(settlement_id);
+CREATE INDEX IF NOT EXISTS idx_partner_settlement_items_variant ON partner_settlement_items(variant_id);
 
 PRAGMA user_version = 1;
 ```
@@ -828,25 +1062,40 @@ COMMIT;
    - **Ganancia Neta (`net_profit_cents`)**: `total_all_methods_gross_cents - total_commission_cents - total_production_cost_cents`.
 2. Insertar fila en `session_cuts` y una fila por cada método usado (`cash`, `transfer`, `terminal`) en `session_cut_breakdowns`.
 3. Cerrar la sesión actual (`status = 'closed'`, `closed_at = nowIso`, y `retention_expires_at` calculado en formato ISO-8601 UTC exacto `YYYY-MM-DDTHH:MM:SS.sssZ` desde el reloj inyectable de TypeScript sumando `+60 días`, equivalente SQL a `strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+60 days')`), descartar/limpiar borradores `'draft'` pendientes de la sesión cerrada y abrir una nueva sesión activa (`status = 'active'`).
-4. **Memoria archivada separada (≥ 2 meses) y compactación en disco (`RNF-03`):** Las sesiones cerradas permanecen accesibles con sus `tickets`, `ticket_items` y `session_cuts` detallados. El usuario puede eliminar manualmente sesiones archivadas (`DELETE FROM work_sessions WHERE id = ? AND status = 'closed';`, requiriendo advertencia y doble confirmación si `retention_expires_at > nowIso`), ejecutando inmediatamente después **fuera de transacción** `PRAGMA incremental_vacuum;` (o `VACUUM;`) + `PRAGMA wal_checkpoint(TRUNCATE);` para reducir el tamaño real en disco.
+4. **Memoria archivada separada (≥ 2 meses) y compactación en disco (`RNF-03`):** Las sesiones cerradas permanecen accesibles con sus `tickets`, `ticket_items` y `session_cuts` detallados. El usuario puede eliminar manualmente sesiones archivadas (`DELETE FROM work_sessions WHERE id = ? AND status = 'closed';`, requiriendo advertencia y doble confirmación si `retention_expires_at > nowIso`), ejecutando inmediatamente después **fuera de transacción** `PRAGMA incremental_vacuum;` (o `VACUUM;`) + `PRAGMA wal_checkpoint(TRUNCATE);` para reducir el tamaño real en disco. **Las tablas `inventory_notes`, `partner_locations` y `partner_settlements` permanecen 100 % intactas tras cualquier purga de sesión.**
+
+### 6.5 Flujos Transaccionales ACID: Entradas, Envíos/Devoluciones a Terceros y Liquidaciones (`RF-28` a `RF-31`)
+
+1. **Nota de Entrada de Mercancía (`note_type = 'entry'`):**
+   - Dentro de `BEGIN IMMEDIATE`, valida `>= 1` ítem con `quantity > 0` (`EMPTY_INVENTORY_NOTE`), incrementa atómicamente `last_inventory_note_seq` en `app_settings` (folio `ENT-YYYYMMDD-XXXX`), inserta en `inventory_notes` (`partner_id = NULL`, `payment_status = 'not_applicable'`) y `inventory_note_items` (con snapshots actuales), incrementa `product_variants.stock = stock + ?` y registra `inventory_movements` con `movement_type = 'restock'`, `reference_type = 'inventory_note'` y `reference_id = note.id`.
+2. **Envío a Punto de Venta Tercero (`partner_consignment_out` o `partner_wholesale_out`):**
+   - Valida que `partner_id` exista y `is_active = 1` (`PARTNER_NOT_FOUND`), incrementa `last_inventory_note_seq` (folio `REM-YYYYMMDD-XXXX`), valida y descuenta atómicamente cada variante con `UPDATE product_variants SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?;` (si `changes === 0`, `ROLLBACK` → `INSUFFICIENT_STOCK`), inserta `inventory_note_items` y registra `inventory_movements` (`'partner_consignment_out'` o `'partner_wholesale_out'`).
+   - En `partner_wholesale_out` (compra en firme), inicia con `payment_status = 'pending'` (o `'paid'` si se liquida al entregar, guardando `payment_method_code` y `paid_at`); cuando el aliado pague después, un `UPDATE inventory_notes SET payment_status = 'paid', payment_method_code = ?, paid_at = ?, updated_at = ? WHERE id = ? AND note_type = 'partner_wholesale_out';` registra el cobro sin tocar `product_variants.stock` ni `session_cuts`.
+3. **Devolución desde Consignación (`partner_consignment_return`):**
+   - Consulta `SELECT current_consignment_stock FROM v_partner_consignment_stock WHERE partner_id = ? AND variant_id = ?;` dentro de `BEGIN IMMEDIATE`. Si `current_consignment_stock < quantity`, aborta con `INSUFFICIENT_CONSIGNMENT_STOCK`. Si es válido, suma `product_variants.stock = stock + ?` e inserta `'partner_consignment_return'` en `inventory_movements`.
+4. **Liquidación de Consignación (`partner_settlements` + `partner_settlement_items`):**
+   - Valida `partner_id`, incrementa `last_settlement_seq` (folio `LIQ-YYYYMMDD-XXXX`), verifica para cada variante vendida `quantity_sold <= current_consignment_stock` en `v_partner_consignment_stock` (`INSUFFICIENT_CONSIGNMENT_STOCK`), calcula en centavos MXN `gross_sales_cents`, `partner_commission_cents`, `net_payout_cents`, `total_production_cost_cents` y `net_profit_cents`, inserta cabecera + renglones congelados y hace `COMMIT` **sin modificar `product_variants.stock` (ya descontado al enviar) ni `session_cuts`**.
 
 ---
 
 ## 7. Paso 6 — Puente Bidireccional Sanity ↔ SQLite (Contrato CSV `P6.5-C` v2)
 
-### 7.1 Importación CSV (`Web/Sanity → POS`): Alta de Nuevos Productos / Variantes + Actualización
+### 7.1 Importación CSV (`Web/Sanity → POS` en modo `set` y Actualización Rápida en modo `delta`)
 
-Para facilitar que el **catálogo web sea la fuente de verdad** cuando se agregan productos o variantes nuevas en Sanity, el importador `csv-sync` acepta archivos CSV v2 donde **cada fila representa 1 unidad vendible** (1 variante si `variant_key` está presente, o el producto simple si `variant_key` va vacío), con columnas:
+Aunque **el catálogo web / Sanity sigue siendo la fuente de verdad comercial** de precios y existencias publicadas en línea, `csv-sync` soporta **dos modos complementarios** en el flujo **`Preview (Dry-Run) → Commit`** para agilizar la operación diaria:
 
-`sanity_id,variant_key,sku,slug,nombre,variante,atributos,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave` *(o plantilla simplificada `P6.5-C` v2 `sanity_id,variant_key,sku,slug,nombre,variante,stock,precio,activo`)*
+1. **Modo `set` (Catálogo completo o plantilla `P6.5-C` v2 `Web/Sanity → POS`):** cada fila representa 1 unidad vendible (`sanity_id,variant_key,sku,slug,nombre,variante,atributos,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave` o plantilla simplificada):
+   - Agrupa las filas por `sanity_id` padre y busca primero la variante existente por `(sanity_id, variant_key)` (prioritario) o por `sku` único.
+   - **Si NO existe localmente el padre (`products`):** crea el registro padre (`product_scope = 'web_sync'`), resuelve/crea `category`/`subcategories` asociadas, normaliza `palabras_clave` en `product_keywords` y crea cada `product_variants` + `variant_attributes` (o la variante `is_default = 1` si `variant_key` viene vacío).
+   - **Si SÍ existe el padre pero NO la variante:** inserta la nueva fila en `product_variants` + `variant_attributes` bajo el padre existente.
+   - **Si SÍ existe la variante localmente:** actualiza catálogo padre (`name`, `slug`, `remote_image_url`, `is_active`), actualiza la variante (`label`, `sku`, `price_cents`, `is_active`, `variant_attributes`) y permite al operador elegir en el preview si adopta el `stock` del CSV (reemplazo absoluto) o conserva el `stock` local.
+   - **Regla de descarga de miniaturas (`RNF-03`):** solo descarga/cachea `pv.local_image_path` cuando `imagen_variante_url` no está vacía **y** difiere de `imagen_url` del padre; en caso contrario reutiliza `p.local_image_path`.
+   - Registra el movimiento `'csv_import'` en `inventory_movements` (con `variant_id`) y auditoría `mode = 'set'` en `sync_logs`.
 
-Flujo de importación **`Preview (Dry-Run) → Commit`**:
-1. Agrupa las filas por `sanity_id` padre y busca primero la variante existente por `(sanity_id, variant_key)` (prioritario) o por `sku` único.
-2. **Si NO existe localmente el padre (`products`):** crea el registro padre (`product_scope = 'web_sync'`), resuelve/crea `category`/`subcategories` asociadas, normaliza `palabras_clave` en `product_keywords` y crea cada `product_variants` + `variant_attributes` (o la variante `is_default = 1` si `variant_key` viene vacío).
-3. **Si SÍ existe el padre pero NO la variante:** inserta la nueva fila en `product_variants` + `variant_attributes` bajo el padre existente.
-4. **Si SÍ existe la variante localmente:** actualiza catálogo padre (`name`, `slug`, `remote_image_url`, `is_active`), actualiza la variante (`label`, `sku`, `price_cents`, `is_active`, `variant_attributes`) y permite al operador elegir en el preview si adopta el `stock` del CSV o conserva el `stock` local.
-5. **Regla de descarga de miniaturas (`RNF-03`):** solo descarga/cachea `pv.local_image_path` cuando `imagen_variante_url` no está vacía **y** difiere de `imagen_url` del padre; en caso contrario reutiliza `p.local_image_path`.
-6. Registra el movimiento `'csv_import'` en `inventory_movements` (con `variant_id`) y el resumen en `sync_logs`.
+2. **Modo `delta` (Plantilla ligera de entrada/salida rápida desde CSV):** columnas `(sku | sanity_id + variant_key)`, `delta` (entero positivo `+N` o negativo `-N`, `!= 0`) y `motivo` opcional:
+   - Empareja unidades vendibles existentes tanto `web_sync` como `pos_only` (mediante `sku` único o `(sanity_id, variant_key)`).
+   - Valida dentro de `BEGIN IMMEDIATE` que `pv.stock + delta >= 0` (`UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ? AND (stock + ?) >= 0;`, fallando con `INSUFFICIENT_STOCK` si resultara negativo).
+   - Registra `inventory_movements` (`movement_type = 'csv_import'`), `sync_logs` con `mode = 'delta'` y, si hay filas con `delta > 0` y el operador lo solicita en el *preview*, crea automáticamente una **Nota de Entrada** (`inventory_notes` con `note_type = 'entry'`, `source = 'csv_delta'`, `sync_log_id = log.id`) para su respaldo cronológico y PDF.
 
 #### Consulta GROQ para generar el CSV inicial v2 desde Sanity (1 fila por unidad vendible)
 
@@ -959,4 +1208,4 @@ El esquema conserva `sync_logs`, `sanity_id`, `sku`, `sanity_rev` y `updated_at`
 
 ---
 
-*Planificación SQL v2.2 para `lectorpobre-pos` — 3FN estricta (16 tablas, soporte de productos simples y variantes), alineada con Sanity `v1.9.0` y contrato CSV `P6.5-C` v2.*
+*Planificación SQL v2.3 para `lectorpobre-pos` — 3FN estricta (21 tablas, 3 vistas, 3 triggers; entradas y terceros en consignación/compra en firme), alineada con Sanity `v1.9.0` y contrato CSV `P6.5-C` v2.*

@@ -1,6 +1,6 @@
 # Stack Tecnológico y Arquitectura Base
 
-> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.2 / BD SQL 3FN v2.2 / Arquitectura v2.2)*  
+> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.3 / BD SQL 3FN v2.3 / Arquitectura v2.3)*  
 > **Enfoque Fase 1 (Prioridad):** Mobile-First & Touch-First (Android Smartphones + XPPen Magic Drawing Pad / Magic Note Pad)  
 > **Enfoque Fase 2 (Escalabilidad preparada):** Escritorio PC (Windows / macOS / Linux) sin reescritura de dominio ni UI  
 > **Distribución:** Instalador nativo `.apk` firmado localmente (sin Google Play Store)  
@@ -12,7 +12,7 @@
 
 1. **Mobile-First y Ergonomía Táctil (Prioridad Absoluta):** La aplicación está diseñada para operar de pie, con una sola mano en celular o con lápiz/dedo sobre la tableta **XPPen** en entornos de alta actividad (bazares y funciones de lucha libre).
 2. **Offline-First Real:** Cero dependencia de internet durante la operación. Toda consulta de catálogo, registro de venta y descuento de existencias ocurre localmente en milisegundos.
-3. **Puente Desacoplado hacia la Web NoSQL:** La aplicación no se conecta directamente a la base NoSQL en la nube del catálogo web. Opera con SQLite local y se sincroniza mediante contratos estrictos en **CSV UTF-8 (`P6.5-C` v2)** para actualizar únicamente el stock de productos y variantes sincronizados con la web (`web_sync`, excluyendo piezas exclusivas de bazar `pos_only`; no existen piezas defectuosas en inventario) en el futuro panel administrativo web.
+3. **Puente Desacoplado hacia la Web NoSQL:** La página web conserva siempre la fuente de verdad de precios y catálogo publicado. El POS agiliza el control local de existencias (ventas presenciales, entradas de mercancía, envíos a terceros e importación CSV `set`/`delta`) y exporta mediante contratos estrictos en **CSV UTF-8 (`P6.5-C` v2, modo `set`)** el stock actualizado únicamente de productos y variantes sincronizados con la web (`web_sync`, excluyendo piezas exclusivas de bazar `pos_only`; no existen piezas defectuosas en inventario).
 4. **Escalabilidad a PC sin Deuda Técnica:** El soporte de escritorio queda **descartado del alcance inicial**, pero la arquitectura aísla toda dependencia móvil detrás de interfaces TypeScript para habilitar una compilación nativa de PC en una fase posterior sin refactorizar la lógica de negocio ni las vistas.
 
 ---
@@ -139,9 +139,10 @@ Aunque la compilación de escritorio no forma parte de la Fase 1, el stack y la 
     │   └── repositories/      # Implementación SQL parametrizada usando IDatabaseAdapter
     ├── modules/
     │   ├── pos/               # Venta rápida táctil y multi-ticket
-    │   ├── inventory/         # Consulta, ajustes de stock, variantes y semáforo de existencias
+    │   ├── inventory/         # Consulta, ajustes de stock, notas de entrada, variantes y semáforo de existencias
+    │   ├── partners/          # Puntos de venta terceros (consignación, compra en firme, devoluciones y liquidaciones)
     │   ├── sessions/          # Historial de tickets, cortes por sesión y retención 2 meses
-    │   ├── csv-sync/          # Importación Dry-Run desde web y exportación P6.5-C v2
+    │   ├── csv-sync/          # Importación Dry-Run (set/delta) y exportación P6.5-C v2
     │   └── settings/          # Modo Demo, respaldos locales y configuración
     ├── shared/
     │   ├── components/        # Botones táctiles, badges de stock, BottomSheet

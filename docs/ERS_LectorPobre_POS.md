@@ -5,9 +5,9 @@
 |---|---|
 | **Estándar de Referencia** | IEEE Std 830-1998 / ISO/IEC/IEEE 29148:2018 |
 | **Sistema** | Aplicación Offline de Control de Inventario y Punto de Venta (`lectorpobre-pos`) |
-| **Versión** | 1.2 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con soporte de Productos Simples y Variantes/Subproductos) |
-| **Fecha** | 2 de diciembre de 2026 |
-| **Ámbito** | Gestión offline de catálogo local, operación multi-ticket, cortes de sesión con balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
+| **Versión** | 1.3 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
+| **Fecha** | 10 de diciembre de 2026 |
+| **Ámbito** | Gestión offline de catálogo local, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
 
 ---
 
@@ -33,6 +33,7 @@
    - 3.3 Gestión de Tickets y Operación Multi-Ticket (`RF-08` a `RF-16`)
    - 3.4 Sesiones, Corte, Balance Financiero e Historial Archivado (`RF-17` a `RF-23`)
    - 3.5 Respaldos, Modo Demo y Acceso Local (`RF-24` a `RF-27`)
+   - 3.6 Control de Entradas de Mercancía y Puntos de Venta de Terceros (`RF-28` a `RF-31`)
 4. [Requisitos No Funcionales (RNF)](#4-requisitos-no-funcionales-rnf) (`RNF-01` a `RNF-10`)
 5. [Requisitos de Atributos de Calidad (RC — ISO/IEC 25010 & IHC)](#5-requisitos-de-atributos-de-calidad-rc--isoiec-25010--ihc) (`RC-01` a `RC-07`)
 6. [Matriz de Trazabilidad de Requisitos (1 a 1)](#6-matriz-de-trazabilidad-de-requisitos-1-a-1)
@@ -49,12 +50,13 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 
 **`lectorpobre-pos`** es una aplicación móvil/tableta local (*offline-first*) para **Lector Pobre**, un estudio independiente de arte y manualidades (llaveros de diseño propio, prints de ilustración, stickers, pines y accesorios; **no es una librería**), diseñada para agilizar ventas presenciales y control de inventario en bazares y funciones de lucha libre:
 
-1. Gestión local del inventario con alta manual individual (productos simples o con variantes/subproductos) y carga/actualización masiva mediante CSV v2 desde el catálogo web (que actúa como fuente de verdad de los productos publicados en línea).
+1. Gestión local del inventario con alta manual individual (productos simples o con variantes/subproductos) y carga/actualización masiva mediante CSV v2 desde el catálogo web (que actúa siempre como **fuente de verdad comercial** de precios y productos publicados en línea), habilitando en el POS tanto reemplazo absoluto (`set`) como ajustes rápidos por incremento/decremento (`delta` `+N`/`-N`) para que el POS exporte ágilmente existencias actualizadas hacia la web.
 2. Diferenciación entre artículos del catálogo web (`web_sync`) y artículos exclusivos de operación POS (`pos_only`), exportando CSV únicamente de los primeros (por variante/unidad vendible) para que el Panel de Control web (`P6.5-C`) actualice existencias automáticamente.
-3. Selector visual de artículos con búsqueda difusa (incluyendo variantes/SKUs), filtrado por categorías/subcategorías y vista previa de imagen optimizada en caché (con herencia de miniatura cuando la variante no tiene foto propia), sin buscador libre dentro del ticket.
-4. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), confirmación con selección de método de pago (Efectivo, Transferencia o Terminal (Tarjeta) con 5 % de comisión por defecto), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
-5. Cierre/corte de sesión con cálculo de balance bruto por tipo de pago (excluyendo Transferencia y Terminal (Tarjeta) de la venta bruta física en caja), ingreso bruto, utilidad bruta antes de comisión y ganancia neta por costo de producción, salvaguardando sesiones cerradas durante al menos dos meses en memoria archivada independiente con purga manual.
-6. Respaldo íntegro de la base de datos con un solo botón y Modo Demo aislado para demostración pública.
+3. Control cronológico de **entradas de mercancía** (notas de entrada/reposición con folio, fecha/hora exacta y comprobante PDF sencillo) y **puntos de venta de terceros / aliados comerciales** (operando bajo **consignación** —como *Casa Esmeralda*— o **compra en firme**, descontando el stock local al enviar para no sobrevender en línea, registrando devoluciones, liquidaciones de consignación con comisión pactada, estado de pago, notas de remisión/devolución/liquidación en PDF sencillo y reporte independiente fuera de los cortes de caja).
+4. Selector visual de artículos con búsqueda difusa (incluyendo variantes/SKUs), filtrado por categorías/subcategorías y vista previa de imagen optimizada en caché (con herencia de miniatura cuando la variante no tiene foto propia), sin buscador libre dentro del ticket.
+5. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), confirmación con selección de método de pago (Efectivo, Transferencia o Terminal (Tarjeta) con 5 % de comisión por defecto), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
+6. Cierre/corte de sesión con cálculo de balance bruto por tipo de pago (excluyendo Transferencia y Terminal (Tarjeta) de la venta bruta física en caja), ingreso bruto, utilidad bruta antes de comisión y ganancia neta por costo de producción, salvaguardando sesiones cerradas durante al menos dos meses en memoria archivada independiente con purga manual.
+7. Respaldo íntegro de la base de datos con un solo botón y Modo Demo aislado para demostración pública.
 
 **Exclusiones explícitas (Fuera de Alcance):**
 - **No imprime tickets físicos** en impresoras térmicas o Bluetooth.
@@ -77,6 +79,11 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 | **Costo de Producción** | Monto unitario invertido en fabricar o adquirir cada variante o pieza (`product_variants.cost_cents`), usado para calcular ganancias netas exactas en el corte. |
 | **Comisión Terminal** | Porcentaje descontado por uso de terminal bancaria para cobro con tarjeta (`5 %` / `500 bps` por defecto) en el cálculo neto del balance. |
 | **CSV `P6.5-C` v2** | Contrato estándar UTF-8 (RFC 4180) de intercambio de stock a nivel de unidad vendible (`sanity_id`, `variant_key`, `sku`, `stock`, `precio`, `activo`) entre `lectorpobre-pos` y el Panel de Control web (`admin/`). |
+| **Modo CSV `delta` vs. `set`** | Modalidad de importación CSV donde **`set`** sobrescribe existencias exactas desde la web y **`delta`** suma (`+N` por llegada de nueva mercancía) o resta (`-N` por salidas externas) al stock actual de cada variante emparejada por `(sanity_id, variant_key)` o `sku` (compatible también con `pos_only` por `sku`). |
+| **Nota de Inventario (Entrada / Remisión / Devolución)** | Documento cronológico local con folio monotónico (`ENT-` o `REM-`), fecha/hora exacta y detalle congelado de variantes para registrar entradas nuevas de mercancía o movimientos con puntos de venta terceros sin afectar los cortes de caja de bazar. |
+| **Punto de Venta Tercero / Aliado Comercial** | Tienda o colaborador externo que comercializa piezas de Lector Pobre (ej. *Casa Esmeralda*) bajo esquema de **consignación** (`consignment`), **compra en firme** (`wholesale`) o ambos (`both`). |
+| **Consignación vs. Compra en Firme** | En **consignación**, el aliado recibe mercancía en resguardo conservando saldo vivo por variante (`v_partner_consignment_stock`), puede devolver piezas no vendidas y paga periódicamente lo vendido descontando su comisión pactada (`bps`) mediante una **Liquidación**. En **compra en firme**, la mercancía sale definitivamente al aliado contra un estado de cobro (`pending` → `paid`) sin devoluciones de consignación. |
+| **Liquidación de Consignación** | Registro contable periódico por aliado en consignación que descuenta del saldo en consignación las unidades vendidas por el tercero, calcula venta bruta, comisión del aliado (`bps`), pago neto recibido, costo de producción y ganancia neta, y emite un comprobante PDF sin alterar la caja física del bazar. |
 | **IHC** | Interacción Humano-Computadora (ergonomía táctil, claridad cognitiva, prevención de errores). |
 
 ### 1.4 Referencias Normativas
@@ -97,16 +104,17 @@ La **Sección 2** describe el contexto del sistema, el perfil de usuario único 
 
 ### 2.1 Perspectiva del Sistema dentro del Ecosistema Lector Pobre
 
-`lectorpobre-pos` opera de forma **autónoma y offline** sobre dispositivos móviles Android y tabletas XPPen, sirviendo como extensión operativa de campo para el catálogo web `lectorpobre` (Nuxt SSG + Sanity NoSQL) y el futuro Panel de Control web (`admin/` + Go `P6.5-C`). El catálogo web conserva la autoridad sobre la definición de productos web (`sanity_id`, precios y catálogo maestro), mientras `lectorpobre-pos` registra las ventas presenciales y genera el CSV actualizado de stock al cierre de cada jornada.
+`lectorpobre-pos` opera de forma **autónoma y offline** sobre dispositivos móviles Android y tabletas XPPen, sirviendo como extensión operativa de campo para el catálogo web `lectorpobre` (Nuxt SSG + Sanity NoSQL) y el futuro Panel de Control web (`admin/` + Go `P6.5-C`). **La página web / Sanity conserva siempre la autoridad comercial como fuente de verdad de precios y stock publicados en línea**, mientras `lectorpobre-pos` facilita modificar de forma rápida el stock local (mediante ventas presenciales, entradas de mercancía, envíos a puntos de venta de terceros o importación CSV en modo `delta`/`set`) y genera inmediatamente el CSV `P6.5-C` (`set`) actualizado para propagar las existencias reales hacia la web.
 
 ### 2.2 Resumen de Capacidades del Sistema
 
-1. Alta manual de productos y carga/actualización masiva por CSV desde el catálogo web.
-2. Exportación CSV compatible con `P6.5-C` restringida a productos vinculados a la web (`web_sync`).
-3. Búsqueda difusa y navegación por categorías/subcategorías (`AND`) con selector visual e imagen optimizada en caché.
-4. Gestión concurrente de múltiples tickets activos con fecha/hora, adición en lote y edición libre antes de confirmar.
-5. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` 5 %), cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
-6. Corte de sesión con desglose por método de pago, balance físico sin transferencia ni terminal, ingreso bruto / utilidad bruta / ganancia neta, retención mínima de 2 meses en memoria archivada y respaldo en un solo botón.
+1. Alta manual de productos y carga/actualización masiva por CSV desde el catálogo web (`set`) o ajuste rápido de existencias por incremento/decremento (`delta` `+N`/`-N`).
+2. Control cronológico de entradas de mercancía y gestión integral de puntos de venta de terceros (consignación, compra en firme, devoluciones, liquidaciones y exportación a PDF sencillo), totalmente independiente de los cortes de caja de eventos.
+3. Exportación CSV compatible con `P6.5-C` restringida a productos vinculados a la web (`web_sync`).
+4. Búsqueda difusa y navegación por categorías/subcategorías (`AND`) con selector visual e imagen optimizada en caché.
+5. Gestión concurrente de múltiples tickets activos con fecha/hora, adición en lote y edición libre antes de confirmar.
+6. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` 5 %), cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
+7. Corte de sesión con desglose por método de pago, balance físico sin transferencia ni terminal, ingreso bruto / utilidad bruta / ganancia neta, retención mínima de 2 meses en memoria archivada y respaldo en un solo botón.
 
 ### 2.3 Clases y Características de Usuarios
 
@@ -151,6 +159,7 @@ stateDiagram-v2
 2. **Exclusividad de caja física en balance:** Los pagos con Transferencia y Terminal (Tarjeta) **no** se suman a la venta bruta física en efectivo para evitar descuadres al contar billetes y monedas.
 3. **Sin impresora, pasarela ni roles:** Cualquier integración con impresora térmica, cobro bancario real o inicio de sesión queda estrictamente prohibida en esta línea base.
 4. **Cero conexión directa a Sanity desde el `.apk`:** Todo intercambio web se realiza por archivos CSV UTF-8.
+5. **Separación contable estricta entre caja de bazar y movimiento de inventario/terceros:** Las entradas de mercancía, los envíos o devoluciones de terceros y las liquidaciones/cobros a puntos de venta externos nunca generan tickets de venta ni modifican el balance físico (`physical_cash_gross_cents`) de los cortes de sesión, ni se eliminan al purgar sesiones archivadas.
 
 ### 2.6 Suposiciones y Dependencias Externas
 
@@ -169,24 +178,32 @@ stateDiagram-v2
 | **Columnas canónicas** | `sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo` |
 | **Seguridad CSV** | Cualquier campo de texto que inicie con `=`, `+`, `-`, `@`, `\t` o `\r` se prefija con `'` (anti-*CSV Formula Injection*). |
 
-#### 2.7.2 Contrato CSV de Importación de Catálogo (`Web/Sanity → POS`)
+#### 2.7.2 Contrato CSV de Importación de Catálogo y Ajustes Rápidos (`Web/Sanity → POS` y CSV `delta`)
 
-Acepta archivos UTF-8 (delimitador `,` o `;`, con remoción de BOM) con `sanity_id`, `variant_key`, `sku`, `slug`, `nombre`, `variante`, `atributos`, `categoria`, `subcategorias`, `stock`, `precio`, `activo`, `imagen_url`, `imagen_variante_url` y `palabras_clave` (o plantilla simplificada `P6.5-C` v2). Soporta tanto **creación automática de productos y variantes nuevas** agrupadas bajo `sanity_id` padre como actualización de existentes mediante vista previa *Dry-Run*.
+Acepta archivos UTF-8 (delimitador `,` o `;`, con remoción de BOM, `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas) en dos modalidades complementarias dentro del flujo *Dry-Run (`Preview → Commit`)*:
+1. **Plantilla completa de catálogo web (`P6.5-C` v2, modo `set`):** columnas `sanity_id`, `variant_key`, `sku`, `slug`, `nombre`, `variante`, `atributos`, `categoria`, `subcategorias`, `stock`, `precio`, `activo`, `imagen_url`, `imagen_variante_url` y `palabras_clave` (o plantilla simplificada `P6.5-C` v2). Soporta tanto **creación automática de productos y variantes nuevas** agrupadas bajo `sanity_id` padre como actualización de precios/metadatos y reemplazo absoluto de `stock` (o conservación del stock local).
+2. **Plantilla ligera de actualización rápida de inventario (modo `delta`):** columnas mínimas `(sku | sanity_id + variant_key)`, `delta` (entero positivo `+N` por entrada nueva o negativo `-N` por salida externa, distinto de `0`) y `motivo` opcional. Empareja unidades existentes tanto `web_sync` como `pos_only` (vía `sku` único), valida que `stock_actual + delta >= 0` y permite al operador decidir en el *preview* si agrupa las entradas `+N` en una **Nota de Entrada** (`ENT-`) con comprobante PDF.
 
-#### 2.7.3 Formato del Ticket Digital en PDF Sencillo
+#### 2.7.3 Formato de Documentos Digitales en PDF Sencillo (Tickets, Entradas y Terceros)
 
-Documento PDF ligero A4/carta o formato nota generado localmente offline con: nombre del estudio (*Lector Pobre*), folio del ticket, fecha y hora exacta de creación/confirmación, tabla de artículos (cantidad, nombre del producto + etiqueta de variante cuando aplique, precio unitario, subtotal), descuento si aplica, total, método de pago informativo y nota aclaratoria (*"Comprobante informativo sin validez fiscal"*).
+Generador local offline en formato A4/carta o nota ligera para tres familias documentales (siempre con fecha/hora exacta, folio único, detalle por producto + etiqueta de variante, leyendas informativas sin validez fiscal y envío por hoja nativa *Compartir*):
+1. **Ticket digital de venta (`RF-16`):** nombre del estudio (*Lector Pobre*), folio del ticket, fecha y hora exacta de creación/confirmación, tabla de artículos (cantidad, nombre + variante, precio unitario, subtotal), descuento si aplica, total, método de pago informativo y nota *"Comprobante informativo sin validez fiscal"*.
+2. **Nota de Entrada de Mercancía (`RF-28`):** folio `ENT-...`, fecha y hora de recepción, origen (`Captura manual` o `Importación CSV delta`), tabla de variantes recibidas (SKU, producto + variante, piezas entrantes `+N`, stock resultante) y notas.
+3. **Documentos de Puntos de Venta de Terceros (`RF-29`, `RF-30`):** **Nota de Remisión / Consignación**, **Nota de Venta Compra en Firme**, **Nota de Devolución de Tercero** y **Comprobante de Liquidación de Consignación** (`REM-...` / `LIQ-...`), incluyendo datos del aliado comercial (ej. *Casa Esmeralda*), modelo (`Consignación` / `Compra en firme`), detalle de piezas/precios sugeridos, estado de cobro o desglose de venta bruta, comisión pactada y pago neto.
 
 #### 2.7.4 Catálogo Estándar de Códigos de Error de Dominio
 
 | Código (`AppErrorCode`) | Condición de Disparo |
 |---|---|
-| `INSUFFICIENT_STOCK` | Cantidad solicitada excede `available_stock` de la variante (`v_variant_available_stock`) al agregar al ticket o al confirmar la transacción ACID. |
+| `INSUFFICIENT_STOCK` | Cantidad solicitada excede `available_stock` de la variante (`v_variant_available_stock`) al agregar al ticket, confirmar ticket, enviar a tercero o aplicar un delta negativo en CSV. |
 | `PRODUCT_NOT_FOUND` | Identificador de producto padre inexistente en SQLite local. |
 | `VARIANT_NOT_FOUND` | Identificador de variante/subproducto (`variant_id`, `variant_key` o `sku`) inexistente o inactivo en SQLite local. |
+| `PARTNER_NOT_FOUND` | Punto de venta tercero/aliado (`partner_id`) inexistente o inactivo al registrar envío, devolución o liquidación. |
+| `INSUFFICIENT_CONSIGNMENT_STOCK` | Intento de devolver o liquidar más unidades de una variante que las actualmente vigentes en consignación (`v_partner_consignment_stock`) con ese aliado. |
 | `SUBCATEGORY_CATEGORY_MISMATCH` | Subcategoría seleccionada no pertenece a la categoría padre del producto (`trg_validate_product_subcategory_parent`). |
 | `TICKET_NOT_EDITABLE` | Intento de modificar o vaciar ítems de un ticket ya `CONFIRMED` o `CANCELLED`. |
 | `EMPTY_TICKET` | Intento de confirmar o exportar a PDF un ticket sin renglones activos. |
+| `EMPTY_INVENTORY_NOTE` | Intento de confirmar o exportar a PDF una nota de entrada, envío a tercero, devolución o liquidación sin renglones válidos (`quantity > 0`). |
 | `INVALID_AMOUNT` | Cantidad, costo o descuento inválido (incluye `discount_cents > subtotal_cents` al confirmar). |
 | `SESSION_ALREADY_CLOSED` | Intento de confirmar tickets o emitir corte sobre una sesión previamente cerrada. |
 | `INVALID_CSV_FORMAT` | Archivo binario, bytes nulos `\x00`, UTF-8 inválido o estructura de columnas inconsistente. |
@@ -228,18 +245,18 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **Postcondiciones** | El catálogo y existencias de la variante se actualizan sin alterar snapshots de tickets ya confirmados. |
 | **Criterio de Verificación** | Ajustar stock de una variante de `5` a `12` por reposición y confirmar existencia de movimiento `restock` con delta `+7` mientras tickets históricos conservan su precio y etiqueta original. |
 
-#### `RF-03` — Importación CSV para creación automática y actualización desde la web
+#### `RF-03` — Importación CSV para catálogo web (`set`) y actualización rápida (`delta`)
 | Atributo | Especificación |
 |---|---|
 | **ID** | `RF-03` |
-| **Nombre** | Importación CSV v2 con vista previa para alta de nuevos productos/variantes web y actualización |
+| **Nombre** | Importación CSV v2 con vista previa para alta/actualización web (`set`) y ajustes rápidos de stock (`delta`) |
 | **Categoría** | Catálogo e Intercambio CSV |
 | **Prioridad** | Esencial |
-| **Actor / Fuente** | Operador Único Local (Contrato Web `P6.5-C`) |
-| **Especificación** | El sistema deberá leer archivos CSV UTF-8 v2 provenientes del catálogo web/Sanity (1 fila por unidad vendible), ejecutar una vista previa (*Dry-Run*) agrupando filas por `sanity_id` padre y emparejando cada unidad por `(sanity_id, variant_key)` o `sku`, clasificándolas en **altas nuevas** (productos o variantes agregadas en la web aún inexistentes en el POS), **actualizaciones** (rescatando precios, nombres, variantes, atributos, categorías e imágenes) y **filas con error**, permitiendo al operador confirmar la aplicación atómica en SQLite eligiendo si conserva el stock local o adopta el del CSV en unidades ya existentes, y evitando descargar miniaturas duplicadas cuando la variante hereda imagen del padre. |
-| **Precondiciones** | El archivo CSV es UTF-8 válido, pesa `<= 1 MB`, contiene `<= 2,000` filas, `<= 15` columnas y cumple las cabeceras requeridas. |
-| **Postcondiciones** | Los productos y variantes nuevas de la web se crean automáticamente con `product_scope = 'web_sync'` y `sanity_id` válido, los existentes se actualizan según la opción elegida y la operación queda registrada en `sync_logs`. |
-| **Criterio de Verificación** | Importar un CSV con 1 producto nuevo de 4 variantes y 1 variante existente con cambio de precio; verificar preview *Dry-Run*, creación agrupada del padre con sus 4 filas en `product_variants` y actualización de precio en la existente. |
+| **Actor / Fuente** | Operador Único Local (Contrato Web `P6.5-C` y Ajustes Rápidos) |
+| **Especificación** | El sistema deberá leer archivos CSV UTF-8 v2 (1 fila por unidad vendible), ejecutar una vista previa (*Dry-Run*) agrupando filas por `sanity_id` padre y emparejando cada unidad por `(sanity_id, variant_key)` o `sku` único (compatible con `pos_only` existentes cuando coincida su `sku`), permitiendo operar en dos modos explícitos: **(a) Catálogo Web (`set`)** para crear productos y variantes `'web_sync'` nuevos, actualizar nombres/precios/atributos/categorías/imágenes y elegir si adopta el `stock` del CSV o conserva el local (evitando descargar miniaturas duplicadas si la variante hereda del padre), y **(b) Ajuste Rápido (`delta`)** con columna `delta` (`+N` para sumar mercancía nueva o `-N` para restar salidas externas) validando `stock_actual + delta >= 0`, registrando `sync_logs.mode` (`set` o `delta`), `inventory_movements` (`csv_import`) y permitiendo opcionalmente generar una Nota de Entrada (`RF-28`) cuando existan incrementos positivos. |
+| **Precondiciones** | El archivo CSV es UTF-8 válido, pesa `<= 1 MB`, contiene `<= 2,000` filas, `<= 15` columnas y cumple las cabeceras requeridas para el modo elegido (`stock` en `set` o `delta` en ajuste rápido). |
+| **Postcondiciones** | En modo `set`, los productos/variantes nuevas quedan como `web_sync` con `sanity_id` válido y los existentes se actualizan según la opción elegida; en modo `delta`, los stocks existentes (web o `pos_only` por `sku`) se incrementan/decrementan atómicamente y la operación queda auditada en `sync_logs` e `inventory_movements`. |
+| **Criterio de Verificación** | (1) Importar CSV `set` con 1 producto nuevo de 4 variantes y 1 update de precio; (2) importar CSV `delta` con `+10` en una variante `web_sync` y `-2` en una `pos_only` por `sku` verificando rechazo si `stock + delta < 0`, actualización atómica y registro `mode = 'delta'` en `sync_logs`. |
 
 #### `RF-04` — Exportación CSV de stock exclusiva de productos del catálogo web
 | Atributo | Especificación |
@@ -456,7 +473,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **Categoría** | Sesiones y Cortes |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Sistema / Operador Único Local (Control Financiero) |
-| **Especificación** | En el balance final de corte, el sistema deberá mostrar por separado el monto bruto vendido por cada tipo de pago (**Efectivo** `cash`, **Transferencia** `transfer` y **Terminal (Tarjeta)** `terminal` indicando la comisión del 5 % descontada calculada como la suma de comisiones redondeadas por ticket confirmado `SUM(v_ticket_totals.commission_cents)`), y deberá calcular el **Balance de Venta Total Bruta en Caja Física** (`physical_cash_gross_cents`) considerando **únicamente lo cobrado en Efectivo** (excluyendo explícitamente los montos pagados con Transferencia y Terminal para no provocar descuadres al contar el dinero físico). |
+| **Especificación** | En el balance final de corte, el sistema deberá mostrar por separado el monto bruto vendido por cada tipo de pago (**Efectivo** `cash`, **Transferencia** `transfer` y **Terminal (Tarjeta)** `terminal` indicando la comisión del 5 % descontada calculada como la suma de comisiones redondeadas por ticket confirmado `SUM(v_ticket_totals.commission_cents)`), y deberá calcular el **Balance de Venta Total Bruta en Caja Física** (`physical_cash_gross_cents`) considerando **únicamente lo cobrado en Efectivo** (excluyendo explícitamente los montos pagados con Transferencia y Terminal para no provocar descuadres al contar el dinero físico). Este corte corresponde exclusivamente a ventas directas de la sesión de bazar y **nunca** incluye liquidaciones de consignación ni ventas en firme a terceros (`RF-29`–`RF-31`). |
 | **Precondiciones** | Existen tickets confirmados en la sesión evaluada. |
 | **Postcondiciones** | El resumen del corte distingue claramente: (a) Bruto en Efectivo Físico (para conteo de caja), (b) Bruto en Transferencia, (c) Bruto y Neto en Terminal (Tarjeta · `-5 %`), y (d) Total General vendido. |
 | **Criterio de Verificación** | Registrar `$500` Efectivo + `$300` Transferencia + `$200` Terminal (Tarjeta · 5 % com. = `$10`); verificar que Efectivo Físico en caja muestra `$500.00`, Terminal neto `$190.00` y Total General bruto `$1,000.00`. |
@@ -510,7 +527,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **Actor / Fuente** | Operador Único Local (Memoria Archivada) |
 | **Especificación** | El sistema deberá proporcionar acceso explícito a la memoria archivada para eliminar manualmente sesiones cerradas anteriores sin afectar el inventario vigente ni la sesión activa ni reutilizar folios previos (`last_ticket_seq`). Para sesiones cuya retención de 60 días ya venció bastará una confirmación explícita; si el operador intenta eliminar una sesión cuyo periodo de retención de 60 días aún sigue vigente (`retention_expires_at > ahora`), se mostrará una **advertencia de vigencia y doble confirmación obligatoria**. Tras eliminar, ejecutará compactación (`PRAGMA incremental_vacuum` / `VACUUM` fuera de transacción) para liberar espacio en disco. |
 | **Precondiciones** | Existen sesiones cerradas almacenadas en Memoria Archivada. |
-| **Postcondiciones** | La sesión seleccionada, su corte y sus tickets archivados se eliminan liberando espacio físico; el stock actual de `products`, el kardex y la sesión activa permanecen intactos. |
+| **Postcondiciones** | La sesión seleccionada, su corte y sus tickets archivados se eliminan liberando espacio físico; el stock actual de `products`, el kardex, la sesión activa, las notas de entrada/terceros y las liquidaciones permanecen intactos. |
 | **Criterio de Verificación** | Eliminar una sesión vencida y otra vigente (verificando doble confirmación en esta última) comprobando liberación en disco, stock intacto y secuencia de folios preservada. |
 
 ---
@@ -527,7 +544,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **Actor / Fuente** | Operador Único Local (Resiliencia Offline) |
 | **Especificación** | El sistema deberá ofrecer una acción directa de **un solo botón** (*"Crear respaldo ahora"*) que consolide el WAL de SQLite (`PRAGMA wal_checkpoint(TRUNCATE)`), genere una copia íntegra y autocontenida de la base de datos (`lectorpobre-pos-backup-YYYYMMDD-HHmm.db`) y abra de inmediato la hoja nativa de guardado/compartición del dispositivo. |
 | **Precondiciones** | La base de datos productiva se encuentra abierta y saludable. |
-| **Postcondiciones** | El usuario obtiene un archivo `.db` completo (catálogo, tickets, sesiones, cortes y kardex) guardado o enviado fuera del teléfono en un toque. |
+| **Postcondiciones** | El usuario obtiene un archivo `.db` completo (catálogo, variantes, tickets, sesiones, cortes, notas de entrada, puntos de venta terceros, liquidaciones y kardex) guardado o enviado fuera del teléfono en un toque. |
 | **Criterio de Verificación** | Pulsar el botón único de respaldo y verificar creación del `.db` consolidado, apertura de hoja *Compartir* y registro de `last_backup_at`. |
 
 #### `RF-25` — Restauración validada desde archivo de respaldo
@@ -568,6 +585,62 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **Precondiciones** | Aplicación instalada y abierta localmente en el dispositivo del propietario. |
 | **Postcondiciones** | El operador accede directamente a la vista principal de venta rápida POS o inventario en menos de 2 segundos. |
 | **Criterio de Verificación** | Iniciar la app en frío y verificar entrada directa al módulo operativo sin pantallas de autenticación. |
+
+---
+
+### 3.6 Control de Entradas de Mercancía y Puntos de Venta de Terceros
+
+#### `RF-28` — Notas cronológicas de entrada de mercancía con comprobante PDF
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-28` |
+| **Nombre** | Registro agrupado de entradas de mercancía por lote, fecha y exportación a PDF sencillo |
+| **Categoría** | Inventario, Entradas y Terceros |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Taller e Inventario) |
+| **Especificación** | El sistema deberá permitir registrar **Notas de Entrada** agrupadas (folio monotónico `ENT-YYYYMMDD-XXXX` desde `last_inventory_note_seq` y fecha/hora exacta ISO-8601 UTC) seleccionando múltiples productos/variantes desde el selector visual táctil (o vinculando automáticamente los incrementos positivos de una importación CSV modo `delta`), incrementando atómicamente `product_variants.stock`, registrando movimientos `'restock'` en `inventory_movements` con `reference_type = 'inventory_note'` y `reference_id = note.id`, y generando un archivo **PDF sencillo** offline con la lista de piezas ingresadas, cantidades, stock resultante y notas, sin alterar los cortes de sesión. |
+| **Precondiciones** | Existe al menos una variante válida con `quantity > 0` (rechaza notas vacías con `EMPTY_INVENTORY_NOTE`). |
+| **Postcondiciones** | El stock disponible aumenta en `product_variants` para verse reflejado en POS y futura exportación `P6.5-C`, queda trazabilidad cronológica en `inventory_notes` / `inventory_note_items` / `inventory_movements` y se habilita la descarga/compartición del PDF de entrada. |
+| **Criterio de Verificación** | Crear nota de entrada con 3 variantes (`+5`, `+10`, `+2`) verificando folio `ENT-...`, stock incrementado, 3 filas `'restock'` ligadas al `note.id`, cero cambios en `session_cuts` y PDF válido (`%PDF-`). |
+
+#### `RF-29` — Gestión de puntos de venta terceros, envíos/devoluciones y notas de remisión PDF
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-29` |
+| **Nombre** | Catálogo de aliados comerciales y registro de envíos/devoluciones (consignación y compra en firme) |
+| **Categoría** | Inventario, Entradas y Terceros |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Canales Externos / Terceros) |
+| **Especificación** | El sistema deberá permitir administrar un catálogo de puntos de venta terceros (`partner_locations`, ej. *Casa Esmeralda*) especificando modelo comercial (**Consignación** `consignment`, **Compra en firme** `wholesale` o **Ambos** `both`), tasa de comisión pactada por defecto en *basis points* (`default_commission_bps`, ej. `2000` = 20 %) y datos de contacto; así como registrar tres tipos de movimientos con folio monotónico (`REM-YYYYMMDD-XXXX`), fecha/hora y generación de **PDF sencillo**: **(1) Envío en consignación** (`partner_consignment_out`), **(2) Devolución desde consignación** (`partner_consignment_return`, validando contra `v_partner_consignment_stock` sin exceder lo vigente con ese aliado — `INSUFFICIENT_CONSIGNMENT_STOCK`), y **(3) Venta por compra en firme** (`partner_wholesale_out`, con estado de cobro `pending` o `paid` + método de pago). Todo envío resta atómicamente de `product_variants.stock` (validando `stock >= quantity`, o `INSUFFICIENT_STOCK`) e inserta trazabilidad en `inventory_movements` para que la exportación CSV `P6.5-C` hacia la web refleje existencias reales disponibles sin sobreventa. |
+| **Precondiciones** | El aliado existe y está activo (`PARTNER_NOT_FOUND` en caso contrario), la nota contiene `>= 1` ítem (`EMPTY_INVENTORY_NOTE`) y existe stock local suficiente en envíos o saldo suficiente en consignación en devoluciones. |
+| **Postcondiciones** | El inventario local se actualiza atómicamente en SQLite, los snapshots de nombre, variante, SKU, precio y costo quedan congelados en `inventory_note_items`, el reporte de terceros registra el documento y puede generarse el PDF de remisión/devolución offline. |
+| **Criterio de Verificación** | Dar de alta a *Casa Esmeralda* (`consignment`), enviar 6 unidades de una variante con stock `10` (stock local baja a `4`, exportación `P6.5-C` reporta `4`), devolver `2` (stock local sube a `6`) y registrar una salida de compra en firme en estado `pending` verificando folio `REM-...` y PDF legible. |
+
+#### `RF-30` — Saldo vivo en consignación, liquidaciones con comisión y cobro de compra en firme
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-30` |
+| **Nombre** | Consulta de inventario en consignación por aliado, liquidación contable y registro de pagos |
+| **Categoría** | Inventario, Entradas y Terceros |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Control Financiero de Aliados) |
+| **Especificación** | El sistema deberá calcular en tiempo real mediante `v_partner_consignment_stock` el **saldo vigente en consignación** por aliado y variante (`enviado - devuelto - liquidado`) y permitir registrar **Liquidaciones de Consignación** (`partner_settlements` + `partner_settlement_items`, folio monotónico `LIQ-YYYYMMDD-XXXX`) indicando periodo, método de pago (`cash`/`transfer`/`terminal`), comisión pactada (`applied_partner_commission_bps`) y cantidades vendidas por variante (validando `quantity_sold <= current_consignment_stock`, o `INSUFFICIENT_CONSIGNMENT_STOCK`), calculando automáticamente en centavos MXN: venta bruta (`gross_sales_cents`), comisión retenida por el aliado (`partner_commission_cents`), pago neto recibido (`net_payout_cents`), costo de producción (`total_production_cost_cents`) y ganancia neta real (`net_profit_cents`), con emisión de **Comprobante de Liquidación en PDF sencillo**; además de permitir marcar como pagadas (`pending` → `paid`, fecha y método de pago) las notas de compra en firme. Ninguna liquidación ni cobro a terceros afecta los cortes de caja (`session_cuts`) ni el inventario local ya descontado al enviar. |
+| **Precondiciones** | El aliado existe, la liquidación incluye al menos 1 variante vendida (`quantity_sold > 0`) y `quantity_sold` no supera `v_partner_consignment_stock` para ese aliado. |
+| **Postcondiciones** | La liquidación queda persistida de forma inmutable reduciendo el saldo pendiente en `v_partner_consignment_stock` sin volver a tocar `product_variants.stock`, se preserva el historial financiero independiente y se habilita la exportación del comprobante PDF. |
+| **Criterio de Verificación** | Con 4 piezas vigentes en consignación con *Casa Esmeralda* (comisión `20 %` = `2000 bps`, precio `$100.00`, costo `$35.00`), liquidar `3` vendidas verificando: saldo restante `1`, bruto `$300.00`, comisión aliado `$60.00`, neto recibido `$240.00`, ganancia neta `$135.00`, comprobante PDF generado y `session_cuts` intactos. |
+
+#### `RF-31` — Reporte cronológico independiente de entradas y puntos de venta terceros
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-31` |
+| **Nombre** | Historial y reporte cronológico de entradas de mercancía, envíos, devoluciones y liquidaciones fuera de cortes de caja |
+| **Categoría** | Reportes e Historial de Inventario |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Control de Inventario y Aliados) |
+| **Especificación** | El sistema deberá ofrecer una vista de reporte cronológico filtrable por **rango de fechas**, **tipo de movimiento/nota** (`Entradas`, `Consignación salida`, `Consignación devolución`, `Compra en firme`, `Liquidaciones`) y **aliado comercial**, completamente independiente de la vista de `Sesiones y Cortes` de eventos, permitiendo inspeccionar cualquier movimiento histórico, ver totales acumulados del periodo (unidades ingresadas, unidades enviadas a terceros, saldo pendiente en consignación y cobros/liquidaciones recibidas) y re-exportar su comprobante PDF en cualquier momento, conservando estos registros intactos aunque el operador purgue sesiones archivadas de bazar (`RF-23`). |
+| **Precondiciones** | Existen notas de inventario o liquidaciones registradas en SQLite. |
+| **Postcondiciones** | El operador audita en segundos qué entró al stock, qué se entregó a *Casa Esmeralda* u otros puntos de venta, en qué fecha exacta ocurrió y cuánto falta por liquidar o cobrar, sin mezclarse con los reportes de caja de eventos. |
+| **Criterio de Verificación** | Registrar entradas, envíos y liquidaciones en distintas fechas, purgar una sesión archivada de bazar (`RF-23`) y verificar que el reporte cronológico conserva íntegros todos los registros filtrables por fecha y aliado y permite regenerar sus PDFs. |
 
 ---
 
@@ -642,7 +715,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | **ID** | `RNF-08` |
 | **Categoría** | Interoperabilidad |
 | **Prioridad** | Esencial |
-| **Especificación** | Los archivos CSV generados y consumidos deberán cumplir RFC 4180 en codificación UTF-8 (tolerando BOM `\xEF\xBB\xBF`), cabeceras canónicas `P6.5-C` v2 (`sanity_id`, `variant_key`, `sku`, etc.), modo `set` idempotente y topes de tamaño (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas). |
+| **Especificación** | Los archivos CSV generados y consumidos deberán cumplir RFC 4180 en codificación UTF-8 (tolerando BOM `\xEF\xBB\xBF`), cabeceras canónicas `P6.5-C` v2 (`sanity_id`, `variant_key`, `sku`, etc.), exportación idempotente en modo `set`, importación en modo `set` o `delta` y topes de tamaño (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas). |
 | **Criterio de Verificación** | Suite automatizada de parseo/serialización con fixtures reales exportados desde Excel Windows y Sanity. |
 
 #### `RNF-09` — Tolerancia a Cierres Abruptos y Persistencia de Borradores
@@ -738,7 +811,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 |---|---|---|---|---|---|
 | `RF-01` | Alta manual individual de productos (`pos_only` por defecto) | Catálogo e Inventario | Operador Único | Esencial | Prueba unitaria/integración (`ProductRepository.create` + kardex `initial_load` + CHECK `sanity_id`) |
 | `RF-02` | Edición y ajuste manual con kardex y limpieza de subcategorías | Catálogo e Inventario | Operador Único | Esencial | Prueba integración SQLite (`IT-DB-07`, trigger cambio de categoría + kardex) |
-| `RF-03` | Importación CSV para alta automática y actualización web | Contrato Web `P6.5-C` | Operador Único | Esencial | Prueba CSV/SQLite (`UT-CSV-01..04`, `IT-DB-09`, `ST-04`) |
+| `RF-03` | Importación CSV (`set` web y ajuste rápido `delta`) | Contrato Web `P6.5-C` | Operador Único | Esencial | Prueba CSV/SQLite (`UT-CSV-01..04`, `UT-CSV-07`, `IT-DB-09`, `IT-DB-12`, `ST-04`) |
 | `RF-04` | Exportación CSV `P6.5-C` exclusiva de productos web | Contrato Web `P6.5-C` | Operador Único | Esencial | Prueba dominio/integración (`UT-DOM-06`, `UT-CSV-05`, `IT-DB-09`, `ST-04`) |
 | `RF-05` | Indicadores de disponibilidad y alerta de stock bajo | Catálogo e Inventario | Sistema / Operador | Deseable | Prueba BVA (`UT-DOM-05`, `UT-UI-02`) |
 | `RF-06` | Buscador difuso y filtrado por categorías/subcategorías `AND` | Operación Bazar | Operador Único | Esencial | Prueba unitaria y E2E (`UT-DOM-07`, `ST-03`, `PT-01a/b`) |
@@ -763,6 +836,10 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | `RF-25` | Restauración validada desde archivo de respaldo | Resiliencia Offline | Operador Único | Deseable | Prueba integración (`PRAGMA integrity_check`, `BACKUP_CORRUPTED`) |
 | `RF-26` | Modo Demo aislado para portafolio público | Portafolio y Privacidad | Operador / Evaluador | Deseable | Prueba aislamiento (`IT-DB-10`, `ST-05`, `UAT-08`) |
 | `RF-27` | Acceso local inmediato sin roles ni inicio de sesión | Operación Bazar | Operador Único | Esencial | Inspección de arranque y `ST-01` |
+| `RF-28` | Notas cronológicas de entrada de mercancía con PDF sencillo | Entradas e Inventario | Operador Único | Esencial | Prueba integración (`IT-DB-12`), PDF (`UT-DOM-10`) y E2E (`ST-07`) |
+| `RF-29` | Catálogo de terceros, envíos/devoluciones (consignación y firme) y remisión PDF | Puntos de Venta Terceros | Operador Único | Esencial | Prueba integración (`IT-DB-13`), PDF (`UT-DOM-10`), `ST-07` y `UAT-09` |
+| `RF-30` | Saldo en consignación (`v_partner_consignment_stock`), liquidación y pago firme | Control Financiero Aliados | Operador / Sistema | Esencial | Prueba dominio/integración (`UT-DOM-09`, `IT-DB-13`) y E2E (`ST-07`) |
+| `RF-31` | Reporte cronológico independiente de entradas y terceros fuera de cortes | Reportes Inventario | Operador Único | Esencial | Prueba integración/aislamiento (`IT-DB-12`, `IT-DB-13`) y E2E (`ST-07`) |
 | `RNF-01` | Operación 100 % Offline-First real | Resiliencia Offline | Sistema | Esencial | Prueba UAT en Modo Avión real (`UAT-03`) |
 | `RNF-02` | Optimización de consumo de memoria RAM (`<= 150 MB`) | Desempeño y Recursos | Sistema | Esencial | Perfilado de memoria con `2,000` productos |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum` incremental, sin BLOBs) | Desempeño y Recursos | Sistema | Esencial | Inspección DDL 3FN, tamaño miniaturas (`< 30 KB`) y liberación tras purga |
@@ -770,7 +847,7 @@ Documento PDF ligero A4/carta o formato nota generado localmente offline con: no
 | `RNF-05` | Seguridad local, saneamiento y privacidad en repo público | Seguridad y Privacidad | Sistema | Esencial | `gitleaks`, `pnpm audit`, `SEC-01..SEC-07` |
 | `RNF-06` | Precisión monetaria en centavos MXN y atomicidad ACID | Control Financiero | Sistema | Esencial | `UT-DOM-01..03`, `IT-DB-04`, `IT-DB-05` |
 | `RNF-07` | Integridad relacional en 3FN (3 triggers) y migraciones seguras | Catálogo e Inventario | Sistema | Esencial | `IT-DB-01`, `IT-DB-02`, `IT-DB-03`, `UAT-07` |
-| `RNF-08` | Interoperabilidad estricta con contrato CSV `P6.5-C` | Contrato Web `P6.5-C` | Sistemas Integrados | Esencial | `UT-CSV-01..06`, `IT-DB-09` |
+| `RNF-08` | Interoperabilidad estricta con contrato CSV `P6.5-C` | Contrato Web `P6.5-C` | Sistemas Integrados | Esencial | `UT-CSV-01..07`, `IT-DB-09`, `IT-DB-12` |
 | `RNF-09` | Tolerancia a cierres abruptos y persistencia de borradores | Resiliencia Offline | Sistema | Esencial | Prueba de reapertura tras cierre con borradores persistidos (`IT-DB-04`, `UAT-05`) |
 | `RNF-10` | Desacoplamiento hexagonal para Fase 2 PC (Tauri v2) | Escalabilidad | Equipo Ingeniería | Deseable | Regla ESLint `no-restricted-imports` en CI (`SEC-06`) |
 | `RC-01` | Usabilidad, ergonomía táctil e IHC multi-dispositivo | Usabilidad / IHC | Operador Único | Esencial | `ST-01`, `ST-02`, `UAT-01`, `UAT-02` |

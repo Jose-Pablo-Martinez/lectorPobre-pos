@@ -1,6 +1,6 @@
 # Arquitectura Técnica Detallada — `lectorpobre-pos`
 
-> **Versión:** 2.2 (Alineada con BD SQL 3FN v2.2 y ERS v1.2 — soporte de Productos Simples y Variantes/Subproductos)  
+> **Versión:** 2.3 (Alineada con BD SQL 3FN v2.3 y ERS v1.3 — Productos Simples/Variantes, CSV `set`/`delta`, Entradas y Puntos de Venta de Terceros)  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Patrón arquitectónico:** Arquitectura Modular por Dominio (*Vertical Slices*) + Hexagonal Pragmática (*Ports & Adapters* en fronteras de plataforma)  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) · Contrato web `docs/panelControlImplementacion.md` (`P6.5-C`) en el repositorio `lectorpobre`
@@ -13,7 +13,7 @@
 2. [Patrón Arquitectónico y Regla de Dependencia](#2-patrón-arquitectónico-y-regla-de-dependencia)
 3. [Diagramas de Arquitectura](#3-diagramas-de-arquitectura)
 4. [Componentes del Sistema y Contratos de Puertos](#4-componentes-del-sistema-y-contratos-de-puertos)
-5. [Trazabilidad con el ERS (`RF-01..27`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0127-rnf-0110-rc-0107)
+5. [Trazabilidad con el ERS (`RF-01..31`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0131-rnf-0110-rc-0107)
 6. [Flujos de Datos Críticos](#6-flujos-de-datos-críticos)
 7. [Seguridad Local, Privacidad en Portafolio Público y Distribución `.apk`](#7-seguridad-local-privacidad-en-portafolio-público-y-distribución-apk)
 8. [Manejo de Errores, Resiliencia y Observabilidad Local](#8-manejo-de-errores-resiliencia-y-observabilidad-local)
@@ -31,15 +31,17 @@
 2. **Futuro Panel de Control Web (`v2.0.0` · `P6.5-C`):** Aplicación administrativa web en Go + Nuxt encargada de consumir el CSV exportado por el POS para actualizar Sanity y propagar existencias a Meta Commerce Manager (`P6.5-B`).
 3. **App Móvil/Tableta POS e Inventario Offline (`lectorpobre-pos`, este proyecto):** Aplicación nativa compilada en `.apk` (Vue 3 + TypeScript + Capacitor + SQLite 3) optimizada para operar **de pie, con una sola mano o con lápiz óptico** en bazares y funciones de lucha libre **sin depender de internet**.
 
-### Alcance y Decisiones Clave de Dominio (v2.2)
+### Alcance y Decisiones Clave de Dominio (v2.3)
 
-- **Cero latencia de red durante ventas:** Todas las lecturas, multi-tickets en borrador y descuentos de inventario ocurren contra **SQLite 3 local** en tercera forma normal (**3FN**, **16 tablas**, **2 vistas**, **3 triggers**) con transacciones ACID.
-- **Modelo híbrido Producto Padre + Variantes (`v2.2`):** `products` concentra la identidad del diseño padre y `product_variants` (+ `variant_attributes` en 3FN) representa cada unidad vendible con su propio `price_cents`, `cost_cents`, `stock`, `sku` e imagen opcional (con herencia sin descarga duplicada si usa la foto del padre). Los productos simples crean 1 variante implícita (`is_default = 1`) para mantener un único flujo SQL (`variant_id`), operando en UI en **1 toque** (simples) o **2 toques** (selector táctil rápido de variantes).
+- **Fuente de verdad web + actualización ágil desde POS:** `lectorpobre` (Sanity) conserva la autoridad comercial de precios y catálogo web; `lectorpobre-pos` agiliza el control local de stock (ventas, entradas y envíos a terceros, además de importación CSV `set` y `delta`) para exportar rápidamente existencias reales vía `P6.5-C` v2.
+- **Cero latencia de red durante ventas:** Todas las lecturas, multi-tickets en borrador y descuentos de inventario ocurren contra **SQLite 3 local** en tercera forma normal (**3FN**, **21 tablas**, **3 vistas**, **3 triggers**) con transacciones ACID.
+- **Modelo híbrido Producto Padre + Variantes (`v2.2+`):** `products` concentra la identidad del diseño padre y `product_variants` (+ `variant_attributes` en 3FN) representa cada unidad vendible con su propio `price_cents`, `cost_cents`, `stock`, `sku` e imagen opcional (con herencia sin descarga duplicada si usa la foto del padre). Los productos simples crean 1 variante implícita (`is_default = 1`) para mantener un único flujo SQL (`variant_id`), operando en UI en **1 toque** (simples) o **2 toques** (selector táctil rápido de variantes).
 - **Sin piezas defectuosas ni grados de calidad:** Las piezas defectuosas se excluyen completamente del inventario tanto en web como en POS (no existe el campo `quality_grade`). La única distinción de sincronización es `product_scope`: `'web_sync'` (productos del catálogo web con `sanity_id` obligatorio) vs. `'pos_only'` (productos exclusivos de venta presencial y valor por defecto en alta manual).
-- **Puente CSV bidireccional (`P6.5-C` v2):**
-  - **Importación CSV:** Permite actualizar existencias/precios **y crear automáticamente nuevos productos y variantes `'web_sync'`** agrupadas bajo `sanity_id` padre (emparejando por `(sanity_id, variant_key)` o `sku`), además del alta manual 1 a 1 (`pos_only` por defecto).
-  - **Exportación CSV (`P6.5-C` v2):** Exporta a nivel de variante/unidad vendible **únicamente** registros cuyo producto padre tenga `product_scope = 'web_sync'` y `sanity_id IS NOT NULL`, evitando contaminar el catálogo web con artículos `'pos_only'`.
-- **Multi-ticket, corte con desglose por método de pago y retención de 2 meses:** Soporta múltiples tickets simultáneos en `'draft'`, cobro contable en `'cash'` (*Efectivo*), `'transfer'` (*Transferencia*) y `'terminal'` (*Terminal (Tarjeta)*, comisión por defecto del **5 % / 500 bps**), separación estricta de **efectivo físico** (`physical_cash_gross_cents`) en el corte (excluyendo transferencia y terminal para evitar descuadres de caja), cálculo de **Ingreso Bruto**, **Utilidad Bruta antes de comisión** *(opcional)* y **Ganancia Neta** (`net_profit_cents` usando `products.cost_cents`), retención histórica mínima de **2 meses** (`60 días`) y exportación de **ticket PDF sencillo** (sin impresión térmica).
+- **Puente CSV bidireccional (`P6.5-C` v2, modos `set` y `delta`):**
+  - **Importación CSV:** Soporta modo `set` (alta automática de productos/variantes `'web_sync'` agrupadas bajo `sanity_id` y actualización de catálogo/stock) y modo `delta` (`+N`/`-N` en plantilla ligera para entradas rápidas o salidas externas, compatible también con `pos_only` por `sku`, con opción de generar Nota de Entrada).
+  - **Exportación CSV (`P6.5-C` v2):** Exporta a nivel de variante/unidad vendible en modo `set` **únicamente** registros cuyo producto padre tenga `product_scope = 'web_sync'` y `sanity_id IS NOT NULL`, reflejando los descuentos por envíos a terceros y evitando contaminar el catálogo web con artículos `'pos_only'`.
+- **Entradas cronológicas y Puntos de Venta Terceros (Consignación y Compra en Firme):** Registro independiente de entradas (`inventory_notes` `'entry'`), catálogo de aliados (`partner_locations`, ej. *Casa Esmeralda*), envíos/devoluciones de consignación (`v_partner_consignment_stock`), ventas en firme (`pending` → `paid`), liquidaciones con comisión pactada en `bps`, comprobantes PDF sencillos (`inventoryNotePdfBuilder.ts`) y reporte cronológico fuera de `work_sessions` / `session_cuts`.
+- **Multi-ticket, corte con desglose por método de pago y retención de 2 meses:** Soporta múltiples tickets simultáneos en `'draft'`, cobro contable en `'cash'` (*Efectivo*), `'transfer'` (*Transferencia*) y `'terminal'` (*Terminal (Tarjeta)*, comisión por defecto del **5 % / 500 bps**), separación estricta de **efectivo físico** (`physical_cash_gross_cents`) en el corte (excluyendo transferencia y terminal para evitar descuadres de caja), cálculo de **Ingreso Bruto**, **Utilidad Bruta antes de comisión** *(opcional)* y **Ganancia Neta** (`net_profit_cents` usando `unit_cost_cents_snapshot`), retención histórica mínima de **2 meses** (`60 días`) y exportación de **ticket PDF sencillo** (sin impresión térmica).
 - **Operación local sin roles ni login:** No existe autenticación ni control de roles; el respaldo de BD se ejecuta con **un solo botón**.
 
 ---
@@ -48,7 +50,7 @@
 
 Se adopta una arquitectura **Modular por Dominio (*Vertical Slices*)** combinada con **Arquitectura Hexagonal Pragmática (*Ports & Adapters*) exclusivamente en las fronteras del sistema operativo**:
 
-- **Módulos verticales (`src/modules/`):** Agrupan vistas, componentes específicos y stores por funcionalidad (`pos`, `inventory`, `sessions`, `csv-sync`, `settings`). Un solo desarrollador puede ubicar y modificar cualquier flujo sin navegar decenas de capas artificiales.
+- **Módulos verticales (`src/modules/`):** Agrupan vistas, componentes específicos y stores por funcionalidad (`pos`, `inventory`, `partners`, `sessions`, `csv-sync`, `settings`). Un solo desarrollador puede ubicar y modificar cualquier flujo sin navegar decenas de capas artificiales.
 - **Núcleo puro (`src/core/`):** Contiene reglas de negocio, validadores monetarios en centavos y porcentajes en *basis points* (`bps`), parsers/serializadores CSV, generador puro de PDF simple para tickets y definiciones de puertos (`interfaces`). Tiene **cero dependencias de Vue, DOM, Capacitor o Tauri**.
 - **Adaptadores intercambiables (`src/platform/`):** Implementan los puertos para cada entorno (`capacitor` en Android/XPPen, `web` en navegador/Vitest, y `tauri` en Fase 2).
 
@@ -69,24 +71,25 @@ Se adopta una arquitectura **Modular por Dominio (*Vertical Slices*)** combinada
 flowchart TB
     subgraph UI["Capa de Presentacion (Vue 3 + Tailwind CSS — Touch-First / IHC)"]
         M1["pos (Multi-ticket + Selector visual con preview)"]
-        M2["inventory (Alta manual, Kardex y Stock disponible)"]
-        M3["sessions (Sesiones, Corte de caja y Memoria 2 meses)"]
-        M4["csv-sync (Importacion alta/update + Export P6.5-C)"]
-        M5["settings (Respaldo 1-clic, Restauracion y Modo Demo)"]
+        M2["inventory (Alta manual, Entradas agrupadas, Kardex y Stock disponible)"]
+        M3["partners (Aliados: Consignacion, Compra en firme, Liquidaciones y PDFs)"]
+        M4["sessions (Sesiones, Corte de caja y Memoria 2 meses)"]
+        M5["csv-sync (Importacion set/delta + Export P6.5-C)"]
+        M6["settings (Respaldo 1-clic, Restauracion y Modo Demo)"]
     end
 
     subgraph State["Estado Reactivo (Pinia Stores)"]
-        S1["catalogStore · ticketsStore · sessionStore · syncStore · settingsStore"]
+        S1["catalogStore · ticketsStore · partnersStore · sessionStore · syncStore · settingsStore"]
     end
 
     subgraph Data["Persistencia Relacional 3FN (src/database)"]
-        Repo["Repositories SQL Parametrizados (16 tablas + 2 vistas + 3 triggers)"]
+        Repo["Repositories SQL Parametrizados (21 tablas + 3 vistas + 3 triggers)"]
         Mig["MigrationRunner (PRAGMA user_version)"]
     end
 
     subgraph Core["Nucleo de Dominio Puro (src/core)"]
-        Dom["domain/ (Product, ProductVariant, VariantAttribute, WorkSession, Ticket, SessionCut, Kardex, ErrorCodes)"]
-        Srv["services/ (MoneyCalculator, StockCalculator, CutCalculator, CsvCodec, TicketPdfBuilder)"]
+        Dom["domain/ (Product, ProductVariant, WorkSession, Ticket, SessionCut, Partner, InventoryNote, Kardex, ErrorCodes)"]
+        Srv["services/ (MoneyCalculator, StockCalculator, CutCalculator, PartnerCalculator, CsvCodec, TicketPdfBuilder, InventoryNotePdfBuilder)"]
         Ports["ports/ (IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter)"]
     end
 
@@ -113,9 +116,9 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    Sanity[("Sanity Content Lake<br/>(Fuente de verdad precios y web)")] -->|"1. Bootstrap GROQ o<br/>GET /api/admin/stock/export.csv"| CSV_In["catalogo_web.csv"]
-    CSV_In -->|"2. Importacion Dry-Run<br/>(crea nuevos web_sync + actualiza)"| POS["lectorpobre-pos (.apk)<br/>SQLite 3 Local 3FN"]
-    POS -->|"3. Multi-tickets, sesiones<br/>y cortes presenciales"| SQLite[("lectorpobre_prod.db<br/>Kardex + Tickets + Sesiones (2 meses)")]
+    Sanity[("Sanity Content Lake<br/>(Fuente de verdad precios y web)")] -->|"1. Bootstrap GROQ o<br/>GET /api/admin/stock/export.csv"| CSV_In["catalogo_web.csv / ajustes_delta.csv"]
+    CSV_In -->|"2. Importacion Dry-Run<br/>(set web_sync o delta +N/-N)"| POS["lectorpobre-pos (.apk)<br/>SQLite 3 Local 3FN"]
+    POS -->|"3. Multi-tickets, cortes,<br/>entradas y envios a terceros"| SQLite[("lectorpobre_prod.db<br/>Kardex + Tickets + Terceros")]
     SQLite -->|"4. Filtro estricto: product_scope='web_sync'<br/>AND sanity_id IS NOT NULL"| Share["Android Share<br/>(CSV P6.5-C / Ticket PDF / Backup .db)"]
     Share -->|"5. Carga Preview -> Commit<br/>(P6.5-C)"| Panel["Panel Admin Web<br/>(admin/ + admin-api Go)"]
     Panel -->|"6. Patch por lotes con _rev"| Sanity
@@ -131,8 +134,8 @@ flowchart LR
 - **Sistema visual:** Alineado con los tokens de *Taller Urbano Neo-Pop* de Lector Pobre (`Outfit` para títulos/totales, `Inter` para etiquetas/datos, alto contraste en exteriores de bazar, iconografía + texto sin depender solo de color).
 - **Ergonomía y separación Selector vs. Ticket (`RF-07`):**
   - En la vista `pos`, la captura de artículos se realiza **exclusivamente mediante un selector visual de catálogo** con miniatura cacheada optimizada (`COALESCE(pv.local_image_path, p.local_image_path)` / fallback SVG local) para evitar confundir variantes artesanales similares. Si el producto es **simple** (`is_default = 1`), se añade al ticket en **1 toque**; si tiene **variantes/subproductos**, abre un selector táctil rápido (`>= 48×48 px`) mostrando la miniatura propia o heredada, precio y stock de cada opción (**2 toques**). **No existe barra de búsqueda dentro del cuerpo del ticket activo**; la búsqueda normalizada (nombre padre, etiquetas/atributos de variante, SKU) y filtros por categoría/subcategoría (`RF-06`, `RF-07`) viven en la vista de catálogo/selector reutilizando la lógica de normalización de texto (`normalizeText` / `normalize_token`) de la web.
-  - **Smartphone Android (`< 768px`, diseño base `360×800 px`):** *Bottom Tab Bar* fija para operación con el pulgar, controles con área táctil mínima **`48×48 px`**, selector multi-ticket en barra superior de pestañas y ticket activo en *Bottom Sheet* deslizable.
-  - **Tableta XPPen (`768px – 1279px`):** *Navigation Rail* compacto + vista dividida (*Split View*): selector visual filtrable a la izquierda y pestañas multi-ticket + detalle del ticket activo a la derecha (dedo o lápiz óptico).
+  - **Smartphone Android (`< 768px`, diseño base `360×800 px`):** *Bottom Tab Bar* fija con **5 destinos principales** (`POS`, `Inventario` —con pestañas internas *Catálogo* | *Entradas* | *Aliados*—, `Sesiones`, `CSV`, `Ajustes`) para respetar la regla MD3 de `<= 5` tabs alcanzables con el pulgar, controles `>= 48×48 px`, selector multi-ticket en barra superior de pestañas y ticket activo en *Bottom Sheet* deslizable.
+  - **Tableta XPPen (`768px – 1279px`):** *Navigation Rail* lateral compacto (acceso directo a `POS`, `Inventario`, `Entradas y Aliados`, `Sesiones`, `CSV`, `Ajustes`) + vista dividida (*Split View*): selector visual filtrable a la izquierda y pestañas multi-ticket + detalle del ticket activo a la derecha (dedo o lápiz óptico).
 - **Cero `v-html`:** Toda cadena de texto ingresada por usuario o importada por CSV se interpola con `{{ ... }}` para prevenir XSS local.
 
 ### 4.2 Estado Reactivo (Pinia Stores)
@@ -141,19 +144,22 @@ flowchart LR
 |---|---|
 | `catalogStore` | Carga productos padre, variantes (`product_variants`), atributos (`variant_attributes`), categorías, subcategorías, palabras clave (`product_keywords`) y disponibilidad en tiempo real por variante (`v_variant_available_stock`) desde SQLite; búsqueda normalizada y filtros combinables (`AND`) en el selector visual y en Inventario. |
 | `ticketsStore` | Gestiona múltiples tickets concurrentes en estado `'draft'` persistidos inmediatamente en SQLite (`tickets` + `ticket_items` por `variant_id`), creación/cambio de ticket activo, validación contra stock disponible virtual por variante, confirmación ACID (`confirmed`), cancelación con decisión explícita de devolver o no stock (`cancelled`) y disparo de generación de PDF sencillo (incluyendo `variant_label_snapshot`). |
-| `sessionStore` | Administra la sesión de trabajo activa (`work_sessions`), cálculo en vivo de totales brutos, comisiones (`terminal` 5 %), ingreso bruto, utilidad bruta y ganancia neta, separación estricta de efectivo físico para arqueo, emisión inmutable del corte (`session_cuts` + `session_cut_breakdowns`), consulta de sesiones históricas (retención mínima de 2 meses) y purga manual de sesiones anteriores. |
-| `syncStore` | Orquesta el flujo `Preview → Commit` al importar CSV (detectando altas nuevas `'web_sync'` vs. actualizaciones) y genera el archivo `P6.5-C` filtrado (`web_sync` + `sanity_id`). |
+| `partnersStore` | Administra notas cronológicas de entrada (`entry`), catálogo de aliados comerciales (`partner_locations`), envíos y devoluciones en consignación (`v_partner_consignment_stock`), notas de compra en firme (`pending` → `paid`), liquidaciones de consignación (`partnerCalculator.ts`), reporte cronológico independiente y generación de PDFs (`inventoryNotePdfBuilder.ts`). |
+| `sessionStore` | Administra la sesión de trabajo activa (`work_sessions`), cálculo en vivo de totales brutos, comisiones (`terminal` 5 %), ingreso bruto, utilidad bruta y ganancia neta, separación estricta de efectivo físico para arqueo, emisión inmutable del corte (`session_cuts` + `session_cut_breakdowns`), consulta de sesiones históricas (retención mínima de 2 meses) y purga manual de sesiones anteriores (sin afectar notas ni terceros). |
+| `syncStore` | Orquesta el flujo `Preview → Commit` al importar CSV en modo `set` (altas `'web_sync'` + updates) o modo `delta` (`+N`/`-N` con opción de Nota de Entrada), y genera el archivo `P6.5-C` (`set`) filtrado a `web_sync` + `sanity_id`. |
 | `settingsStore` | Gestiona umbral global `low_stock_threshold`, comisión de terminal configurable (`payment_methods`), respaldo en 1 botón, restauración validada, bandera `demo_mode` y diagnóstico local. |
 
 ### 4.3 Núcleo de Dominio Puro (`src/core/`)
 
-- **`domain/`**: Entidades y tipos inmutables (`Product`, `ProductVariant`, `VariantAttribute`, `ProductScope`, `Category`, `Subcategory`, `PaymentMethod`, `WorkSession`, `Ticket`, `TicketItem`, `SessionCut`, `SessionCutBreakdown`, `InventoryMovement`, `CsvStockRow`, `CsvImportPlan`, `AppErrorCode`).
+- **`domain/`**: Entidades y tipos inmutables (`Product`, `ProductVariant`, `VariantAttribute`, `ProductScope`, `Category`, `Subcategory`, `PaymentMethod`, `WorkSession`, `Ticket`, `TicketItem`, `SessionCut`, `SessionCutBreakdown`, `InventoryMovement`, `PartnerLocation`, `InventoryNote`, `InventoryNoteItem`, `PartnerSettlement`, `PartnerSettlementItem`, `CsvStockRow`, `CsvImportPlan`, `AppErrorCode`).
 - **`services/`**:
   - `money.ts`: Aritmética segura en enteros (`cents`), cálculo de comisiones en *basis points* (`500 bps = 5 %` redondeado al centavo más cercano), cálculo de utilidad bruta/neta por variante (`unit_price_cents - unit_cost_cents`), formateo a MXN (`$120.00`).
   - `stockRules.ts`: Evaluación de semáforo por variante usando `available_stock` (`out_of_stock`, `low_stock`, `available`) y estado agregado en tarjeta padre, validación de cupo en multi-ticket y filtro estricto `isExportableToWeb(product)` (`product_scope === 'web_sync' && sanity_id !== null`).
   - `cutCalculator.ts`: Agrega tickets `'confirmed'` por método de pago calculando `physical_cash_gross_cents` (excluyendo `'transfer'` y `'terminal'`), `total_all_methods_gross_cents` (**Ingreso Bruto**), `gross_profit_before_fees_cents` (**Utilidad Bruta**, opcional), `total_commission_cents` (suma de comisiones redondeadas por ticket confirmado), `net_after_commission_cents` y `net_profit_cents` (**Ganancia Neta**).
-  - `csvCodec.ts`: Parser y serializador RFC 4180 sobre **PapaParse** con remoción de UTF-8 BOM (`\xEF\xBB\xBF`), soporte `,`/`;`, sanitización anti-*CSV Formula Injection*, detección de altas automáticas (`web_sync` + agrupación de variantes bajo `sanity_id` padre) y validación de límites `P6.5-C` v2 (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas).
-  - `ticketPdfBuilder.ts`: Constructor puro de documento **PDF sencillo** (folio, fecha/hora ISO local, ítems, precios recuperados del catálogo, total aproximado/confirmado y método de pago) sin depender del DOM ni de impresión térmica.
+  - `partnerCalculator.ts`: Calcula en centavos MXN el resumen de liquidaciones de consignación (`gross_sales_cents`, `partner_commission_cents` en `bps`, `net_payout_cents`, `total_production_cost_cents`, `net_profit_cents`), totales de compra en firme y validación de saldo restante (`current_consignment_stock`).
+  - `csvCodec.ts`: Parser y serializador RFC 4180 sobre **PapaParse** con remoción de UTF-8 BOM (`\xEF\xBB\xBF`), soporte `,`/`;`, sanitización anti-*CSV Formula Injection*, detección de altas automáticas (`web_sync` en modo `set`) + modo `delta` (`+N`/`-N` en plantilla ligera) y validación de límites `P6.5-C` v2 (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas).
+  - `ticketPdfBuilder.ts`: Constructor puro de documento **PDF sencillo** para tickets de venta (folio, fecha/hora ISO local, ítems, precios recuperados del catálogo, total aproximado/confirmado y método de pago) sin depender del DOM ni de impresión térmica.
+  - `inventoryNotePdfBuilder.ts`: Constructor puro de documento **PDF sencillo** offline para Notas de Entrada (`ENT-`), Remisión/Consignación (`REM-`), Compra en Firme, Devolución de Tercero y Comprobante de Liquidación (`LIQ-`), compartiendo primitivas PDF con `ticketPdfBuilder.ts` para evitar duplicación.
 
 ### 4.4 Contratos Exactos de Puertos (`src/core/ports/`)
 
@@ -239,14 +245,15 @@ export interface IPreferencesAdapter {
 
 ---
 
-## 5. Trazabilidad con el ERS (`RF-01..27`, `RNF-01..10`, `RC-01..07`)
+## 5. Trazabilidad con el ERS (`RF-01..31`, `RNF-01..10`, `RC-01..07`)
 
 La especificación formal y criterios de aceptación de cada identificador residen en [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (y su edición PDF [`ERS_LectorPobre_POS.pdf`](ERS_LectorPobre_POS.pdf)). Esta tabla vincula cada grupo de requisitos con los componentes arquitectónicos que lo implementan:
 
 | Rango ERS | Dominio Funcional / Técnico | Componentes / Tablas / Servicios Responsables |
 |---|---|---|
 | `RF-01` – `RF-02`, `RF-05` | Alta manual 1 a 1 (`pos_only` por defecto, simple o con variantes), edición con limpieza automática de subcategorías (3 triggers), ajuste kardex por variante, imagen optimizada con herencia y semáforo de stock | `inventory`, `ProductRepository`, `InventoryRepository`, `products`, `product_variants`, `variant_attributes`, `inventory_movements`, `stockRules.ts` |
-| `RF-03` – `RF-04` | Importación CSV v2 (`web_sync` altas nuevas de productos/variantes + updates) y exportación CSV `P6.5-C` v2 exclusiva de productos web | `csv-sync`, `SyncRepository`, `csvCodec.ts`, `products`, `product_variants`, `sync_logs` |
+| `RF-03` – `RF-04` | Importación CSV v2 (`set` web y ajuste rápido `delta`) y exportación CSV `P6.5-C` v2 exclusiva de productos web | `csv-sync`, `SyncRepository`, `csvCodec.ts`, `products`, `product_variants`, `sync_logs` |
+| `RF-28` – `RF-31` | Notas cronológicas de entrada, catálogo de terceros (consignación y compra en firme), saldo vivo, liquidaciones con comisión, PDFs y reporte independiente | `inventory`, `partners`, `partnersStore`, `InventoryNoteRepository`, `PartnerRepository`, `partnerCalculator.ts`, `inventoryNotePdfBuilder.ts`, `partner_locations`, `inventory_notes`, `partner_settlements`, `v_partner_consignment_stock` |
 | `RF-06` – `RF-07` | Buscador normalizado + filtros (`AND`) reutilizando lógica web, y selector visual con preview (1 toque simple / 2 toques variantes) | `catalogStore`, `categories`, `subcategories`, `product_subcategories`, `product_keywords`, `product_variants`, `variant_attributes`, `pos` |
 | `RF-08` – `RF-14` | Creación de ticket con fecha/hora, multi-ticket `draft`, añadir/quitar/vaciar, rescate de precios por variante, confirmar con método de pago o cancelar decidiendo devolver stock | `pos`, `ticketsStore`, `TicketRepository`, `tickets`, `ticket_items`, `v_variant_available_stock`, `v_ticket_totals` |
 | `RF-15` – `RF-16` | Exclusión de impresión física y exportación a **PDF sencillo** con fecha/hora | `ticketsStore`, `ticketPdfBuilder.ts`, `IFileTransferAdapter` |
@@ -279,7 +286,7 @@ sequenceDiagram
     Mig->>DB: getUserVersion()
     DB-->>Mig: version = 0 (o N)
     loop Por cada script > version
-        Mig->>DB: runTransaction(DDL 3FN + 2 vistas + 3 triggers + seed payment_methods + setUserVersion)
+        Mig->>DB: runTransaction(DDL 3FN + 3 vistas + 3 triggers + seed payment_methods + setUserVersion)
     end
     App->>Store: loadCatalogAndActiveWorkSession()
 ```
@@ -351,6 +358,32 @@ sequenceDiagram
     end
 ```
 
+### 6.4 Flujo Crítico de Entradas, Consignación, Compra en Firme y Liquidación (`RF-28`..`RF-31`)
+
+```mermaid
+sequenceDiagram
+    actor User as Operador
+    participant UI as PartnersView / InventoryNotes
+    participant Store as partnersStore
+    participant Repo as PartnerRepository / NoteRepo
+    participant DB as SQLite 3FN
+
+    alt Envio en Consignacion o Compra en Firme (ej. Casa Esmeralda)
+        User->>UI: Selecciona aliado y variantes (selector tactil)
+        UI->>Store: createDispatchNote(partnerId, type, items)
+        Store->>Repo: runTransaction(BEGIN IMMEDIATE)
+        Repo->>DB: UPDATE product_variants SET stock = stock - qty WHERE id=? AND stock >= qty
+        Repo->>DB: INSERT inventory_notes (REM-...) + inventory_note_items + inventory_movements
+        DB-->>Store: COMMIT -> Stock local descontado (listo para CSV P6.5-C)
+    else Liquidacion de Consignacion
+        User->>UI: Captura unidades vendidas por Casa Esmeralda y metodo pago
+        UI->>Store: settleConsignment(partnerId, soldItems, commissionBps)
+        Store->>Repo: Valida soldQty <= current_consignment_stock en v_partner_consignment_stock
+        Repo->>DB: INSERT partner_settlements (LIQ-...) + partner_settlement_items
+        Note over DB: No modifica product_variants.stock ni session_cuts de bazar
+    end
+```
+
 ---
 
 ## 7. Seguridad Local, Privacidad en Portafolio Público y Distribución `.apk`
@@ -374,12 +407,15 @@ Aunque es una app 100 % local sin login ni endpoints HTTP en Fase 1, presenta ri
 
 Los errores del dominio se tipan mediante un union/enum cerrado idéntico al definido en el ERS (`2.7.4`) para mostrar mensajes claros en español y facilitar pruebas deterministas:
 
-- `INSUFFICIENT_STOCK`: El stock disponible (`available_stock`) es insuficiente al añadir o confirmar.
+- `INSUFFICIENT_STOCK`: El stock disponible (`available_stock`) es insuficiente al añadir, confirmar, enviar a terceros o aplicar delta negativo CSV.
 - `PRODUCT_NOT_FOUND`: Producto padre inexistente o `sanity_id` inválido.
 - `VARIANT_NOT_FOUND`: Variante/subproducto (`variant_id`, `sanity_variant_key` o `sku`) inexistente o inactiva en SQLite local.
+- `PARTNER_NOT_FOUND`: Aliado comercial / punto de venta tercero inexistente o inactivo.
+- `INSUFFICIENT_CONSIGNMENT_STOCK`: Devolución o liquidación supera el saldo vigente en consignación (`v_partner_consignment_stock`).
 - `SUBCATEGORY_CATEGORY_MISMATCH`: La subcategoría no pertenece a la categoría padre elegida (`trg_validate_product_subcategory_parent`).
 - `TICKET_NOT_EDITABLE`: Intento de modificar o vaciar ítems de un ticket ya `CONFIRMED` o `CANCELLED`.
 - `EMPTY_TICKET`: Intento de confirmar o exportar a PDF un ticket sin renglones activos.
+- `EMPTY_INVENTORY_NOTE`: Intento de registrar o exportar a PDF una nota de entrada, envío a tercero, devolución o liquidación sin renglones válidos (`quantity > 0`).
 - `INVALID_AMOUNT`: Cantidad, costo o descuento inválido (incluye `discount_cents > subtotal_cents` al confirmar).
 - `SESSION_ALREADY_CLOSED`: Intento de confirmar tickets o emitir corte en una sesión ya cerrada.
 - `INVALID_CSV_FORMAT`: Archivo binario, bytes nulos `\x00`, no UTF-8 o columnas inconsistentes.
@@ -422,19 +458,21 @@ El paso futuro a aplicación de escritorio (Windows/macOS/Linux) **no requiere r
 | **ADR-06** | **Persistencia inmediata de multi-tickets `'draft'` sin descontar stock físico hasta confirmar** | Guardar borradores solo en RAM (Pinia) o descontar stock al agregar | Protege contra pérdida de batería/cierre en bazar (`RNF-09`) sin ensuciar el Kardex por artículos añadidos y removidos antes de confirmar, usando `v_variant_available_stock` para evitar sobreventa entre borradores |
 | **ADR-07** | **Migraciones secuenciales `PRAGMA user_version` + `wal_checkpoint(TRUNCATE)` en respaldos** | ORMs pesados (TypeORM / Prisma) o copia directa sin checkpoint | Cero sobrecarga de RAM en Android, control total de transacciones `BEGIN IMMEDIATE` y respaldos autocontenidos en un único archivo `.db` |
 | **ADR-08** | **Producto padre (`products`) + `product_variants` (variante implícita para simples) + `variant_attributes` (3FN) + herencia de miniatura** | Duplicar productos completos por acabado/tamaño o guardar variantes como JSON dentro de `products` | Mantiene 3FN estricta, permite distinto precio/stock/costo (`cost_cents`) por variante, habilita 1 flujo único de tickets/Kardex/CSV (`variant_id`), evita duplicar miniaturas en disco cuando hereda la del padre y agiliza el selector visual en bazar (1 toque simple / 2 toques variantes) |
+| **ADR-09** | **Libro independiente de Entradas y Terceros (`inventory_notes` + `partner_settlements` + `v_partner_consignment_stock`) separado de `work_sessions`** | Reutilizar `tickets` normales o `work_sessions` para envíos a consignación (ej. *Casa Esmeralda*) y reposiciones | Evita contaminar el arqueo de efectivo físico y ganancias de eventos con salidas sin cobro inmediato, preserva historial cronológico completo aunque se purguen sesiones archivadas de 60 días y mantiene al día el stock exportable `P6.5-C` hacia la web |
 
 ---
 
 ## 11. Glosario
 
 - **Offline-First:** Paradigma donde la fuente primaria de operación reside localmente en el dispositivo y la red es opcional o asíncrona.
-- **3FN (Tercera Forma Normal):** Nivel de normalización relacional donde cada atributo no clave depende únicamente de la clave primaria, eliminando dependencias parciales y transitivas (salvo snapshots históricos inmutables en tickets y cortes).
-- **Kardex (`inventory_movements`):** Registro histórico cronológico e inmutable de cada entrada, salida, confirmación de ticket, devolución por cancelación o ajuste manual de existencias.
+- **3FN (Tercera Forma Normal):** Nivel de normalización relacional donde cada atributo no clave depende únicamente de la clave primaria, eliminando dependencias parciales y transitivas (salvo snapshots históricos inmutables en tickets, notas, liquidaciones y cortes).
+- **Kardex (`inventory_movements`):** Registro histórico cronológico e inmutable de cada entrada, salida, confirmación de ticket, envío/devolución de terceros, devolución por cancelación o ajuste manual de existencias.
+- **Consignación vs. Compra en Firme:** Modalidades de venta a puntos de venta terceros donde la consignación conserva saldo vivo liquidable periódicamente con devoluciones posibles, mientras la compra en firme registra venta directa al aliado con cobro pendiente o pagado.
 - **`web_sync` / `pos_only`:** Clasificación operativa de productos según si pertenecen al catálogo web de Sanity (exportables vía `P6.5-C`) o son exclusivos de venta presencial en bazar.
-- **Dry-Run:** Simulación previa de una importación CSV que muestra altas nuevas, actualizaciones y errores antes de modificar SQLite.
-- **Basis Points (`bps`):** Centésimas de punto porcentual (`500 bps = 5.00 %` para comisión de terminal).
+- **Dry-Run:** Simulación previa de una importación CSV (`set` o `delta`) que muestra altas nuevas, actualizaciones y errores antes de modificar SQLite.
+- **Basis Points (`bps`):** Centésimas de punto porcentual (`500 bps = 5.00 %` para comisión de terminal; `2000 bps = 20.00 %` para comisión de aliado).
 - **CSV Formula Injection:** Vulnerabilidad al exportar texto que inicia con `=`, `+`, `-` o `@` y que Excel interpreta como fórmula ejecutable al abrir el archivo.
 
 ---
 
-*Última actualización: Diciembre 2026 · Arquitectura Detallada v2.2 para `lectorpobre-pos` (alineada con BD 3FN v2.2 y ERS v1.2).*
+*Última actualización: Diciembre 2026 · Arquitectura Detallada v2.3 para `lectorpobre-pos` (alineada con BD 3FN v2.3 y ERS v1.3).*
