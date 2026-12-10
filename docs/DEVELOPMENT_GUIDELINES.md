@@ -1,6 +1,6 @@
 # `lectorpobre-pos` — Guía de Buenas Prácticas de Desarrollo
 
-> **Versión:** 1.2 (Actualizada a estándares 2026 · Alineada con ERS v1.2, BD SQL 3FN v2.2, Arquitectura v2.2 y Plan V&V v2.2)  
+> **Versión:** 1.3 (Actualizada a estándares 2026 · Alineada con ERS v1.3, BD SQL 3FN v2.3, Arquitectura v2.3 y Plan V&V v2.3)  
 > **Stack:** Vue 3.5+ · TypeScript 5 (estricto) · Vite 6 · Tailwind CSS 3 · Pinia · Capacitor (Android / XPPen) · SQLite 3 · PapaParse · ESLint 9 (Flat Config) · Vitest · Playwright  
 > **Estándares:** Clean Code · The Pragmatic Programmer · ISO/IEC 25010 · WCAG 2.2 AA · Conventional Commits · JSDoc  
 > **Audiencia:** Desarrolladores humanos y agentes de codificación IA que trabajen en este repositorio.
@@ -68,7 +68,7 @@ Este documento es la **fuente única de verdad** para escribir, revisar y manten
 
 ### 2.4 Trazabilidad Directa al ERS
 
-Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.2 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
+Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.3 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
 
 ---
 
@@ -199,9 +199,12 @@ export const APP_ERROR_CODES = {
   INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
   PRODUCT_NOT_FOUND: 'PRODUCT_NOT_FOUND',
   VARIANT_NOT_FOUND: 'VARIANT_NOT_FOUND',
+  PARTNER_NOT_FOUND: 'PARTNER_NOT_FOUND',
+  INSUFFICIENT_CONSIGNMENT_STOCK: 'INSUFFICIENT_CONSIGNMENT_STOCK',
   SUBCATEGORY_CATEGORY_MISMATCH: 'SUBCATEGORY_CATEGORY_MISMATCH',
   TICKET_NOT_EDITABLE: 'TICKET_NOT_EDITABLE',
   EMPTY_TICKET: 'EMPTY_TICKET',
+  EMPTY_INVENTORY_NOTE: 'EMPTY_INVENTORY_NOTE',
   INVALID_AMOUNT: 'INVALID_AMOUNT',
   SESSION_ALREADY_CLOSED: 'SESSION_ALREADY_CLOSED',
   INVALID_CSV_FORMAT: 'INVALID_CSV_FORMAT',
@@ -250,7 +253,7 @@ const quantity = defineModel<number>({ default: 1 });
 
 ### 6.2 Reglas de Pinia Stores
 
-- Un store por dominio vertical (`catalogStore`, `ticketsStore`, `sessionStore`, `syncStore`, `settingsStore`) usando **Setup Stores** (`defineStore('tickets', () => { ... })`) para máxima coherencia con Composition API.
+- Un store por dominio vertical (`catalogStore`, `ticketsStore`, `partnersStore`, `sessionStore`, `syncStore`, `settingsStore`) usando **Setup Stores** (`defineStore('tickets', () => { ... })`) para máxima coherencia con Composition API.
 - **Persistencia inmediata de borradores (`RNF-09`):** Toda mutación sobre un ticket `'draft'` debe persistirse en SQLite de inmediato antes de confirmar el estado en Pinia.
 - No almacenes SQL directamente en Pinia; delega siempre a `src/database/repositories/`.
 
@@ -284,12 +287,13 @@ const quantity = defineModel<number>({ default: 1 });
    - En cada apertura ejecutar: `PRAGMA foreign_keys = ON;`, `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`, `PRAGMA busy_timeout = 5000;`.
 2. **Consultas 100 % parametrizadas (`RNF-05`):** Usa siempre placeholders `?`. Prohibido interpolar variables en strings SQL.
 3. **Transacciones ACID (`RNF-06`):** Confirmar ticket (`draft` → `confirmed`), cancelar ticket confirmado y ejecutar corte de sesión deben correr dentro de `runTransaction(...)` (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`).
-4. **Invariantes protegidos por DDL (16 tablas, 3FN v2.2):**
+4. **Invariantes protegidos por DDL (21 tablas, 3 vistas, 3 triggers, 3FN v2.3):**
    - `product_variants` concentra cada unidad vendible (`price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y todo producto simple genera 1 variante implícita (`is_default = 1`).
    - `ticket_items` referencia `variant_id` y mantiene **`UNIQUE (ticket_id, variant_id)`** para habilitar `ON CONFLICT` en `upsertTicketItem`, además de calcular disponibilidad mediante `v_variant_available_stock` y Kardex mediante `inventory_movements.variant_id`.
    - `tickets` exige `CHECK (status != 'confirmed' OR payment_method_code IS NOT NULL)`.
    - `products` exige `sanity_id` no nulo cuando `product_scope = 'web_sync'`; todo alta manual nace como `'pos_only'`.
-   - Folio monotónico mediante `last_ticket_seq` en `app_settings` (nunca `MAX(folio)` ni `COUNT(*)`).
+   - Entradas y puntos de venta terceros (`partner_locations`, `inventory_notes`, `inventory_note_items`, `partner_settlements`, `partner_settlement_items`) operan totalmente aislados de `work_sessions` / `session_cuts`, calculan saldo vivo con `v_partner_consignment_stock` y nunca se eliminan al purgar sesiones archivadas.
+   - Folios monotónicos mediante `last_ticket_seq`, `last_inventory_note_seq` y `last_settlement_seq` en `app_settings` (nunca `MAX(folio)` ni `COUNT(*)`).
 5. **Fechas en ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`):** Calcula fechas (incluyendo `retention_expires_at = closed_at + 60 días`) desde un reloj inyectable (`IClock`) en TypeScript.
 6. **Sin `BLOB`s en SQLite (`RNF-03`):** Las miniaturas se guardan en filesystem (`local_image_path`), nunca en la base de datos.
 7. **Migraciones *forward-only*:** Nunca edites una migración ya aplicada; agrega un nuevo script secuencial (`002_...sql`) incrementando `PRAGMA user_version`.
@@ -299,7 +303,7 @@ const quantity = defineModel<number>({ default: 1 });
 ## 9. Contrato CSV `P6.5-C` y Manejo de Errores
 
 - **Motor único:** Usa **PapaParse** dentro de `src/core/services/csvCodec.ts`.
-- **Importación (`RF-03`):** Remover UTF-8 BOM (`\xEF\xBB\xBF`), rechazar archivos binarios (`\x00`), > `1 MB`, > `2,000` filas o > `15` columnas; emparejar por `(sanity_id, variant_key)` o `sku` agrupando variantes bajo el padre, y ejecutar siempre **Dry-Run** antes de escribir en SQLite.
+- **Importación (`RF-03`):** Remover UTF-8 BOM (`\xEF\xBB\xBF`), rechazar archivos binarios (`\x00`), > `1 MB`, > `2,000` filas o > `15` columnas; soportar modo `set` (altas `web_sync` + updates agrupando variantes bajo `sanity_id`) y modo `delta` (`+N`/`-N` en plantilla ligera compatible con `web_sync` y `pos_only` por `sku`), ejecutando siempre **Dry-Run** antes de escribir en SQLite.
 - **Exportación (`RF-04`):** Incluir **exclusivamente** variantes cuyo producto padre tenga `product_scope = 'web_sync' AND sanity_id IS NOT NULL`, modo `set`, cabeceras canónicas `sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`, y prefijar `'` a cualquier texto que inicie con `=`, `+`, `-`, `@`, `\t` o `\r` (anti-*CSV Formula Injection*).
 - **Terminología financiera unificada (`RF-20`):**
   - **Ingreso Bruto:** `total_all_methods_gross_cents`
@@ -448,4 +452,4 @@ Reglas obligatorias para cualquier agente de codificación IA que contribuya a `
 
 ---
 
-*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.2 / BD SQL 3FN v2.2 / Arquitectura v2.2).*
+*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.3 / BD SQL 3FN v2.3 / Arquitectura v2.3).*
