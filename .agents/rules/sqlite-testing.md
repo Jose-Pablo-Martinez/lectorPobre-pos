@@ -1,6 +1,6 @@
 ---
 trigger: glob
-description: "Reglas de esquema SQLite 3 (3FN, 16 tablas), transacciones ACID, tests exclusivos en tests/ (nunca en src/), cobertura >= 90% en código nuevo, <1% duplicación y política Anti-Mocking contra falsos positivos en lectorpobre-pos."
+description: "Reglas de esquema SQLite 3 (3FN, 21 tablas, 3 vistas), transacciones ACID, aislamiento de terceros vs cortes de caja, tests exclusivos en tests/ (nunca en src/), cobertura >= 90% en código nuevo, <1% duplicación y política Anti-Mocking contra falsos positivos en lectorpobre-pos."
 globs: "src/database/**, src/core/**, src/modules/**/store/**, tests/**"
 ---
 
@@ -8,22 +8,23 @@ globs: "src/database/**, src/core/**, src/modules/**/store/**, tests/**"
 
 Aplica estas reglas siempre que modifiques migraciones, repositorios SQLite, servicios de dominio, stores o cualquier suite de pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`).
 
-## 1. Base de Datos SQLite 3 (3FN — 16 Tablas)
+## 1. Base de Datos SQLite 3 (3FN — 21 Tablas, 3 Vistas, 3 Triggers)
 - **Orden de pragmas al abrir BD (`IDatabaseAdapter.open`):** si `PRAGMA user_version === 0` (BD nueva), ejecutar **`PRAGMA auto_vacuum = INCREMENTAL;`** **antes** de `PRAGMA journal_mode = WAL;` y **fuera de transacción**. En toda conexión activar `PRAGMA foreign_keys = ON;`, `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;` y `PRAGMA busy_timeout = 5000;`.
 - **SQL 100 % parametrizado (`RNF-05`):** usar siempre placeholders `?`; prohibida la interpolación o concatenación de variables en sentencias SQL.
-- **Transacciones ACID (`RNF-06`):** confirmación de ticket (`draft` → `confirmed`), cancelación confirmada, ajustes/importaciones críticas y corte de sesión corren dentro de `runTransaction(...)` (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) impidiendo existencias negativas (`CHECK stock >= 0`).
+- **Transacciones ACID (`RNF-06`):** confirmación de ticket (`draft` → `confirmed`), cancelación confirmada, ajustes/importaciones críticas (`set`/`delta`), notas de entrada/terceros, liquidaciones y corte de sesión corren dentro de `runTransaction(...)` (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) impidiendo existencias negativas (`CHECK stock >= 0`).
 - **Invariantes del esquema (`001_initial_schema.sql`):**
   - **Modelo padre + variantes:** `products` (entidad padre), `product_variants` (unidad vendible con `price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y `variant_attributes` (3FN). Todo producto simple genera **1 fila implícita** en `product_variants` (`is_default = 1`, `label = 'Estándar'`, `sanity_variant_key = NULL`) para unificar tickets, reservas, Kardex y CSV `P6.5-C`.
   - **`ticket_items`:** referencia a `product_variants(id)` con **`UNIQUE (ticket_id, variant_id)`** para `ON CONFLICT` en `upsertTicketItem` (permitiendo varias variantes distintas del mismo diseño en un mismo ticket) y guarda snapshots históricos inmutables al confirmar (`product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot`, `unit_cost_cents_snapshot`).
-  - **Vistas y Kardex:** reservas calculadas mediante `v_variant_available_stock`, totales vivos en `v_ticket_totals` e historial trazado por `inventory_movements.variant_id` con `movement_type` exacto: `ticket_sale`, `ticket_cancel_restore`, `ticket_cancel_no_restore`, `restock`, `manual_adjust`, `csv_import`, `initial_load`.
+  - **Entradas y Puntos de Venta Terceros (`RF-28`..`RF-31`):** `partner_locations`, `inventory_notes`, `inventory_note_items`, `partner_settlements` y `partner_settlement_items` operan completamente separados de `work_sessions` / `session_cuts` (nunca alteran `physical_cash_gross_cents` ni se borran al purgar sesiones archivadas). Todo envío a tercero (`partner_consignment_out`, `partner_wholesale_out`) descuenta `product_variants.stock`; devoluciones y liquidaciones se validan contra `v_partner_consignment_stock` (`INSUFFICIENT_CONSIGNMENT_STOCK`).
+  - **Vistas y Kardex:** reservas calculadas mediante `v_variant_available_stock`, totales vivos en `v_ticket_totals`, saldo en consignación en `v_partner_consignment_stock` e historial trazado por `inventory_movements.variant_id` con los 10 valores exactos de `movement_type`: `ticket_sale`, `ticket_cancel_restore`, `ticket_cancel_no_restore`, `restock`, `manual_adjust`, `csv_import`, `initial_load`, `partner_consignment_out`, `partner_consignment_return`, `partner_wholesale_out`.
   - **Restricciones y triggers:** `tickets` mantiene `CHECK (status != 'confirmed' OR payment_method_code IS NOT NULL)`; `products` nace `'pos_only'` (`sanity_id IS NULL`) en alta manual y exige `sanity_id` no nulo en `'web_sync'`; 3 triggers protegen la jerarquía categoría-subcategoría en `INSERT`/`UPDATE`.
-  - **Folio, fechas, almacenamiento y respaldos:** folio monotónico con `last_ticket_seq` en `app_settings`; fechas ISO-8601 UTC desde reloj inyectable `IClock` (nunca `datetime()` con espacio ni `Date.now()` directo); cero `BLOB`s en SQLite; `PRAGMA wal_checkpoint(TRUNCATE);` antes de exportar backup; `PRAGMA integrity_check` + validación de `user_version` antes de restaurar (`BACKUP_CORRUPTED`).
+  - **Folios, fechas, almacenamiento y respaldos:** folios monotónicos con `last_ticket_seq`, `last_inventory_note_seq` y `last_settlement_seq` en `app_settings`; fechas ISO-8601 UTC desde reloj inyectable `IClock` (nunca `datetime()` con espacio ni `Date.now()` directo); cero `BLOB`s en SQLite; `PRAGMA wal_checkpoint(TRUNCATE);` antes de exportar backup; `PRAGMA integrity_check` + validación de `user_version` antes de restaurar (`BACKUP_CORRUPTED`).
   - **Migraciones *forward-only*:** nunca editar una migración ya aplicada; crear `002_...sql` incrementando `PRAGMA user_version` sin perder historial previo (`RNF-07`).
 
 ## 2. Umbrales de Cobertura (`>= 90 %` en Código Nuevo) y Duplicación (`< 1 %`)
 Al terminar cualquier implementación, verifica siempre el reporte real V8 con `pnpm run test:coverage` y el análisis CPD:
 - **Regla transversal obligatoria:** todo archivo o bloque **nuevo o modificado** debe alcanzar **`>= 90 %` de cobertura** (sentencias y ramas) y mantener **`< 1 %` de duplicación (CPD)** — tanto en código productivo como sin duplicar DDL/helpers opacos.
-- **Pisos mínimos históricos por capa (`docs/VyV_LectorPobre_POS.md` v2.2):**
+- **Pisos mínimos históricos por capa (`docs/VyV_LectorPobre_POS.md` v2.3):**
   - `src/core/domain/` y `src/core/services/`: **`>= 90 %`** (ramas) — dinero en centavos, comisiones `bps`, cortes, reservas de stock, PDF y codec CSV `P6.5-C`.
   - `src/database/` (repositorios y migraciones 3FN): **`>= 85 %`** sobre SQLite real (`better-sqlite3`).
   - `src/modules/*/store` (Pinia): **`>= 70 %`**.

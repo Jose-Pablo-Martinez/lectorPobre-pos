@@ -23,11 +23,11 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 
 | Si la tarea toca... | Documento fuente obligatorio |
 |---|---|
-| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.2) |
-| Tablas, vistas, triggers, migraciones, SQL o CSV `P6.5-C` | `docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (v2.2) |
-| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.2) |
-| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.2) |
-| Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.2) |
+| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.3) |
+| Tablas, vistas, triggers, migraciones, SQL o CSV `P6.5-C` | `docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (v2.3) |
+| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.3) |
+| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.3) |
+| Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.3) |
 | Diseño UI/UX Mobile-First, Tabletas XPPen, WCAG 2.2 AA y flujos POS | `.agents/skills/pos-ui-ux-quality/SKILL.md` |
 | Control de versiones, historial de cambios y notas de release | `CHANGELOG.md` y `.github/release.yml` |
 
@@ -77,16 +77,17 @@ Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicame
 - **SQLite 3FN (`RNF-03`, `RNF-07`):**
   - En BD nueva (`user_version === 0`), ejecutar `PRAGMA auto_vacuum = INCREMENTAL;` **antes** de `PRAGMA journal_mode = WAL;` y **fuera de transacción**.
   - En toda conexión: `PRAGMA foreign_keys = ON;`, `WAL`, `synchronous = NORMAL`, `busy_timeout = 5000`, consultas 100 % parametrizadas (`?`), transacciones `BEGIN IMMEDIATE ... COMMIT / ROLLBACK`.
-  - Esquema de **16 tablas**: `products` (entidad padre), `product_variants` (unidad vendible con `price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y `variant_attributes` (3FN). Todo producto simple genera 1 variante implícita (`is_default = 1`) para unificar tickets (`ticket_items.variant_id`, `UNIQUE (ticket_id, variant_id)`), reservas (`v_variant_available_stock`), Kardex (`inventory_movements.variant_id`) y CSV.
-  - Alta manual nace como `product_scope = 'pos_only'` (`sanity_id IS NULL`); `'web_sync'` exige `sanity_id` no nulo.
-  - **Importación CSV v2 (`RF-03`):** UTF-8 sin BOM, rechazo de archivos binarios (`\x00`), `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas, emparejamiento por `(sanity_id, variant_key)` o `sku` agrupando variantes bajo el padre, y flujo **Dry-Run** obligatorio antes de escribir en SQLite.
+  - Esquema de **21 tablas** y **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`): `products` (entidad padre), `product_variants` (unidad vendible con `price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y `variant_attributes` (3FN). Todo producto simple genera 1 variante implícita (`is_default = 1`) para unificar tickets (`ticket_items.variant_id`, `UNIQUE (ticket_id, variant_id)`), reservas (`v_variant_available_stock`), Kardex (`inventory_movements.variant_id`, 10 `movement_type`) y CSV.
+  - **Entradas y puntos de venta terceros (`RF-28`..`RF-31`):** `partner_locations` (consignación, compra en firme o ambos), `inventory_notes` (`entry`, `partner_consignment_out`, `partner_consignment_return`, `partner_wholesale_out`), `inventory_note_items`, `partner_settlements` y `partner_settlement_items` operan en libro independiente totalmente aislado de `work_sessions` / `session_cuts` (nunca alteran `physical_cash_gross_cents` ni se borran al purgar sesiones archivadas de 60 días).
+  - Alta manual nace como `product_scope = 'pos_only'` (`sanity_id IS NULL`); `'web_sync'` exige `sanity_id` no nulo. La web/Sanity sigue siendo la fuente de verdad comercial; el POS facilita ajustes rápidos y salidas a terceros para exportar `P6.5-C`.
+  - **Importación CSV v2 (`RF-03`):** UTF-8 sin BOM, rechazo de archivos binarios (`\x00`), `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas; soporta modo `set` (altas `web_sync` + updates agrupando por `sanity_id`) y modo `delta` (`+N`/`-N` en plantilla ligera compatible con `web_sync` y `pos_only` por `sku`, validando `stock + delta >= 0`), con **Dry-Run** obligatorio antes de escribir en SQLite.
   - **Exportación CSV `P6.5-C` v2 (`RF-04`):** incluir **exclusivamente** variantes cuyo producto padre tenga `product_scope = 'web_sync' AND sanity_id IS NOT NULL`, modo `set`, UTF-8, cabeceras canónicas `sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`, y prefijar `'` ante `=`, `+`, `-`, `@`, `\t`, `\r` (anti-*CSV Formula Injection*).
-  - Fechas en ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`) usando reloj inyectable (`IClock`). Retención de sesiones cerradas: `60 días` (doble confirmación si se purga antes + `PRAGMA incremental_vacuum`). Folio monotónico vía `last_ticket_seq` en `app_settings`.
+  - Fechas en ISO-8601 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`) usando reloj inyectable (`IClock`). Retención de sesiones cerradas: `60 días` (doble confirmación si se purga antes + `PRAGMA incremental_vacuum`). Folios monotónicos vía `last_ticket_seq`, `last_inventory_note_seq` y `last_settlement_seq` en `app_settings`.
   - Cero `BLOB`s en SQLite; miniaturas cacheadas `<= 240×240 px` en filesystem, reutilizando `products.local_image_path` cuando una variante hereda la imagen del padre (sin duplicar descargas).
   - Respaldo único `lectorpobre-pos-backup-YYYYMMDD-HHmm.db` tras `PRAGMA wal_checkpoint(TRUNCATE);`; restauración validada con `PRAGMA integrity_check` y `user_version`.
   - Modo Demo en archivo físico separado `lectorpobre_demo.db` con banner persistente `"MODO DEMO — Datos ficticios"` (`RC-07`).
-- **Códigos de error cerrados (`AppErrorCode` — ERS §2.7.4):**
-  `INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `INVALID_AMOUNT`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`.
+- **Códigos de error cerrados (`AppErrorCode` — 17 códigos en ERS §2.7.4):**
+  `INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `PARTNER_NOT_FOUND`, `INSUFFICIENT_CONSIGNMENT_STOCK`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `EMPTY_INVENTORY_NOTE`, `INVALID_AMOUNT`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`.
 
 ---
 
