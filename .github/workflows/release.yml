@@ -158,11 +158,71 @@ jobs:
       - name: Generate SHA256 Checksum
         run: sha256sum lectorpobre-pos-*.apk > SHA256SUMS.txt
 
+      - name: Build release notes from CHANGELOG.md and GitHub PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          VERSION="${TAG_NAME#v}"
+          CHANGELOG_SECTION=""
+          if [ -f CHANGELOG.md ]; then
+            CHANGELOG_SECTION="$(
+              awk -v ver="$VERSION" '
+                BEGIN { in_section = 0; count = 0 }
+                { sub(/\r$/, "") }
+                /^## \[/ {
+                  if (in_section) exit
+                  if (index($0, "## [" ver "]") == 1 || index($0, "## [v" ver "]") == 1) {
+                    in_section = 1
+                    next
+                  }
+                }
+                /^\[[^]]+\]:[[:space:]]+https?:\/\// {
+                  if (in_section) exit
+                }
+                in_section {
+                  lines[++count] = $0
+                }
+                END {
+                  start = 1
+                  while (start <= count && lines[start] ~ /^[[:space:]]*$/) start++
+                  end = count
+                  while (end >= start && (lines[end] ~ /^[[:space:]]*$/ || lines[end] ~ /^---[[:space:]]*$/)) end--
+                  for (i = start; i <= end; i++) print lines[i]
+                }
+              ' CHANGELOG.md
+            )"
+          fi
+
+          GH_NOTES="$(
+            gh api \
+              --method POST \
+              "repos/${REPO}/releases/generate-notes" \
+              -f tag_name="${TAG_NAME}" \
+              -f target_commitish="main" \
+              --jq '.body'
+          )"
+
+          if [ -n "${CHANGELOG_SECTION}" ]; then
+            {
+              printf '## Resumen de Cambios (CHANGELOG)\n\n'
+              printf '%s\n' "${CHANGELOG_SECTION}"
+              if [ -n "${GH_NOTES}" ]; then
+                printf '\n---\n\n%s\n' "${GH_NOTES}"
+              fi
+            } > release_notes.md
+          else
+            echo "::warning::No se encontró la sección [${VERSION}] en CHANGELOG.md; se usarán solo las notas generadas por GitHub."
+            printf '%s\n' "${GH_NOTES}" > release_notes.md
+          fi
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           name: "LectorPobre POS ${{ github.ref_name }}"
-          generate_release_notes: true
+          body_path: release_notes.md
+          generate_release_notes: false
           draft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           files: |
