@@ -70,7 +70,7 @@ Inspecciona los cambios verificando cada puerta de calidad del proyecto (`docs/D
 
 1. **Tabla resumen de verificaciones** (comando/criterio, estado real observado y coberturas por capa: `src/core/`, `src/database/`, `src/modules/*/store`, global).
 2. **Checklist de `.github/PULL_REQUEST_TEMPLATE.md` prellenado** con lo validado en esta corrida.
-3. **Etiquetas de GitHub (`.github/release.yml`) y estado de `CHANGELOG.md`:** lista los labels sugeridos para el PR y confirma si `CHANGELOG.md` requiere actualización (o título `release(vX.Y.Z): ...` si es release `develop` → `main`).
+3. **Etiquetas de GitHub (`.github/release.yml`), estado de `CHANGELOG.md` y Recordatorio Post-PR (`pr-release-guide`):** lista los labels sugeridos para el PR (`ignore-for-release` si es PR contenedor `develop` → `main`), confirma si `CHANGELOG.md` requiere actualización (o título `release(vX.Y.Z): ...`) e **incluye obligatoriamente** el bloque de `.agents/skills/pr-release-guide/SKILL.md` recordando sincronizar `develop` tras fusionar a `main` (`git fetch origin; git checkout develop; git merge --ff-only origin/main; git push origin develop`) y cómo disparar `.github/workflows/release.yml` con tag `vX.Y.Z` cuando aplique.
 4. **Plan de commits atómicos y comandos listos para ejecución manual:**
    - Analiza todos los archivos de `git status --short` y **divide el trabajo en múltiples commits atómicos ordenados por dependencia** (nunca mezcles capas o propósitos distintos en un solo mega-commit).
    - Orden sugerido cuando aplique:

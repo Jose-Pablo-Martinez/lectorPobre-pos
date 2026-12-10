@@ -29,6 +29,7 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 | Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.3) |
 | Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.3) |
 | Diseño UI/UX Mobile-First, Tabletas XPPen, WCAG 2.2 AA y flujos POS | `.agents/skills/pos-ui-ux-quality/SKILL.md` |
+| Redacción de Pull Requests, limpieza de `develop` y activación de releases | `.agents/skills/pr-release-guide/SKILL.md` |
 | Control de versiones, historial de cambios y notas de release | `CHANGELOG.md` y `.github/release.yml` |
 
 ---
@@ -125,7 +126,7 @@ pnpm build
 - **Divide siempre el trabajo en múltiples commits atómicos por capa/responsabilidad** ordenados por dependencia (migraciones/SQLite `src/database/` → dominio puro `src/core/` → adaptadores `src/platform/` → módulos/UI `src/modules/`, `src/shared/` → tests → docs/config; usa 1 solo commit únicamente si es un cambio pequeño cohesivo). Cada commit debe dejar el proyecto coherente y compilable.
 - **Control de versiones (`CHANGELOG.md`) y GitHub Release Notes (`.github/release.yml`):**
   - Ante cambios relevantes (nuevas funcionalidades, correcciones, seguridad, rendimiento o refactorizaciones mayores) o al preparar un release `develop` → `main`, actualiza `CHANGELOG.md` en español siguiendo **Keep a Changelog** y **SemVer** (con enlaces de comparación al pie).
-  - Al preparar o auditar un PR (vía `.agents/skills/check-pr/SKILL.md`), recomienda siempre las **etiquetas (labels) de GitHub definidas en `.github/release.yml`**.
+  - Al preparar o auditar un PR (vía `.agents/skills/check-pr/SKILL.md` y `.agents/skills/pr-release-guide/SKILL.md`), recomienda siempre las **etiquetas (labels) de GitHub definidas en `.github/release.yml`**, usa `ignore-for-release` en PRs contenedores `develop` → `main` y entrega al usuario el recordatorio obligatorio post-merge (`git fetch origin; git checkout develop; git merge --ff-only origin/main; git push origin develop` y, si publica versión, `git tag -a vX.Y.Z` desde `main`).
   - En PRs de release `develop` → `main`, utiliza título en inglés `release(vX.Y.Z): <resumen>` y descripción en español siguiendo `.github/PULL_REQUEST_TEMPLATE.md`.
 - Al finalizar cualquier tarea o al ejecutar `/check-pr`, entrega siempre al usuario:
   1. Un resumen claro de los archivos tocados y resultados reales obtenidos (`vue-tsc`, `lint`, `test:coverage`, `pnpm build`).
