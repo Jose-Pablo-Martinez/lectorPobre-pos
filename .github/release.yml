@@ -1,0 +1,49 @@
+# .github/release.yml — Categorías para "Generate release notes" y workflow de Release
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+      - skip-changelog
+      - duplicate
+      - invalid
+      - wontfix
+  categories:
+    - title: Cambios Incompatibles (Breaking Changes)
+      labels:
+        - breaking-change
+        - semver-major
+    - title: Seguridad y Privacidad
+      labels:
+        - security
+    - title: Nuevas Funcionalidades
+      labels:
+        - enhancement
+        - feat
+        - feature
+    - title: Correcciones de Errores
+      labels:
+        - bug
+        - fix
+    - title: Rendimiento y UI/UX Mobile-First
+      labels:
+        - perf
+        - performance
+        - ui/ux
+        - a11y
+    - title: Refactorización y Pruebas
+      labels:
+        - refactor
+        - test
+        - testing
+    - title: Documentación
+      labels:
+        - documentation
+        - docs
+    - title: Infraestructura, CI/CD y Dependencias
+      labels:
+        - ci
+        - chore
+        - dependencies
+    - title: Otros Cambios
+      labels:
+        - "*"
