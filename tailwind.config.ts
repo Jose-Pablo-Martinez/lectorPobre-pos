@@ -1,0 +1,58 @@
+import type { Config } from 'tailwindcss';
+
+/**
+ * Tokens visuales "Taller Urbano Neo-Pop" (RC-01, RC-02, RC-06).
+ * Los valores RGB viven centralizados como variables CSS en src/assets/css/main.css
+ * para garantizar contraste >= 4.5:1 bajo luz exterior y soporte de opacidades.
+ */
+
+export default {
+  content: ['./index.html', './src/**/*.{vue,ts}'],
+  theme: {
+    extend: {
+      fontFamily: {
+        display: ['Outfit', 'system-ui', 'sans-serif'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+      },
+      colors: {
+        surface: {
+          DEFAULT: 'rgb(var(--color-surface) / <alpha-value>)',
+          elevated: 'rgb(var(--color-surface-elevated) / <alpha-value>)',
+        },
+        ink: {
+          DEFAULT: 'rgb(var(--color-ink) / <alpha-value>)',
+          muted: 'rgb(var(--color-ink-muted) / <alpha-value>)',
+        },
+        border: {
+          subtle: 'rgb(var(--color-border) / <alpha-value>)',
+        },
+        brand: {
+          primary: 'rgb(var(--color-brand-primary) / <alpha-value>)',
+          'primary-ink': 'rgb(var(--color-brand-primary-ink) / <alpha-value>)',
+          accent: 'rgb(var(--color-brand-accent) / <alpha-value>)',
+        },
+        status: {
+          ok: 'rgb(var(--color-status-ok) / <alpha-value>)',
+          warn: 'rgb(var(--color-status-warn) / <alpha-value>)',
+          danger: 'rgb(var(--color-status-danger) / <alpha-value>)',
+        },
+        demo: {
+          bg: 'rgb(var(--color-demo-bg) / <alpha-value>)',
+          ink: 'rgb(var(--color-demo-ink) / <alpha-value>)',
+        },
+      },
+      minHeight: {
+        touch: '48px',
+        cta: '56px',
+      },
+      minWidth: {
+        touch: '48px',
+      },
+      spacing: {
+        'safe-top': 'env(safe-area-inset-top)',
+        'safe-bottom': 'env(safe-area-inset-bottom)',
+      },
+    },
+  },
+  plugins: [],
+} satisfies Config;
