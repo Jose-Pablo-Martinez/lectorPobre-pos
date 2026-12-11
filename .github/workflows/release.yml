@@ -3,7 +3,7 @@ name: Release Android APK
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - "v*.*.*"
 
 # Menor privilegio a nivel global; escritura acotada solo al job que publica el Release
 permissions:
@@ -75,8 +75,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: '22'
-          cache: 'pnpm'
+          node-version: "22"
+          cache: "pnpm"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -104,7 +104,7 @@ jobs:
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
@@ -115,7 +115,7 @@ jobs:
       - name: Sync Capacitor Android
         run: pnpm exec cap sync android
 
-      - name: Build Debug APK (MVP / si aún no hay keystore en Secrets)
+      - name: Build Debug APK
         if: vars.USE_SIGNED_RELEASE != 'true'
         working-directory: android
         env:
@@ -125,7 +125,7 @@ jobs:
           ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk "../lectorpobre-pos-${TAG_NAME}-debug.apk"
 
-      - name: Build & Sign Release APK (Producción)
+      - name: Build & Sign Release APK (Production)
         if: vars.USE_SIGNED_RELEASE == 'true'
         working-directory: android
         run: |
