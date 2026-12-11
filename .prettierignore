@@ -1,0 +1,8 @@
+dist/
+coverage/
+node_modules/
+android/
+pnpm-lock.yaml
+.scannerwork/
+playwright-report/
+test-results/
