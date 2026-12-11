@@ -1,0 +1,39 @@
+# Dependencias y builds
+node_modules/
+dist/
+coverage/
+.scannerwork/
+playwright-report/
+test-results/
+*.log
+
+# Sistema operativo e IDE (conservar .vscode/extensions.json)
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Android nativo / Gradle / Firmas (NUNCA versionar llaves ni APKs compilados)
+android/app/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+
+# Bases de datos, exportaciones reales y variables privadas
+*.db
+*.sqlite
+*.sqlite3
+*.wal
+*.shm
+*-wal
+*-shm
+*-journal
+*.csv
+!tests/fixtures/**/*.csv
+.env
+.env.*
+!.env.example

@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "Vue.volar",
+    "dbaeumer.vscode-eslint",
+    "bradlc.vscode-tailwindcss",
+    "esbenp.prettier-vscode",
+    "SonarSource.sonarlint-vscode",
+    "ms-playwright.playwright",
+    "qwtel.sqlite-viewer"
+  ]
+}

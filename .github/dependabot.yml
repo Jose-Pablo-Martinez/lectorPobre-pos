@@ -1,0 +1,34 @@
+# .github/dependabot.yml — Actualizaciones semanales de dependencias y GitHub Actions
+# Sin auto-merge: todos los PRs requieren revisión y fusión manual tras pasar CI.
+# Las ventanas `cooldown` esperan antes de sugerir versiones nuevas (parches de seguridad siguen siendo inmediatos).
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "ci(deps)"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
+      semver-minor-days: 7
+      semver-patch-days: 3
+    open-pull-requests-limit: 10
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps)"
