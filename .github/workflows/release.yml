@@ -3,7 +3,7 @@ name: Release Android APK
 on:
   push:
     tags:
-      - "v*.*.*"
+      - 'v*.*.*'
 
 # Menor privilegio a nivel global; escritura acotada solo al job que publica el Release
 permissions:
@@ -69,14 +69,12 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
 
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "22"
-          cache: "pnpm"
+          node-version: '22'
+          cache: 'pnpm'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -100,11 +98,11 @@ jobs:
       - name: Build production bundle
         run: pnpm build
 
-      - name: Setup JDK 17
+      - name: Setup JDK 21
         uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 # v5.2.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '21'
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
@@ -222,7 +220,7 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
-          name: "LectorPobre POS ${{ github.ref_name }}"
+          name: 'LectorPobre POS ${{ github.ref_name }}'
           body_path: release_notes.md
           generate_release_notes: false
           draft: false
