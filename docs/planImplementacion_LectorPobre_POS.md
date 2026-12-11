@@ -221,7 +221,7 @@ changelog:
 > **Importante:** `.github/release.yml` solo da **formato** a las notas. Quien **construye, firma, genera checksums y publica automáticamente el GitHub Release con el `.apk` adjunto** es el workflow **`.github/workflows/release.yml`** al crear un tag semántico (`v0.1.0`, `v1.0.0`, etc.) desde `main`.
 
 #### A. Actions (extensiones de GitHub Actions) para automatizar el `.apk` y Release
-1. **`actions/setup-java@v5`** (`distribution: temurin`, `java-version: 17`): instala JDK 17 para Gradle/Android.
+1. **`actions/setup-java@v5`** (`distribution: temurin`, `java-version: '21'`): instala JDK 21 LTS para Gradle/Android (requerido por Capacitor 8).
 2. **`android-actions/setup-android@v4`**: instala Android SDK y build-tools (`cmdline-tools` modernos, sin el paquete legado `tools`) en el runner `ubuntu-24.04`.
 3. **`gradle/actions/setup-gradle@v6`** (`cache-provider: basic`): cachea dependencias Gradle usando caché abierta MIT (`actions/cache`) y reduce tiempos de compilación Android a ~1–2 minutos. *(Nota: desde `v6`, el proveedor por defecto `enhanced` usa `gradle-actions-caching` propietario; fijar `cache-provider: basic` evita depender de términos comerciales o previews).*
 4. **`r0adkll/sign-android-release@v1`** *(opcional en MVP, obligatorio para `.apk` de producción firmada desde CI)*: firma `app-release-unsigned.apk` usando la llave almacenada únicamente en **GitHub Encrypted Secrets** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) para que el `.apk` descargado desde GitHub Releases actualice la app en el teléfono/tableta sin borrar la SQLite local.
@@ -268,8 +268,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
+        # Lee "packageManager" de package.json desde Fase 1 (sin fijar version: 9)
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -291,7 +290,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - uses: android-actions/setup-android@v4
       - uses: gradle/actions/setup-gradle@v6
@@ -432,8 +431,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
+        # Lee "packageManager" de package.json desde Fase 1 (sin fijar version: 9)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -477,8 +475,7 @@ jobs:
           ./gitleaks detect --source . -v
           rm -f gitleaks gitleaks_8.21.2_linux_x64.tar.gz gitleaks_8.21.2_checksums.txt
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
+        # Lee "packageManager" de package.json desde Fase 1 (sin fijar version: 9)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -515,8 +512,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
+        # Lee "packageManager" de package.json desde Fase 1 (sin fijar version: 9)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -548,8 +544,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 9
+        # Lee "packageManager" de package.json desde Fase 1 (sin fijar version: 9)
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
@@ -559,7 +554,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: android-actions/setup-android@v4
       - uses: gradle/actions/setup-gradle@v6
         with:
@@ -611,20 +606,22 @@ sonar.javascript.lcov.reportPaths=coverage/lcov.info
 
 ## 3. Fase 1 — Scaffolding Inicial, Scripts Automáticos y Documentación Interna
 
+> **Detalle auditado en [`Subplan_Fase1_LectorPobre_POS.md`](Subplan_Fase1_LectorPobre_POS.md):** las versiones exactas de Fase 1 (`pnpm@12.18.0`, `typescript ~5.9.3`, `vite ^7.3.8`, `vitest ^4.1.12`, `tailwindcss ^3.4.19`, `eslint ^9.39.5`, Capacitor `^8.7.1`, JDK 21 LTS y `.gitattributes`/`.editorconfig`/`pnpm-workspace.yaml`) siguen la matriz de decisiones verificada contra el entorno local y el registro npm.
+
 ### 3.1 Scaffolding base del proyecto
 
-1. **Inicializar proyecto y paquetes (`package.json` con `"private": true`, `"type": "module"`):**
-   - **Runtime / UI:** `vue` (`^3.5`), `vue-router`, `pinia`, `lucide-vue-next`, `papaparse`, `@capacitor/core`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/haptics`, `@capacitor/preferences`, `@capacitor/share`, `@capacitor/status-bar`, `@capacitor-community/sqlite`.
-   - **Dev / Calidad / Testing:** `vite` (`^6`), `@vitejs/plugin-vue`, `typescript` (`^5`), `vue-tsc`, `tailwindcss` (`^3`), `autoprefixer`, `postcss`, `eslint` (`^9`), `@eslint/js`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-config-prettier`, `prettier`, `prettier-plugin-tailwindcss`, `vitest`, `@vitest/coverage-v8`, `@vue/test-utils`, `happy-dom`, `better-sqlite3`, `@types/better-sqlite3`, `@types/papaparse`, `@capacitor/cli`, `@capacitor/android`, `@playwright/test`.
+1. **Normalización y proyecto base (`.gitattributes`, `.editorconfig`, `pnpm-workspace.yaml` con `allowBuilds` para `better-sqlite3` y `esbuild`, y `package.json` con `"private": true`, `"type": "module"`, `"packageManager": "pnpm@12.18.0"`, `"engines": { "node": ">=22.0.0", "pnpm": ">=12.0.0" }`):**
+   - **Runtime / UI:** `vue` (`^3.5.47`), `vue-router`, `pinia`, `lucide-vue-next`, `papaparse`, `@capacitor/core` (`^8.7.1`), `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/haptics`, `@capacitor/preferences`, `@capacitor/share`, `@capacitor/status-bar`, `@capacitor-community/sqlite` (`^8.1.1`).
+   - **Dev / Calidad / Testing:** `vite` (`^7.3.8`, o `^6.4.6`), `@vitejs/plugin-vue` (`^6.1.1`), `typescript` (`~5.9.3`, `< 6.0.0`), `vue-tsc`, `tailwindcss` (`^3.4.19`), `autoprefixer`, `postcss`, `eslint` (`^9.39.5`, `< 10.0.0`), `@eslint/js`, `typescript-eslint`, `eslint-plugin-vue`, `eslint-config-prettier`, `globals`, `prettier`, `prettier-plugin-tailwindcss`, `vitest` (`^4.1.12`), `@vitest/coverage-v8`, `@vue/test-utils`, `happy-dom`, `better-sqlite3`, `@types/better-sqlite3`, `@types/papaparse`, `@types/node`, `@capacitor/cli`, `@capacitor/android`, `@playwright/test`.
    - *(Para Fase 4 se agregará `sql.js` al implementar `src/platform/web/`).*
-2. **Configuraciones estrictas:**
-   - `tsconfig.json`: `"strict": true`, `"noImplicitAny": true`, `"noUncheckedIndexedAccess": true`, `"verbatimModuleSyntax": true`, `"paths": { "@/*": ["./src/*"] }`.
+2. **Configuraciones estrictas y shell mínimo compilable:**
+   - `tsconfig.json`, `tsconfig.node.json` y alineación de `tsconfig.sonar.json`: `"strict": true`, `"noImplicitAny": true`, `"noUncheckedIndexedAccess": true`, `"verbatimModuleSyntax": true`, `"paths": { "@/*": ["./src/*"] }`.
    - `eslint.config.mjs` (ESLint 9 **Flat Config**, sin `.eslintrc.*`): integra `eslint-plugin-vue` (`flat/recommended`), `typescript-eslint`, `prettier` y **`no-restricted-imports`** bloqueando:
-     - `@capacitor/*` y `@tauri-apps/*` en `src/core/**`, `src/database/**`, `src/modules/**`, `src/shared/**`.
-     - `vue`, `pinia`, `src/database/**` dentro de `src/core/**`.
-   - `vitest.config.ts`: cobertura V8 (`lcov` + `text`), `happy-dom` para unitarias/UI y separación limpia para tests Node/SQLite (`better-sqlite3`).
+     - `@capacitor/*` y `@tauri-apps/*` en `src/core/**`, `src/database/**`, `src/modules/**`, `src/shared/**`, `src/router/**`.
+     - `vue`, `pinia`, `vue-router`, `src/database/**`, `src/modules/**`, `src/platform/**`, `src/shared/**` dentro de `src/core/**`.
+   - `vitest.config.ts`: `test.projects` separando `unit` (`happy-dom`) e `integration` (Node + `better-sqlite3`), y cobertura V8 (`lcov` + `text`) ejercitada desde Fase 1 con un shell web mínimo (`index.html`, `src/env.d.ts`, `src/App.vue`, `src/main.ts`, `src/router/index.ts`, `src/shared/utils/envConfig.ts` + `tests/unit/shared/envConfig.spec.ts`).
    - `capacitor.config.ts`: `appId: 'com.lectorpobre.pos'`, `appName: 'LectorPobre POS'`, `webDir: 'dist'`.
-   - `tailwind.config.ts`: tokens *Taller Urbano Neo-Pop* (`Outfit`, `Inter`), utilidades `tabular-nums`, sin hexadecimales hardcodeados fuera del tema.
+   - `tailwind.config.ts`: tokens *Taller Urbano Neo-Pop* (`Outfit`, `Inter`), utilidades `tabular-nums`, sin hexadecimales hardcodeados fuera del tema ni `<link>` externos a Google Fonts CDN.
 
 ### 3.2 Scripts automáticos en `scripts/` (productividad y consistencia)
 
@@ -633,9 +630,9 @@ Implementa estos scripts ejecutables con `node` desde `package.json`:
 1. **`scripts/setup-env.mjs` (`"setup": "node scripts/setup-env.mjs"`):**
    - Equivalente al de `lectorPobre-catalog`: verifica `.env.example`, crea `.env.local` **sin sobrescribir** si ya existe, detecta variables vacías, valida si existe `ANDROID_HOME` y muestra los siguientes pasos en consola (`pnpm install`, `pnpm run android:doctor`, `pnpm run db:verify`).
 2. **`scripts/verify-sqlite-schema.mjs` (`"db:verify": "node scripts/verify-sqlite-schema.mjs"`):**
-   - Abre una BD temporal en memoria con `better-sqlite3`, ejecuta `src/database/migrations/001_initial_schema.sql`, verifica los pragmas, las **21 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers** de subcategorías y `PRAGMA integrity_check`. Ideal para correr en CI o tras tocar SQL.
+   - Abre una BD temporal en memoria con `better-sqlite3`, ejecuta `src/database/migrations/001_initial_schema.sql`, verifica los pragmas, las **21 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers** de subcategorías y `PRAGMA integrity_check`. En Fase 1 (antes de Fase 3.2, cuando aún no existe `001_initial_schema.sql`), informa que el esquema está pendiente y sale con código `0` salvo que se invoque `--strict`.
 3. **`scripts/android-doctor.mjs` (`"android:doctor": "node scripts/android-doctor.mjs"`):**
-   - Diagnostica en Windows/macOS/Linux si están disponibles `node` (`>= 20`), `pnpm`, `java` (JDK 17 o 21), variable `ANDROID_HOME`, `adb` y la carpeta `android/`, indicando qué falta antes de compilar un `.apk`.
+   - Diagnostica en Windows/macOS/Linux si están disponibles `node` (`>= 22.0.0`), `pnpm` (`>= 12.0.0`), `java` (**JDK 21 LTS**; advierte si es `< 21` como 17 o `> 21` como Java 25 por compatibilidad con Gradle/Capacitor 8, e indica cómo activar JDK 21 solo para la sesión actual), variable `ANDROID_HOME`, `adb` y la carpeta `android/`, indicando qué falta antes de compilar un `.apk`.
 4. **`scripts/seed-demo.mjs` (`"seed:demo": "node scripts/seed-demo.mjs"`):** *(se completa en Fase 4)*
    - Genera datos sintéticos deterministas (productos simples, productos con variantes, sesiones de ejemplo) consumibles por el Modo Demo (`lectorpobre_demo.db`) sin tocar datos reales.
 
@@ -644,8 +641,8 @@ Implementa estos scripts ejecutables con `node` desde `package.json`:
 Crea o completa dentro del repositorio antes de programar lógica:
 - **`.env.example`:** variables de desarrollo no sensibles (`VITE_APP_ENV=development`, `VITE_FORCE_DEMO_MODE=false`, `VITE_LOW_STOCK_DEFAULT=3`).
 - **`CHANGELOG.md`:** encabezado Keep a Changelog + sección `## [Unreleased]` lista para registrar `v0.1.0`.
-- **`docs/LOCAL_ANDROID_SETUP.md`:** guía interna paso a paso en Windows para instalar JDK 17, Android Command-Line Tools / SDK, crear `.keystore` fuera del repo, compilar `.apk` firmada localmente sin perder datos de SQLite y depurar por USB/Wi-Fi con `adb`.
-- **`.vscode/extensions.json`:** lista recomendada de extensiones de la sección 2.4 C.
+- **`docs/LOCAL_ANDROID_SETUP.md`:** guía interna paso a paso en Windows documentando la decisión de mantener el `JAVA_HOME` global del equipo (p. ej. JDK 25) y activar **JDK 21 LTS** solo para este proyecto durante las pruebas de `android:doctor` y compilación Android (comando de sesión PowerShell + `org.gradle.java.home` en Fase 2), además de Android Command-Line Tools / SDK, creación de `.keystore` fuera del repo, compilación de `.apk` firmada sin perder datos de SQLite y depuración por USB/Wi-Fi con `adb`.
+- **`.vscode/extensions.json`:** *(ya creado en Fase 0; verificar alineación con la sección 2.4 C)*.
 
 ---
 
@@ -658,15 +655,22 @@ Crea o completa dentro del repositorio antes de programar lógica:
    pnpm install
    npx pnpm approve-builds
    ```
-   *(Aprobar `esbuild` y `better-sqlite3` para los tests de integración SQLite real).*
-2. **Generar `.env.local` y diagnosticar entorno:**
+   *(Validado vía `allowBuilds` en `pnpm-workspace.yaml` para `esbuild` y `better-sqlite3` en tests de integración SQLite real).*
+2. **Activar JDK 21 en la sesión actual (decisión: conservar JDK 25 global y usar JDK 21 solo para este proyecto):**
+   ```powershell
+   $env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'; $env:Path = "$env:JAVA_HOME\bin;$env:Path"
+   java -version
+   ```
+   *(Verificar que imprima `21.x`; este cambio aplica únicamente a la ventana actual de PowerShell sin modificar tus variables globales).*
+3. **Generar `.env.local` y diagnosticar entorno:**
    ```powershell
    pnpm run setup
    pnpm run android:doctor
    ```
-3. **Instalar JDK 17 y Android SDK (si `android:doctor` reporta faltantes):**
-   - Configurar `JAVA_HOME` (Temurin 17) y `ANDROID_HOME` (`%LOCALAPPDATA%\Android\Sdk`) con `platform-tools` (`adb`) y `platforms;android-35` (o la API objetivo de Capacitor).
-4. **Inicializar plataforma Android y probar el primer `.apk` base:**
+4. **Completar Android SDK y fijar JDK 21 en Gradle (si `android:doctor` reporta faltantes):**
+   - Configurar `ANDROID_HOME` (`%LOCALAPPDATA%\Android\Sdk`) con `platform-tools` (`adb`) y `platforms;android-35` / `platforms;android-36` (acorde a Capacitor 8).
+   - Si en tu máquina coexiste JDK 25 global, tras crear `android/` en el paso siguiente añade `org.gradle.java.home=C:\\Program Files\\Java\\jdk-21` en `android/gradle.properties` (o asegúrate de ejecutar `.\gradlew.bat` en una sesión con el comando del paso 2).
+5. **Inicializar plataforma Android y probar el primer `.apk` base:**
    ```powershell
    pnpm build; pnpm exec cap add android; pnpm exec cap sync android
    cd android; .\gradlew.bat assembleDebug
@@ -915,7 +919,7 @@ Crea o completa dentro del repositorio antes de programar lógica:
    - Abrir PR `develop` → `main` (`release(v0.1.0): ...` o `release(v1.0.0): ...`), verificar `quality-and-tests`, `security-scan`, `sonarcloud` y `e2e-smoke` en verde, y fusionar con **Merge commit**.
    - Sincronizar `develop` sin commits basura: `git fetch origin; git checkout develop; git merge --ff-only origin/main; git push origin develop`.
    - Activar **`e2e-smoke`** como *required status check* en el Ruleset de `main`.
-   - Crear y publicar el tag en `main` (`git tag -a v0.1.0 -m "Release v0.1.0" && git push origin v0.1.0`) para que `.github/workflows/release.yml` genere el GitHub Release con el `.apk` adjunto, `SHA256SUMS.txt` y notas autogeneradas de `.github/release.yml`.
+   - Crear y publicar el tag en `main` (`git tag -a v0.1.0 -m "Release v0.1.0"; git push origin v0.1.0`) para que `.github/workflows/release.yml` genere el GitHub Release con el `.apk` adjunto, `SHA256SUMS.txt` y notas autogeneradas de `.github/release.yml`.
 
 ---
 

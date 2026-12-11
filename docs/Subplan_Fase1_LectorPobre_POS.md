@@ -61,7 +61,7 @@ Antes de fijar `package.json`, se verificó el entorno real de la máquina local
 | **Tailwind CSS** | `tailwindcss@3.4.19` / `4.3.5` | **`tailwindcss@^3.4.19`**, `postcss@^8`, `autoprefixer@^10`, `prettier-plugin-tailwindcss@^0.8` | El plan, `AGENTS.md` y `pos-ui-ux-quality` exigen `tailwind.config.ts`. Tailwind v3 genera CSS plano compatible con WebViews Android antiguos (API 24+ / tabletas XPPen) sin depender de `@property`, `@layer` avanzado ni `oklch()`/`color-mix()` de Tailwind v4. |
 | **ESLint + Flat Config** | `eslint@9.39.5` / `10.16.0` | **`eslint@^9.39.5`** (`< 10.0.0`), `typescript-eslint@^8.75.0`, `eslint-plugin-vue@^10.13.0`, `eslint-config-prettier@^10.2.0`, `globals@^17.15.0` | `AGENTS.md` y `DEVELOPMENT_GUIDELINES.md` especifican ESLint 9 Flat Config (`eslint.config.mjs`). Fijar `^9.39.5` evita *breaking changes* de ESLint 10 en plugins comunitarios y mantiene total compatibilidad con `eslint-plugin-vue@10` y `typescript-eslint@8`. |
 | **Capacitor & SQLite Nativo** | `@capacitor/core@7.6.11` / `8.7.1` / `9.2.0` · `@capacitor-community/sqlite@8.1.1` | **Capacitor 8 (`^8.7.1`)** + `@capacitor-community/sqlite@^8.1.1` | `@capacitor-community/sqlite` llega hasta `8.1.1` (`peerDependencies: @capacitor/core >= 8.0.0`); aún no soporta Capacitor 9. Además, **tanto Capacitor 7 como Capacitor 8 requieren JDK 21** (ya no JDK 17). Capacitor 8 alinea con `node >= 22`, API 36 y las últimas correcciones de edge-to-edge en Android 15/16. |
-| **Java JDK (Local y CI)** | Local `java 25.0.1` · CI actual `'17'` | **Actualizar CI a `'21'` (`Temurin`) y usar JDK 21 en local** | **Precaución crítica:** Capacitor 7 y 8 compilan Android con `VERSION_21` (`invalid source release: 21` si se usa JDK 17 en CI). Por otro lado, JDK 25 en la máquina local puede ser incompatible con Gradle 8.x/AGP 8.x de Capacitor 8. Por ello, `android-doctor.mjs` y `LOCAL_ANDROID_SETUP.md` deben exigir explícitamente **JDK 21 LTS**. |
+| **Java JDK (Local y CI)** | Local global `java 25.0.1` + `C:\Program Files\Java\jdk-21` disponible · CI actual `'17'` | **CI a `'21'` (`Temurin`) y JDK 21 acotado solo a este proyecto en local** | **Decisión adoptada:** se conserva `JAVA_HOME` global en JDK 25 en el equipo anfitrión y se activa **JDK 21 LTS** únicamente durante las sesiones/pruebas de este proyecto (Capacitor 7/8 compila con `VERSION_21`; JDK 17 falla y Gradle 8.x/AGP 8.x no soportan JDK 25). `android-doctor.mjs` y `LOCAL_ANDROID_SETUP.md` deben documentar el comando PowerShell de sesión para las pruebas de `android:doctor` y el pin en `android/gradle.properties` para Fase 2. |
 | **Line Endings Git (Windows)** | `core.autocrlf=true`, sin `.gitattributes` ni `.editorconfig` | Crear **`.gitattributes`** y **`.editorconfig`** en la raíz | Evita la conversión automática LF ↔ CRLF en Windows que provoca falsos diffs en `.yml`, `.sql`, `.ts`, `.vue` y fallos en scripts shell/YAML en `ubuntu-24.04`. |
 
 ---
@@ -233,7 +233,7 @@ Todos escritos en **ESM (`.mjs`)** usando APIs estándar de Node (`node:fs`, `no
    - Detecta SO (`process.platform`) e inspecciona sin fallar de golpe (reporte tabular con `[OK]`, `[WARN]`, `[MISSING]`):
      - `node` (`>= 22.0.0`).
      - `pnpm` (`>= 12.0.0`).
-     - `java -version` y `JAVA_HOME`: valida si la versión mayor es **21** (advierte si es `< 21` como 17, o `> 21` como Java 25, por compatibilidad con Gradle / Capacitor 8).
+     - `java -version` y `JAVA_HOME`: valida si la versión mayor es **21** (advierte si es `< 21` como 17, o `> 21` como Java 25, por compatibilidad con Gradle / Capacitor 8, mostrando el comando PowerShell para activar JDK 21 solo en la sesión actual si se mantiene otro JDK global).
      - `ANDROID_HOME` (y fallback `%LOCALAPPDATA%\Android\Sdk` en Windows), verificando existencia de `platform-tools` y `platforms/`.
      - `adb version` en `PATH` o dentro de `$ANDROID_HOME/platform-tools/adb(.exe)`.
      - Carpeta `android/` y `android/gradlew` (informativo en Fase 1, obligatorio en Fase 2).
@@ -256,7 +256,7 @@ Todos escritos en **ESM (`.mjs`)** usando APIs estándar de Node (`node:fs`, `no
    - Encabezado estándar **Keep a Changelog** en español + **SemVer**, sección `## [Unreleased]` con subsecciones (`Agregado`, `Cambiado`, `Seguridad`) registrando el scaffolding de Fase 1, y enlaces de comparación al pie del archivo.
 3. **`docs/LOCAL_ANDROID_SETUP.md`:**
    - Guía práctica para Windows 10/11 cubriendo:
-     - Instalación de **Eclipse Temurin JDK 21** y cómo configurar `JAVA_HOME` (incluyendo nota para convivir si hay otro JDK como Java 25 instalado en el sistema).
+     - Instalación/uso de **Eclipse Temurin / Oracle JDK 21 LTS** acotado al proyecto sin alterar el `JAVA_HOME` global (documentando explícitamente el comando PowerShell por sesión `$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'; $env:Path = "$env:JAVA_HOME\bin;$env:Path"` para ejecutar las pruebas de `pnpm run android:doctor` y `gradlew`, además de `org.gradle.java.home` en `android/gradle.properties` en Fase 2).
      - Instalación de **Android Command-Line Tools / Android Studio**, configuración de `ANDROID_HOME`, `platform-tools`, `build-tools` y `platforms;android-35` / `platforms;android-36`.
      - Generación segura de `.keystore` fuera del repo (`%USERPROFILE%\.android-keys\lectorpobre-pos.keystore`), `keystore.properties` (ignorado por Git) y cómo evitar pérdida de datos SQLite al actualizar el `.apk`.
      - Comandos de compilación (`pnpm build`, `pnpm exec cap sync android`, `.\gradlew.bat assembleDebug` / `assembleRelease`) y depuración por USB/Wi-Fi con `adb devices` y `adb install -r`.
@@ -309,6 +309,6 @@ Al concluir la implementación y pasar las 4 puertas locales (`vue-tsc --noEmit`
 - [ ] `pnpm lint` pasa con `0` errores y `0` warnings (regla `no-restricted-imports` verificada).
 - [ ] `pnpm run test:coverage` pasa en verde generando `coverage/lcov.info` con `>= 90 %` en código nuevo.
 - [ ] `pnpm build` genera `dist/` sin errores ni dependencias nativas en el bundle.
-- [ ] `pnpm run setup`, `pnpm run android:doctor` y `pnpm run db:verify` ejecutan correctamente en Windows PowerShell 5.1.
+- [ ] `pnpm run setup`, `pnpm run android:doctor` (validando `[OK]` en Java al activar JDK 21 en la sesión PowerShell) y `pnpm run db:verify` ejecutan correctamente en Windows PowerShell 5.1.
 - [ ] Cero archivos de test dentro de `src/`.
 - [ ] Al abrir el PR hacia `develop`, los jobs `quality-and-tests`, `security-scan` y `sonarcloud` ejecutan de forma incondicional (sin guardas de Fase 0) y terminan en verde.
