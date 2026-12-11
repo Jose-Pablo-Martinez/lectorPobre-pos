@@ -221,9 +221,9 @@ changelog:
 > **Importante:** `.github/release.yml` solo da **formato** a las notas. Quien **construye, firma, genera checksums y publica automáticamente el GitHub Release con el `.apk` adjunto** es el workflow **`.github/workflows/release.yml`** al crear un tag semántico (`v0.1.0`, `v1.0.0`, etc.) desde `main`.
 
 #### A. Actions (extensiones de GitHub Actions) para automatizar el `.apk` y Release
-1. **`actions/setup-java@v4`** (`distribution: temurin`, `java-version: 17`): instala JDK 17 para Gradle/Android.
-2. **`android-actions/setup-android@v3`**: instala Android SDK y build-tools en el runner `ubuntu-24.04`.
-3. **`gradle/actions/setup-gradle@v4`**: cachea dependencias Gradle y reduce tiempos de compilación Android a ~1–2 minutos.
+1. **`actions/setup-java@v5`** (`distribution: temurin`, `java-version: 17`): instala JDK 17 para Gradle/Android.
+2. **`android-actions/setup-android@v4`**: instala Android SDK y build-tools (`cmdline-tools` modernos, sin el paquete legado `tools`) en el runner `ubuntu-24.04`.
+3. **`gradle/actions/setup-gradle@v6`** (`cache-provider: basic`): cachea dependencias Gradle usando caché abierta MIT (`actions/cache`) y reduce tiempos de compilación Android a ~1–2 minutos. *(Nota: desde `v6`, el proveedor por defecto `enhanced` usa `gradle-actions-caching` propietario; fijar `cache-provider: basic` evita depender de términos comerciales o previews).*
 4. **`r0adkll/sign-android-release@v1`** *(opcional en MVP, obligatorio para `.apk` de producción firmada desde CI)*: firma `app-release-unsigned.apk` usando la llave almacenada únicamente en **GitHub Encrypted Secrets** (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) para que el `.apk` descargado desde GitHub Releases actualice la app en el teléfono/tableta sin borrar la SQLite local.
    - **Cómo generar la `.keystore` una única vez fuera del repo y subirla a GitHub Secrets (PowerShell):**
      ```powershell
@@ -267,11 +267,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -288,13 +288,15 @@ jobs:
       - run: pnpm run test:coverage
       - run: pnpm build
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Sync Capacitor Android
         run: pnpm exec cap sync android
@@ -382,7 +384,8 @@ code --install-extension qwtel.sqlite-viewer
 
 #### A. Buenas prácticas obligatorias en archivos `.yml` (heredadas de `lectorPobre-catalog`)
 1. **Menor privilegio (`permissions`):** declarar `permissions: contents: read` en la raíz de `ci.yml` y `release.yml`, otorgando `contents: write` únicamente al job específico que publica el GitHub Release.
-2. **Pinning por SHA en Actions de terceros:** fijar por commit SHA completo + comentario de versión (`pnpm/action-setup@fe02b34... # v4.0.0`, `SonarSource/sonarqube-scan-action@0303d6b... # v5.0.0`, y fijar igualmente los Actions de Android/Release al congelarlos en `main`). En instalaciones globales puntuales de CLI (si se añade algún workflow auxiliar como `lighthouse.yml`), usar `--ignore-scripts`.
+2. **Pinning por SHA en Actions de terceros:** fijar por commit SHA completo + comentario de versión (`pnpm/action-setup@73e4699... # v6.1.1`, `actions/setup-node@8fccf15... # v7.2.0`, `SonarSource/sonarqube-scan-action@0303d6b... # v5.0.0`, y los Actions de Android/Release en `ci.yml` y `release.yml`). En instalaciones globales puntuales de CLI (si se añade algún workflow auxiliar como `lighthouse.yml`), usar `--ignore-scripts`.
+   - **Nota sobre versiones Node 24 y `setup-gradle@v6`:** Las versiones adoptadas en los workflows (`setup-node@v7.2.0`, `pnpm/action-setup@v6.1.1`, `upload-artifact@v7.0.2`, `download-artifact@v8.0.2`, `setup-android@v4.0.4`, `setup-gradle@v6.4.1`) corren nativamente sobre el runtime Node 24 exigido por `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true`. En `actions/setup-node@v7`, el proyecto sigue usando `node-version: '22'` y el caché de pnpm requiere `cache: 'pnpm'` explícito (ya configurado). En `gradle/actions/setup-gradle@v6`, mantener siempre `with: cache-provider: basic` para conservar caché 100 % open-source (`actions/cache`) sin usar `gradle-actions-caching` propietario.
 3. **Runners estables y `timeout-minutes` en todos los jobs:** usar `runs-on: ubuntu-24.04` (evita `ubuntu-latest` / Ubuntu 26.04 `resolute`, donde `apt-get` en Playwright provocaba cancelaciones por tiempo) y asignar `timeout-minutes` explícito a **cada job** (`10` en calidad/seguridad/Sonar/E2E; `20` en Gradle/APK).
 4. **Disparadores en ramas de trabajo + concurrencia:** incluir `'*-*'` y `'*/**'` en `on.push.branches` junto con `concurrency: { group: ci-${{ github.ref }}, cancel-in-progress: true }` para validar cada rama `feat/*` o `fix/*` desde el primer push sin desperdiciar minutos.
 5. **Node 24 para Actions + historial completo (`fetch-depth: 0`):** definir `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true` y exigir `fetch-depth: 0` tanto en `security-scan` (Gitleaks sobre todo el historial Git) como en `sonarcloud` (cálculo exacto de *New Code* y cobertura nueva).
@@ -428,10 +431,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -451,7 +454,7 @@ jobs:
       - name: Build production bundle
         run: pnpm build
       - name: Upload coverage report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: test-reports
@@ -473,10 +476,10 @@ jobs:
           tar -xzf gitleaks_8.21.2_linux_x64.tar.gz
           ./gitleaks detect --source . -v
           rm -f gitleaks gitleaks_8.21.2_linux_x64.tar.gz gitleaks_8.21.2_checksums.txt
-      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -494,7 +497,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Download Vitest coverage
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: test-reports
           path: coverage
@@ -511,10 +514,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
@@ -530,7 +533,7 @@ jobs:
         run: pnpm exec playwright install chromium
       - name: Run Playwright E2E smoke tests (360x800 & 1024x768)
         run: pnpm run test:e2e
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report
@@ -544,24 +547,26 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@fe02b34f77f8bc703788d5817da081398fad5dd2 # v4.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '22'
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: android-actions/setup-android@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - run: pnpm exec cap sync android
       - run: cd android && ./gradlew assembleDebug
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: lectorpobre-pos-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
