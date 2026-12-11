@@ -146,7 +146,7 @@ jobs:
           echo "Fase 0 activa: job sonarcloud registrado; el escaneo se activará automáticamente al crear package.json y tsconfig.json en Fase 1."
       - name: Download Vitest coverage
         if: hashFiles('package.json') != '' && hashFiles('tsconfig.json') != ''
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: test-reports
           path: coverage
