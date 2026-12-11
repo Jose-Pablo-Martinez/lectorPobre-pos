@@ -568,6 +568,7 @@ jobs:
 ```
 
 > Nota: las guardas `hashFiles('tests/e2e/*.spec.ts') != ''` y `hashFiles('android/gradlew') != ''` evitan fallos en Fase 0/1 mientras se crean los módulos y el proyecto `android/`. Una vez creados `tests/e2e/` y `android/`, elimina ambas guardas para ejecución incondicional.
+> Asimismo, en **Fase 1** (apenas existan `package.json`, `pnpm-lock.yaml` y `tsconfig.json`), elimina de `.github/workflows/ci.yml` los dos steps `Phase 0 guard notice` y las condiciones `hashFiles('package.json') != ''` / `hashFiles('tsconfig.json') != ''` en `quality-and-tests`, `security-scan` y `sonarcloud` para dejar su ejecución incondicional.
 
 ---
 
