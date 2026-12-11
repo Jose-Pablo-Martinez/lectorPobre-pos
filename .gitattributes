@@ -1,0 +1,37 @@
+# Normalización uniforme de finales de línea en Windows y Linux (CI ubuntu-24.04)
+* text=auto eol=lf
+
+# Código fuente, configuración, SQL y documentación
+*.ts text eol=lf
+*.tsx text eol=lf
+*.vue text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.json text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.sql text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.sh text eol=lf
+*.csv text eol=lf
+
+# Scripts batch de Windows
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.apk binary
