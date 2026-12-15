@@ -5,9 +5,9 @@
 |---|---|
 | **Estándar de Referencia** | IEEE Std 830-1998 / ISO/IEC/IEEE 29148:2018 |
 | **Sistema** | Aplicación Offline de Control de Inventario y Punto de Venta (`lectorpobre-pos`) |
-| **Versión** | 1.4 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, Motor de Promociones/Ofertas y Descuentos en Caja, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
+| **Versión** | 1.5 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, Motor de Promociones/Ofertas y Descuentos en Caja, Comisiones Configurables, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
 | **Fecha** | 15 de diciembre de 2026 |
-| **Ámbito** | Gestión offline de catálogo local, motor local de promociones/ofertas y descuentos de la casa/cortesías al cobrar, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
+| **Ámbito** | Gestión offline de catálogo local, motor local de promociones/ofertas y descuentos de la casa/cortesías al cobrar, comisiones variables por método de pago (`bps + cuota fija + IVA`), asistentes offline de cobro en caja, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con fondo inicial, arqueo y balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
 
 ---
 
@@ -35,6 +35,7 @@
    - 3.5 Respaldos, Modo Demo y Acceso Local (`RF-24` a `RF-27`)
    - 3.6 Control de Entradas de Mercancía y Puntos de Venta de Terceros (`RF-28` a `RF-31`)
    - 3.7 Motor de Promociones, Ofertas y Descuentos en Caja (`RF-32` a `RF-34`)
+   - 3.8 Comisiones Configurables, Asistentes Offline en Caja y Arqueo (`RF-35` a `RF-37`)
 4. [Requisitos No Funcionales (RNF)](#4-requisitos-no-funcionales-rnf) (`RNF-01` a `RNF-10`)
 5. [Requisitos de Atributos de Calidad (RC — ISO/IEC 25010 & IHC)](#5-requisitos-de-atributos-de-calidad-rc--isoiec-25010--ihc) (`RC-01` a `RC-07`)
 6. [Matriz de Trazabilidad de Requisitos (1 a 1)](#6-matriz-de-trazabilidad-de-requisitos-1-a-1)
@@ -55,13 +56,14 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 2. Diferenciación entre artículos del catálogo web (`web_sync`) y artículos exclusivos de operación POS (`pos_only`), exportando CSV únicamente de los primeros (por variante/unidad vendible) para que el Panel de Control web (`P6.5-C`) actualice existencias automáticamente.
 3. Control cronológico de **entradas de mercancía** (notas de entrada/reposición con folio, fecha/hora exacta y comprobante PDF sencillo) y **puntos de venta de terceros / aliados comerciales** (operando bajo **consignación** —como *Casa Esmeralda*— o **compra en firme**, descontando el stock local al enviar para no sobrevender en línea, registrando devoluciones, liquidaciones de consignación con comisión pactada, estado de pago, notas de remisión/devolución/liquidación en PDF sencillo y reporte independiente fuera de los cortes de caja).
 4. Selector visual de artículos con búsqueda difusa (incluyendo variantes/SKUs), filtrado por categorías/subcategorías y vista previa de imagen optimizada en caché (con herencia de miniatura cuando la variante no tiene foto propia), sin buscador libre dentro del ticket.
-5. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), evaluación automática y manual de promociones locales (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) más descuentos manuales de la casa y cortesías al cobrar con desglose congelado en ticket, PDF y corte, confirmación con selección de método de pago (Efectivo, Transferencia o Terminal (Tarjeta) con 5 % de comisión por defecto), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
-6. Cierre/corte de sesión con cálculo de balance bruto por tipo de pago (excluyendo Transferencia y Terminal (Tarjeta) de la venta bruta física en caja), ingreso bruto, utilidad bruta antes de comisión y ganancia neta por costo de producción, salvaguardando sesiones cerradas durante al menos dos meses en memoria archivada independiente con purga manual.
+5. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), evaluación automática y manual de promociones locales (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) más descuentos manuales de la casa y cortesías al cobrar con desglose congelado en ticket, PDF y corte, confirmación con selección de método de pago (`Efectivo`, `Transferencia` o `Terminal (Tarjeta)` con comisión configurable `% + cuota fija + IVA`, `5 %` / `500 bps` plano por defecto), asistentes offline de caja (calculadora rápida de cambio en efectivo, tarjeta/QR offline de transferencia y botón *Copiar monto* para apps externas como Point Tap/Clip Tap), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
+6. Cierre/corte de sesión con fondo inicial opcional de caja (*caja chica*) y arqueo opcional, cálculo de balance bruto por tipo de pago (excluyendo Transferencia, Terminal y fondo inicial de la venta bruta física en caja), efectivo esperado en caja, ingreso bruto, utilidad bruta antes de comisión y ganancia neta por costo de producción, salvaguardando sesiones cerradas durante al menos dos meses en memoria archivada independiente con purga manual.
 7. Respaldo íntegro de la base de datos con un solo botón y Modo Demo aislado para demostración pública.
 
-**Exclusiones explícitas (Fuera de Alcance):**
+**Exclusiones explícitas (Fuera de Alcance en Fase 1 MVP):**
 - **No imprime tickets físicos** en impresoras térmicas o Bluetooth.
-- **No procesa pagos electrónicos ni se conecta a pasarelas bancarias o terminales físicas** (la selección de método de pago es exclusivamente informativa para el balance final).
+- **No procesa pagos electrónicos ni se conecta a pasarelas bancarias o terminales físicas** (la selección de método de pago es exclusivamente informativa para el balance final; cobros con tarjeta mediante celular NFC se realizan en apps externas certificadas como *Mercado Pago Point Tap* o *Clip Tap to Pay* usando el botón auxiliar *Copiar monto*).
+- **No implementa Pago Mixto (*Split Payment*) en Fase 1 MVP:** cada ticket se confirma con un único método de pago (`cash`, `transfer` o `terminal`) para agilizar la salida a producción; el soporte multi-pago por ticket (`ticket_payments`) queda planificado en hoja de ruta para **Fase 1.5 / Fase 2**.
 - **No implementa autenticación de usuarios, contraseñas ni sistema de roles**, al ser una aplicación local de uso directo en dispositivo propio.
 - **No gestiona ni almacena piezas defectuosas** (ni en web ni en POS); las piezas con defecto quedan fuera de inventario.
 - **No se conecta directamente a la base NoSQL de Sanity** desde el `.apk`.
@@ -78,7 +80,8 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 | **Producto `pos_only`** | Artículo exclusivo de venta presencial o local creado en el POS, excluido de la exportación CSV hacia la tienda web. |
 | **Producto Simple vs. Con Variantes (Subproductos)** | Un **producto simple** se vende como una única unidad (`is_default = 1` implícita en `product_variants`); un **producto con variantes** agrupa bajo un mismo diseño padre (`products`) múltiples opciones vendibles (`product_variants` + `variant_attributes`), cada una con su propio precio, stock, costo de producción, SKU e imagen opcional con herencia del padre. |
 | **Costo de Producción** | Monto unitario invertido en fabricar o adquirir cada variante o pieza (`product_variants.cost_cents`), usado para calcular ganancias netas exactas en el corte. |
-| **Comisión Terminal** | Porcentaje descontado por uso de terminal bancaria para cobro con tarjeta (`5 %` / `500 bps` por defecto) en el cálculo neto del balance. |
+| **Comisión por Método de Pago (Terminal)** | Esquema configurable por método de pago (`commission_bps` porcentual + `fixed_fee_cents` cuota fija opcional + `commission_tax_bps` IVA opcional sobre la comisión) descontado en el cálculo neto del balance (`5 %` / `500 bps` plano por defecto en `terminal`, `0` fija, `0` IVA; ajustable p. ej. a `2.99 % + $1.00 + 16 % IVA` de Clip Tap o `3.6 % + $3.00 + 16 % IVA` de Stripe). |
+| **Fondo Inicial de Caja y Arqueo** | Monto opcional de cambio inicial (*caja chica*, `opening_cash_float_cents`) registrado al abrir una sesión de trabajo para calcular al corte el **Efectivo Esperado en Caja** (`opening_cash_float_cents + physical_cash_gross_cents`) y comparar opcionalmente contra el conteo físico (`counted_physical_cash_cents`, diferencia `cash_discrepancy_cents`) sin alterar la venta bruta en efectivo. |
 | **CSV `P6.5-C` v2** | Contrato estándar UTF-8 (RFC 4180) de intercambio de stock a nivel de unidad vendible (`sanity_id`, `variant_key`, `sku`, `stock`, `precio`, `activo`) entre `lectorpobre-pos` y el Panel de Control web (`admin/`). |
 | **Modo CSV `delta` vs. `set`** | Modalidad de importación CSV donde **`set`** sobrescribe existencias exactas desde la web y **`delta`** suma (`+N` por llegada de nueva mercancía) o resta (`-N` por salidas externas) al stock actual de cada variante emparejada por `(sanity_id, variant_key)` o `sku` (compatible también con `pos_only` por `sku`). |
 | **Nota de Inventario (Entrada / Remisión / Devolución)** | Documento cronológico local con folio monotónico (`ENT-` o `REM-`), fecha/hora exacta y detalle congelado de variantes para registrar entradas nuevas de mercancía o movimientos con puntos de venta terceros sin afectar los cortes de caja de bazar. |
@@ -116,8 +119,8 @@ La **Sección 2** describe el contexto del sistema, el perfil de usuario único 
 3. Exportación CSV compatible con `P6.5-C` restringida a productos vinculados a la web (`web_sync`).
 4. Búsqueda difusa y navegación por categorías/subcategorías (`AND`) con selector visual e imagen optimizada en caché.
 5. Gestión concurrente de múltiples tickets activos con fecha/hora, adición en lote, evaluación automática de promociones y aplicación táctil de descuentos de la casa/cortesías, y edición libre antes de confirmar.
-6. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` 5 %), congelamiento del desglose de promociones/descuentos, cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
-7. Corte de sesión con desglose por método de pago, balance físico sin transferencia ni terminal, ingreso bruto / utilidad bruta / ganancia neta, retención mínima de 2 meses en memoria archivada y respaldo en un solo botón.
+6. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` con comisión configurable `% + cuota fija + IVA`), asistentes offline de cobro (calculadora de cambio, tarjeta/QR offline de transferencia y copiar monto), congelamiento del desglose de promociones/descuentos, cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
+7. Corte de sesión con desglose por método de pago, balance físico sin transferencia ni terminal, fondo inicial de caja y arqueo opcional, ingreso bruto / utilidad bruta / ganancia neta, retención mínima de 2 meses en memoria archivada y respaldo en un solo botón.
 
 ### 2.3 Clases y Características de Usuarios
 
@@ -207,7 +210,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `TICKET_NOT_EDITABLE` | Intento de modificar o vaciar ítems de un ticket ya `CONFIRMED` o `CANCELLED`. |
 | `EMPTY_TICKET` | Intento de confirmar o exportar a PDF un ticket sin renglones activos. |
 | `EMPTY_INVENTORY_NOTE` | Intento de confirmar o exportar a PDF una nota de entrada, envío a tercero, devolución o liquidación sin renglones válidos (`quantity > 0`). |
-| `INVALID_AMOUNT` | Cantidad, costo o descuento inválido (incluye `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents` al confirmar). |
+| `INVALID_AMOUNT` | Cantidad, costo, descuento, tarifa de comisión, fondo inicial o conteo de efectivo inválido (incluye `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents` al confirmar, comisión/cuota fija negativa o CLABE distinta de 18 dígitos). |
 | `PROMOTION_NOT_FOUND` | Identificador de promoción/oferta (`promotion_id`) inexistente o inactivo al editar o aplicar manualmente. |
 | `INVALID_PROMOTION_RULE` | Regla de promoción inválida (p. ej. `pay_qty >= buy_qty`, vigencia invertida `ends_at < starts_at`, parámetros faltantes para `promo_type` o `combo` sin objetivos válidos). |
 | `SESSION_ALREADY_CLOSED` | Intento de confirmar tickets o emitir corte sobre una sesión previamente cerrada. |
@@ -396,10 +399,10 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Gestión de Tickets |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Operador Único Local (Operación Bazar) |
-| **Especificación** | El sistema deberá permitir confirmar un ticket en borrador con al menos 1 artículo (rechazando vacíos con `EMPTY_TICKET`) exigiendo seleccionar el método de pago únicamente para registro contable del balance final (**Efectivo** `cash`, **Transferencia** `transfer` o **Terminal (Tarjeta)** `terminal` con comisión del **5 %** / `500 bps` por defecto), ejecutando dentro de una transacción ACID el descuento de stock en `product_variants`, el registro en kardex (`ticket_sale`, por `variant_id`) y el guardado de `confirmed_at`. No se procesará ningún cobro electrónico real. |
-| **Precondiciones** | El ticket está en `DRAFT`, contiene `>= 1` ítem, `SUM(ticket_discounts.applied_amount_cents) <= subtotal_cents` (admitiendo cortesía al `100 %` con total `$0.00`) y todos los ítems cuentan con stock suficiente en `product_variants`. |
-| **Postcondiciones** | El ticket pasa a `CONFIRMED` con su método de pago y comisión registrada; si falla cualquier ítem por stock insuficiente, la transacción revierte por completo (`ROLLBACK`). |
-| **Criterio de Verificación** | Confirmar ticket con 2 artículos pagado con Terminal (Tarjeta) verificando descuento atómico de ambos stocks y registro de `applied_commission_bps = 500`. |
+| **Especificación** | El sistema deberá permitir confirmar un ticket en borrador con al menos 1 artículo (rechazando vacíos con `EMPTY_TICKET`) exigiendo seleccionar el método de pago únicamente para registro contable del balance final (**Efectivo** `cash`, **Transferencia** `transfer` o **Terminal (Tarjeta)** `terminal` aplicando y congelando en el ticket la tarifa vigente configurada en `payment_methods`: `commission_bps`, `fixed_fee_cents` y `commission_tax_bps`, por defecto `500 bps` / `5 %` plano), ejecutando dentro de una transacción ACID el descuento de stock en `product_variants`, el registro en kardex (`ticket_sale`, por `variant_id`) y el guardado de `confirmed_at`. No se procesará ningún cobro electrónico real. |
+| **Precondiciones** | El ticket está en `DRAFT`, contiene `>= 1` ítem, `SUM(ticket_discounts.applied_amount_cents) <= subtotal_cents` (admitiendo cortesía al `100 %` con total `$0.00`), todos los ítems cuentan con stock suficiente en `product_variants` y el método de pago elegido existe y está activo en `payment_methods`. |
+| **Postcondiciones** | El ticket pasa a `CONFIRMED` con su método de pago y snapshots de comisión congelados (`applied_commission_bps`, `applied_fixed_fee_cents`, `applied_commission_tax_bps`); si falla cualquier ítem por stock insuficiente, la transacción revierte por completo (`ROLLBACK`). |
+| **Criterio de Verificación** | Confirmar ticket con 2 artículos pagado con Terminal (Tarjeta) verificando descuento atómico de ambos stocks y registro congelado de la tarifa vigente (por defecto `500 bps`, `0` fija, `0` IVA). |
 
 #### `RF-14` — Cancelación de ticket con decisión de recuperar o no el stock
 | Atributo | Especificación |
@@ -465,7 +468,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Sesiones y Cortes |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Operador Único Local (Control Financiero) |
-| **Especificación** | El sistema deberá permitir ejecutar el corte de la sesión activa para: (1) generar el balance financiero definitivo en `session_cuts` y `session_cut_breakdowns`, (2) limpiar el tablero operativo de tickets activos y borradores pendientes, (3) trasladar la sesión cerrada con sus tickets a la memoria archivada por un mínimo predeterminado de 2 meses (`60` días), y (4) abrir una nueva sesión de trabajo limpia. |
+| **Especificación** | El sistema deberá permitir ejecutar el corte de la sesión activa para: (1) generar el balance financiero definitivo en `session_cuts` y `session_cut_breakdowns` (consolidando el fondo inicial `opening_cash_float_cents`, el efectivo esperado en caja `expected_physical_cash_cents` y el arqueo opcional `counted_physical_cash_cents` / `cash_discrepancy_cents`), (2) limpiar el tablero operativo de tickets activos y borradores pendientes, (3) trasladar la sesión cerrada con sus tickets a la memoria archivada por un mínimo predeterminado de 2 meses (`60` días), y (4) abrir una nueva sesión de trabajo limpia (permitiendo capturar su fondo inicial opcional). |
 | **Precondiciones** | Existe una sesión activa; si existen tickets en borrador no confirmados, el sistema advierte antes de descartarlos al cerrar la sesión. |
 | **Postcondiciones** | El tablero operativo inicia en cero para la nueva sesión mientras el corte y tickets previos quedan preservados en memoria archivada. |
 | **Criterio de Verificación** | Ejecutar corte con 5 tickets confirmados; confirmar limpieza del tablero activo, creación de nueva sesión vacía y presencia de la sesión cerrada en memoria archivada. |
@@ -478,10 +481,10 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Sesiones y Cortes |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Sistema / Operador Único Local (Control Financiero) |
-| **Especificación** | En el balance final de corte, el sistema deberá mostrar por separado el monto bruto vendido por cada tipo de pago (**Efectivo** `cash`, **Transferencia** `transfer` y **Terminal (Tarjeta)** `terminal` indicando la comisión del 5 % descontada calculada como la suma de comisiones redondeadas por ticket confirmado `SUM(v_ticket_totals.commission_cents)`), y deberá calcular el **Balance de Venta Total Bruta en Caja Física** (`physical_cash_gross_cents`) considerando **únicamente lo cobrado en Efectivo** (excluyendo explícitamente los montos pagados con Transferencia y Terminal para no provocar descuadres al contar el dinero físico). Este corte corresponde exclusivamente a ventas directas de la sesión de bazar y **nunca** incluye liquidaciones de consignación ni ventas en firme a terceros (`RF-29`–`RF-31`). |
-| **Precondiciones** | Existen tickets confirmados en la sesión evaluada. |
-| **Postcondiciones** | El resumen del corte distingue claramente: (a) Bruto en Efectivo Físico (para conteo de caja), (b) Bruto en Transferencia, (c) Bruto y Neto en Terminal (Tarjeta · `-5 %`), y (d) Total General vendido. |
-| **Criterio de Verificación** | Registrar `$500` Efectivo + `$300` Transferencia + `$200` Terminal (Tarjeta · 5 % com. = `$10`); verificar que Efectivo Físico en caja muestra `$500.00`, Terminal neto `$190.00` y Total General bruto `$1,000.00`. |
+| **Especificación** | En el balance final de corte, el sistema deberá mostrar por separado el monto bruto vendido por cada tipo de pago (**Efectivo** `cash`, **Transferencia** `transfer` y **Terminal (Tarjeta)** `terminal` indicando la comisión descontada calculada como la suma de comisiones redondeadas por ticket confirmado `SUM(v_ticket_totals.commission_cents)`), y deberá calcular el **Balance de Venta Total Bruta en Caja Física** (`physical_cash_gross_cents`) considerando **únicamente lo cobrado en Efectivo** (excluyendo explícitamente los montos pagados con Transferencia, Terminal y el fondo inicial `opening_cash_float_cents` para no provocar descuadres en las ventas ni al contar el dinero físico; el fondo inicial se suma aparte para mostrar `expected_physical_cash_cents`). Este corte corresponde exclusivamente a ventas directas de la sesión de bazar y **nunca** incluye liquidaciones de consignación ni ventas en firme a terceros (`RF-29`–`RF-31`). |
+| **Precondiciones** | Existen tickets confirmados (o fondo inicial / movimientos) en la sesión evaluada. |
+| **Postcondiciones** | El resumen del corte distingue claramente: (a) Bruto vendido en Efectivo Físico, (b) Fondo Inicial + Efectivo Esperado en Caja (y diferencia de arqueo si se capturó conteo), (c) Bruto en Transferencia, (d) Bruto, Comisión y Neto en Terminal (Tarjeta), y (e) Total General vendido. |
+| **Criterio de Verificación** | Registrar `$500` Efectivo + `$300` Transferencia + `$200` Terminal (Tarjeta · 5 % com. = `$10`) con fondo inicial de `$400`; verificar que Venta Bruta en Efectivo muestra `$500.00`, Efectivo Esperado en Caja `$900.00`, Terminal neto `$190.00` y Total General bruto `$1,000.00`. |
 
 #### `RF-20` — Cálculo de ingreso bruto, utilidad bruta y ganancia neta real en el corte
 | Atributo | Especificación |
@@ -491,7 +494,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Sesiones y Cortes |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Sistema (Control Financiero) |
-| **Especificación** | El sistema deberá calcular y presentar en el corte de sesión: (1) el **Ingreso Bruto** (`total_all_methods_gross_cents`: suma de importes netos de descuento cobrados en tickets confirmados de todos los métodos de pago), (2) opcionalmente la **Utilidad Bruta antes de comisión** (`Ingreso Bruto - total_production_cost_cents`), (3) la **Ganancia Neta** (`net_profit_cents = Ingreso Bruto - total_production_cost_cents - total_commission_cents`), donde `total_production_cost_cents` suma `unit_cost_cents_snapshot * quantity` (incluyendo costo real de piezas entregadas en cortesías) y `total_commission_cents` suma las comisiones redondeadas por ticket al `5 %` por defecto, y (4) de forma informativa, el acumulado `total_discount_cents` (suma de promociones, descuentos de la casa y cortesías otorgadas en la sesión). |
+| **Especificación** | El sistema deberá calcular y presentar en el corte de sesión: (1) el **Ingreso Bruto** (`total_all_methods_gross_cents`: suma de importes netos de descuento cobrados en tickets confirmados de todos los métodos de pago), (2) opcionalmente la **Utilidad Bruta antes de comisión** (`Ingreso Bruto - total_production_cost_cents`), (3) la **Ganancia Neta** (`net_profit_cents = Ingreso Bruto - total_production_cost_cents - total_commission_cents`), donde `total_production_cost_cents` suma `unit_cost_cents_snapshot * quantity` (incluyendo costo real de piezas entregadas en cortesías) y `total_commission_cents` suma las comisiones redondeadas por ticket según su tarifa congelada (`RF-35`, `5 %` por defecto), y (4) de forma informativa, el acumulado `total_discount_cents` (suma de promociones, descuentos de la casa y cortesías otorgadas en la sesión). |
 | **Precondiciones** | La sesión cuenta con tickets confirmados y costos unitarios registrados. |
 | **Postcondiciones** | El operador visualiza sin ambigüedad cuánto ingresó en total, cuánto dejó el producto antes de comisiones y cuál es la utilidad neta real tras descontar costo y comisiones. |
 | **Criterio de Verificación** | Con venta de `$200.00` por Terminal (Tarjeta · comisión `$10.00`) y costo de producción `$70.00`, comprobar **Ingreso Bruto = `$200.00`**, **Utilidad Bruta = `$130.00`** y **Ganancia Neta = `$120.00`**. |
@@ -692,6 +695,49 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 
 ---
 
+### 3.8 Comisiones Configurables, Asistentes Offline en Caja y Arqueo
+
+#### `RF-35` — Configuración variable de comisiones por método de pago (`% + cuota fija + IVA`)
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-35` |
+| **Nombre** | Administración de tarifas de comisión variables por método de pago con congelamiento histórico |
+| **Categoría** | Configuración Financiera y Pagos |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (`Ajustes` / Control Financiero) |
+| **Especificación** | El sistema deberá permitir editar en `Ajustes` los parámetros de comisión de cada método en `payment_methods` (`terminal`, y opcionalmente `transfer`/`cash`): tasa porcentual en *basis points* (`commission_bps` `0..10000`, `500` = `5.00 %` por defecto en `terminal`), cuota fija por transacción en centavos MXN (`fixed_fee_cents >= 0`, `0` por defecto) e impuesto IVA sobre la comisión en *basis points* (`commission_tax_bps` `0..10000`, `0` por defecto; ej. `1600` = `16 %` para tarifas mexicanas como `2.99 % + $1.00 + IVA` de Clip Tap o `3.6 % + $3.00 + IVA` de Stripe). Al calcular la comisión por ticket en `money.ts` y `v_ticket_totals`, si `gross_total_cents = 0` la comisión será `0`; si `gross_total_cents > 0`, se calculará `base = ROUND(gross_total_cents * commission_bps / 10000.0) + fixed_fee_cents`, `iva = ROUND(base * commission_tax_bps / 10000.0)` y `total = base + iva`. Todo cambio futuro afectará únicamente tickets nuevos y nunca modificará los snapshots congelados en tickets ya `CONFIRMED`. |
+| **Precondiciones** | Los parámetros ingresados cumplen `0 <= commission_bps <= 10000`, `fixed_fee_cents >= 0` y `0 <= commission_tax_bps <= 10000` (de lo contrario rechaza con `INVALID_AMOUNT`). |
+| **Postcondiciones** | `payment_methods` guarda la tarifa actualizada y los siguientes tickets confirmados congelan `applied_commission_bps`, `applied_fixed_fee_cents` y `applied_commission_tax_bps` preservando el historial anterior. |
+| **Criterio de Verificación** | Configurar `terminal` con `299 bps`, `100` centavos (`$1.00`) y `1600 bps` (`16 % IVA`); confirmar ticket de `$500.00` (`50000` centavos) verificando `base = 1495 + 100 = 1595`, `iva = ROUND(1595 * 0.16) = 255`, comisión `1850` (`$18.50`); cambiar luego la tarifa y comprobar que el ticket previo conserva `$18.50`. |
+
+#### `RF-36` — Asistentes offline de cobro en caja (cambio, tarjeta/QR transferencia y copiar monto)
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-36` |
+| **Nombre** | Herramientas táctiles auxiliares en modal de cobro para Efectivo, Transferencia y Terminal externa |
+| **Categoría** | Operación Bazar y UX |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (`POS` / `Ajustes`) |
+| **Especificación** | En el panel de cobro (`CheckoutSheet`), sin conexión a internet ni integración con pasarelas bancarias, el sistema deberá ofrecer un asistente contextual según el método de pago elegido: **(a) Efectivo (`cash`):** calculadora rápida de cambio con botones táctiles (`>= 48×48 px`, `tabular-nums`) para denominaciones mexicanas (`Exacto`, `$50`, `$100`, `$200`, `$500`, `$1,000`) y captura manual del monto recibido, mostrando al instante el cambio exacto a entregar o el faltante si el monto recibido es menor al total; **(b) Transferencia (`transfer`):** botón de un toque (`"Mostrar datos / QR"`) que despliega una vista limpia de alto contraste (`>= 4.5:1`) con banco, beneficiario, CLABE (18 dígitos) y/o imagen QR local de CoDi/Mercado Pago previamente guardados en `Ajustes` (`app_settings` + archivo local en filesystem, cero `BLOB`s); y **(c) Terminal (`terminal`):** botón táctil `"Copiar monto"` (`>= 48×48 px`) que copia al portapapeles el importe exacto en formato numérico limpio (ej. `185.00`) vía `IDeviceFeedbackAdapter.copyText` para pegarlo sin errores en apps externas (*Mercado Pago Point Tap*, *Clip Tap*, etc.), con retroalimentación háptica/visual sin acoplamiento PCI. |
+| **Precondiciones** | El ticket en `DRAFT` tiene `>= 1` ítem; para el visor de Transferencia existen datos bancarios o QR local configurados en `Ajustes` (si no, muestra acceso directo a configurarlos). |
+| **Postcondiciones** | El operador entrega cambio exacto, exhibe datos/QR offline sin dictar 18 dígitos y copia el monto sin errores de dedo, manteniendo el cobro 100 % offline y sin pasarela. |
+| **Criterio de Verificación** | (1) En `cash` sobre total `$135.00`, pulsar `$200` verificando cambio `$65.00`; (2) en `transfer`, abrir tarjeta offline con CLABE y QR local cargado; (3) en `terminal`, pulsar `"Copiar monto"` verificando copia de `"135.00"` y aviso visual. |
+
+#### `RF-37` — Fondo inicial de caja y arqueo al corte de sesión
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-37` |
+| **Nombre** | Registro opcional de fondo inicial de caja (*caja chica*) y arqueo de efectivo físico al cerrar sesión |
+| **Categoría** | Sesiones, Cortes y Control Financiero |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Control Financiero) |
+| **Especificación** | Al iniciar o editar una sesión de trabajo activa (`work_sessions`), el sistema deberá permitir registrar opcionalmente el **Fondo Inicial de Caja** en centavos MXN (`opening_cash_float_cents >= 0`, `0` por defecto, p. ej. `$500.00` en cambio inicial), sin sumarlo nunca a `physical_cash_gross_cents` ni a las ganancias del corte. Al ejecutar el corte (`RF-18`), calculará el **Efectivo Esperado en Caja** (`expected_physical_cash_cents = opening_cash_float_cents + physical_cash_gross_cents`) y permitirá opcionalmente capturar el **Efectivo Físico Contado** (`counted_physical_cash_cents >= 0`) para persistir y mostrar la diferencia de arqueo (`cash_discrepancy_cents = counted_physical_cash_cents - expected_physical_cash_cents`, indicando sobrante positivo, faltante negativo o cuadre exacto `$0.00`). |
+| **Precondiciones** | Existe una sesión activa; si se captura `opening_cash_float_cents` o `counted_physical_cash_cents`, debe ser entero `>= 0` (`INVALID_AMOUNT` en caso contrario). |
+| **Postcondiciones** | `session_cuts` congela `opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents` (o `NULL` si se omitió el conteo) y `cash_discrepancy_cents` sin contaminar la venta bruta ni la utilidad neta. |
+| **Criterio de Verificación** | Abrir sesión con fondo inicial `$500.00`, confirmar ventas por `$650.00` en efectivo y `$200.00` en transferencia, cerrar corte capturando conteo físico `$1,140.00` y verificar: `physical_cash_gross_cents = 65000`, `expected_physical_cash_cents = 115000`, `cash_discrepancy_cents = -1000` (`-$10.00` faltante) y `total_all_methods_gross_cents = 85000`. |
+
+---
+
 ## 4. Requisitos No Funcionales (RNF)
 
 #### `RNF-01` — Operación 100 % Offline-First Real
@@ -869,14 +915,14 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `RF-10` | Adición individual o en lote validada contra stock | Operación Bazar | Operador Único | Esencial | Prueba BVA (`UT-DOM-04`, `ST-01`) |
 | `RF-11` | Eliminación individual y vaciado total de ticket no confirmado | Operación Bazar | Operador Único | Esencial | Prueba store/integración (`UT-UI-01`, `TICKET_NOT_EDITABLE` tras confirmar) |
 | `RF-12` | Rescate de precios web, validación de `ticket_discounts` y congelamiento | Control Financiero | Sistema | Esencial | Prueba integración (`v_ticket_totals` en vivo + `INVALID_AMOUNT` + snapshots en `ticket_items` y `ticket_discounts`) |
-| `RF-13` | Confirmación de ticket (`cash`, `transfer`, `terminal` 5 %) | Operación Bazar | Operador Único | Esencial | Prueba ACID (`IT-DB-04`, `IT-DB-05`, `EMPTY_TICKET`, `UAT-01`) |
+| `RF-13` | Confirmación de ticket (`cash`, `transfer`, `terminal` con comisión configurable) | Operación Bazar | Operador Único | Esencial | Prueba ACID (`IT-DB-04`, `IT-DB-05`, `IT-DB-15`, `EMPTY_TICKET`, `UAT-01`) |
 | `RF-14` | Cancelación de ticket con decisión de recuperar o no stock | Operación Bazar | Operador Único | Esencial | Prueba integración (`IT-DB-06`: `restoreStock = true` vs `false`) |
 | `RF-15` | Exclusión de impresión física de tickets | Operación Bazar | Sistema | Esencial | Inspección de arquitectura y dependencias |
 | `RF-16` | Exportación de ticket digital a PDF sencillo con fecha/hora | Operación Bazar | Operador Único | Deseable | Prueba de generación PDF y UAT (`UT-DOM-08`, `UAT-06`) |
 | `RF-17` | Historial de tickets de la sesión activa | Operación Bazar | Operador Único | Esencial | Prueba integración y E2E (`IT-DB-08`, `ST-05`) |
-| `RF-18` | Corte y cambio de sesión con limpieza del tablero activo | Control Financiero | Operador Único | Esencial | Prueba integración corte de sesión (`IT-DB-08`) |
-| `RF-19` | Balance final excluyendo Transferencia y Terminal de caja física | Control Financiero | Sistema / Operador | Esencial | Prueba de balance en corte (`cash` vs `transfer` vs `terminal 5 %` + `physical_cash_gross_cents`) |
-| `RF-20` | Ingreso bruto, utilidad bruta y ganancia neta en corte | Control Financiero | Sistema | Esencial | Prueba unitaria/integración (`UT-DOM-02`, `UT-DOM-03`, `IT-DB-08`) |
+| `RF-18` | Corte y cambio de sesión con limpieza del tablero activo y arqueo | Control Financiero | Operador Único | Esencial | Prueba integración corte de sesión (`IT-DB-08`, `IT-DB-15`) |
+| `RF-19` | Balance final excluyendo Transferencia, Terminal y fondo de venta física | Control Financiero | Sistema / Operador | Esencial | Prueba de balance en corte (`cash` vs `transfer` vs `terminal` + `physical_cash_gross_cents` + `expected_physical_cash_cents`) |
+| `RF-20` | Ingreso bruto, utilidad bruta y ganancia neta en corte | Control Financiero | Sistema | Esencial | Prueba unitaria/integración (`UT-DOM-02`, `UT-DOM-03`, `UT-DOM-11`, `IT-DB-08`, `IT-DB-15`) |
 | `RF-21` | Salvaguarda de sesiones anteriores por mínimo 2 meses (ISO-8601 UTC) | Memoria Archivada | Sistema | Esencial | Prueba integración (`retention_expires_at = closed_at + 60 días` ISO UTC) |
 | `RF-22` | Consulta detallada de tickets de sesiones archivadas | Memoria Archivada | Operador Único | Esencial | Prueba integración de lectura en `work_sessions` cerradas (`ST-06`) |
 | `RF-23` | Borrado manual controlado (doble confirmación < 60 días) y compactación | Memoria Archivada | Operador Único | Esencial | Prueba integración (`DELETE work_sessions` + `incremental_vacuum` + stock intacto) |
@@ -891,6 +937,9 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `RF-32` | Catálogo local de promociones y ofertas configurables | Promociones y Descuentos | Operador Único | Esencial | Prueba dominio/integración (`INVALID_PROMOTION_RULE`, `IT-DB-14`) |
 | `RF-33` | Evaluación automática de ofertas y descuentos táctiles de la casa/cortesías | Promociones y Descuentos | Sistema / Operador | Esencial | Prueba dominio/UI/E2E (`UT-PROMO-01..06`, `IT-DB-14`, `ST-08`) |
 | `RF-34` | Trazabilidad congelada de descuentos en ticket, PDF y corte (`total_discount_cents`) | Control Financiero | Sistema | Esencial | Prueba integración/PDF (`UT-DOM-08`, `IT-DB-14`, `ST-08`) |
+| `RF-35` | Configuración variable de comisiones (`% + cuota fija + IVA`) con snapshot | Configuración Financiera | Operador Único | Esencial | Prueba unitaria/integración (`UT-DOM-11`, `IT-DB-15`) |
+| `RF-36` | Asistentes offline de cobro en caja (cambio, QR transferencia y copiar monto) | Operación Bazar | Operador Único | Esencial | Prueba unitaria/UI y UAT (`UT-DOM-11`, `UT-UI-04`, `UAT-10`) |
+| `RF-37` | Fondo inicial de caja (`opening_cash_float_cents`) y arqueo al corte | Control Financiero | Operador Único | Esencial | Prueba integración y UAT (`IT-DB-15`, `UAT-10`) |
 | `RNF-01` | Operación 100 % Offline-First real | Resiliencia Offline | Sistema | Esencial | Prueba UAT en Modo Avión real (`UAT-03`) |
 | `RNF-02` | Optimización de consumo de memoria RAM (`<= 150 MB`) | Desempeño y Recursos | Sistema | Esencial | Perfilado de memoria con `2,000` productos |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum` incremental, sin BLOBs) | Desempeño y Recursos | Sistema | Esencial | Inspección DDL 3FN, tamaño miniaturas (`< 30 KB`) y liberación tras purga |

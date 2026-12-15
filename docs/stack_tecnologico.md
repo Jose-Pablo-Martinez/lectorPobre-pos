@@ -1,6 +1,6 @@
 # Stack Tecnológico y Arquitectura Base
 
-> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.3 / BD SQL 3FN v2.3 / Arquitectura v2.3)*  
+> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.5 / BD SQL 3FN v2.5 / Arquitectura v2.5)*  
 > **Enfoque Fase 1 (Prioridad):** Mobile-First & Touch-First (Android Smartphones + XPPen Magic Drawing Pad / Magic Note Pad)  
 > **Enfoque Fase 2 (Escalabilidad preparada):** Escritorio PC (Windows / macOS / Linux) sin reescritura de dominio ni UI  
 > **Distribución:** Instalador nativo `.apk` firmado localmente (sin Google Play Store)  
@@ -10,7 +10,7 @@
 
 ## 1. Filosofía del Proyecto y Prioridades
 
-1. **Mobile-First y Ergonomía Táctil (Prioridad Absoluta):** La aplicación está diseñada para operar de pie, con una sola mano en celular o con lápiz/dedo sobre la tableta **XPPen** en entornos de alta actividad (bazares y funciones de lucha libre).
+1. **Mobile-First y Ergonomía Táctil (Prioridad Absoluta):** La aplicación está diseñada para operar de pie, con una sola mano en celular o con lápiz/dedo sobre la tableta **XPPen** en entornos de alta actividad (bazares y funciones de lucha libre), apoyada por asistentes táctiles offline en caja (calculadora de cambio, datos/QR de transferencia y copiar monto para apps NFC externas sin pasarela PCI).
 2. **Offline-First Real:** Cero dependencia de internet durante la operación. Toda consulta de catálogo, registro de venta y descuento de existencias ocurre localmente en milisegundos.
 3. **Puente Desacoplado hacia la Web NoSQL:** La página web conserva siempre la fuente de verdad de precios y catálogo publicado. El POS agiliza el control local de existencias (ventas presenciales, entradas de mercancía, envíos a terceros e importación CSV `set`/`delta`) y exporta mediante contratos estrictos en **CSV UTF-8 (`P6.5-C` v2, modo `set`)** el stock actualizado únicamente de productos y variantes sincronizados con la web (`web_sync`, excluyendo piezas exclusivas de bazar `pos_only`; no existen piezas defectuosas en inventario).
 4. **Escalabilidad a PC sin Deuda Técnica:** El soporte de escritorio queda **descartado del alcance inicial**, pero la arquitectura aísla toda dependencia móvil detrás de interfaces TypeScript para habilitar una compilación nativa de PC en una fase posterior sin refactorizar la lógica de negocio ni las vistas.
@@ -80,7 +80,7 @@
 
 | Capa | Tecnología / Estándar | Decisiones obligatorias |
 | :--- | :--- | :--- |
-| **Motor Relacional** | **SQLite 3** | Archivo único local sin servidor. Obligatorio ejecutar `PRAGMA foreign_keys = ON;` en cada apertura de conexión. |
+| **Motor Relacional** | **SQLite 3** | Archivo único local sin servidor (**24 tablas** en 3FN, **3 vistas**, **3 triggers**). Obligatorio ejecutar `PRAGMA foreign_keys = ON;` en cada apertura de conexión. |
 | **Versionado de Esquema** | **Migraciones SQL secuenciales** (`PRAGMA user_version`) | Archivos numerados (`001_initial_schema.sql`, etc.) para actualizar la estructura en futuros `.apk` sin perder el historial de ventas. |
 | **Motor CSV** | **PapaParse** (`papaparse` + `@types/papaparse`) | Serialización y parseo robusto en UTF-8 (manejo seguro de acentos, comillas y comas en nombres de productos y variantes). |
 | **Precisión Monetaria** | **Enteros en centavos (`INTEGER`)** o enteros validados en MXN | Elimina imprecisiones de punto flotante en cortes de caja y reportes de evento. |
@@ -127,9 +127,9 @@ Aunque la compilación de escritorio no forma parte de la Fase 1, el stack y la 
 
     src/
     ├── core/
-    │   ├── domain/            # Modelos puros (Product, ProductVariant, VariantAttribute, WorkSession, Ticket, SessionCut, Kardex, AppErrorCode)
-    │   ├── services/          # Funciones puras (cálculo de stock, validadores, PapaParse CSV P6.5-C v2, PDF)
-    │   └── ports/             # Contratos (IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter)
+    │   ├── domain/            # Modelos puros (Product, ProductVariant, Promotion, WorkSession, Ticket, SessionCut, Kardex, AppErrorCode)
+    │   ├── services/          # Funciones puras (money.ts, promotionEngine.ts, cutCalculator.ts, PapaParse CSV P6.5-C v2, PDFs)
+    │   └── ports/             # Contratos (IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter, IClock)
     ├── platform/
     │   ├── capacitor/         # Adaptadores reales para Android y XPPen (Fase 1)
     │   ├── web/               # Adaptadores en memoria/navegador para dev en Antigravity y Vitest
@@ -138,12 +138,12 @@ Aunque la compilación de escritorio no forma parte de la Fase 1, el stack y la 
     │   ├── migrations/        # Scripts SQL versionados (001_initial_schema.sql, PRAGMA user_version)
     │   └── repositories/      # Implementación SQL parametrizada usando IDatabaseAdapter
     ├── modules/
-    │   ├── pos/               # Venta rápida táctil y multi-ticket
-    │   ├── inventory/         # Consulta, ajustes de stock, notas de entrada, variantes y semáforo de existencias
+    │   ├── pos/               # Venta rápida táctil, multi-ticket, promociones y asistentes de cobro
+    │   ├── inventory/         # Consulta, ajustes de stock, promociones, notas de entrada, variantes y semáforo de existencias
     │   ├── partners/          # Puntos de venta terceros (consignación, compra en firme, devoluciones y liquidaciones)
-    │   ├── sessions/          # Historial de tickets, cortes por sesión y retención 2 meses
+    │   ├── sessions/          # Historial de tickets, fondo inicial/arqueo, cortes por sesión y retención 2 meses
     │   ├── csv-sync/          # Importación Dry-Run (set/delta) y exportación P6.5-C v2
-    │   └── settings/          # Modo Demo, respaldos locales y configuración
+    │   └── settings/          # Comisiones configurables, datos/QR transferencia, Modo Demo y respaldos locales
     ├── shared/
     │   ├── components/        # Botones táctiles, badges de stock, BottomSheet
     │   └── utils/             # Formateadores de MXN y fechas
