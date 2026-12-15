@@ -86,14 +86,17 @@ jobs:
             exit 1
           fi
 
-      - name: TypeScript typecheck (vue-tsc)
-        run: pnpm exec vue-tsc --noEmit
+      - name: TypeScript typecheck (app + node configs)
+        run: pnpm run typecheck
 
       - name: ESLint check
         run: pnpm lint
 
       - name: Run tests with coverage
         run: pnpm run test:coverage
+
+      - name: Verify SQLite schema script
+        run: pnpm run db:verify
 
       - name: Build production bundle
         run: pnpm build
@@ -132,28 +135,44 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease
 
-      - name: Sign Release APK
-        if: vars.USE_SIGNED_RELEASE == 'true'
-        id: sign_app
-        uses: r0adkll/sign-android-release@349ebdef58775b1e0d8099458af0816dc79b6407 # v1
-        with:
-          releaseDirectory: android/app/build/outputs/apk/release
-          signingKeyBase64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          alias: ${{ secrets.ANDROID_KEY_ALIAS }}
-          keyStorePassword: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          keyPassword: ${{ secrets.ANDROID_KEY_PASSWORD }}
-
-      - name: Rename Signed APK
+      - name: Sign & Verify Release APK (zipalign + apksigner)
         if: vars.USE_SIGNED_RELEASE == 'true'
         env:
           TAG_NAME: ${{ github.ref_name }}
-          SIGNED_APK: ${{ steps.sign_app.outputs.signedReleaseFile }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -z "${SIGNED_APK}" ] || [ ! -f "${SIGNED_APK}" ]; then
-            echo "Error: no se encontró el APK firmado en '${SIGNED_APK}'." >&2
+          KEYSTORE_FILE="${RUNNER_TEMP}/release.keystore"
+          trap 'rm -f "${KEYSTORE_FILE}"' EXIT
+          printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${KEYSTORE_FILE}"
+          chmod 600 "${KEYSTORE_FILE}"
+
+          BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          if [ -z "${BUILD_TOOLS_DIR}" ] || [ ! -x "${BUILD_TOOLS_DIR}/apksigner" ] || [ ! -x "${BUILD_TOOLS_DIR}/zipalign" ]; then
+            echo "Error: no se encontraron zipalign y apksigner en ${ANDROID_HOME}/build-tools." >&2
             exit 1
           fi
-          cp "${SIGNED_APK}" "lectorpobre-pos-${TAG_NAME}.apk"
+
+          UNSIGNED_APK="$(find android/app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | head -n 1)"
+          if [ -z "${UNSIGNED_APK}" ] || [ ! -f "${UNSIGNED_APK}" ]; then
+            echo "Error: no se encontró el APK release sin firmar en android/app/build/outputs/apk/release." >&2
+            exit 1
+          fi
+
+          ALIGNED_APK="${RUNNER_TEMP}/aligned-release.apk"
+          SIGNED_APK="lectorpobre-pos-${TAG_NAME}.apk"
+          "${BUILD_TOOLS_DIR}/zipalign" -p -f 4 "${UNSIGNED_APK}" "${ALIGNED_APK}"
+          "${BUILD_TOOLS_DIR}/apksigner" sign \
+            --ks "${KEYSTORE_FILE}" \
+            --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --out "${SIGNED_APK}" \
+            "${ALIGNED_APK}"
+          "${BUILD_TOOLS_DIR}/apksigner" verify "${SIGNED_APK}"
+          rm -f "${ALIGNED_APK}"
 
       - name: Generate SHA256 Checksum
         run: sha256sum lectorpobre-pos-*.apk > SHA256SUMS.txt
