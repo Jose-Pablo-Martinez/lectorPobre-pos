@@ -1,7 +1,7 @@
 /**
  * @file Verificación programática del esquema SQLite 3 (3FN) contra better-sqlite3 real.
  * @description Valida orden de pragmas (auto_vacuum = INCREMENTAL antes de WAL y fuera de
- * transacción), foreign_keys = ON, exactamente 24 tablas, 3 vistas, 3 triggers,
+ * transacción), foreign_keys = ON, exactamente 25 tablas, 3 vistas, 3 triggers,
  * user_version >= 1 y PRAGMA integrity_check.
  * @satisfies RNF-03, RNF-07
  */
@@ -32,6 +32,7 @@ export const EXPECTED_TABLES = Object.freeze([
   'work_sessions',
   'tickets',
   'ticket_items',
+  'ticket_payments',
   'promotions',
   'promotion_targets',
   'ticket_discounts',
