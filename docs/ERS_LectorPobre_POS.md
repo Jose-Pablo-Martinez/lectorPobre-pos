@@ -5,9 +5,9 @@
 |---|---|
 | **Estándar de Referencia** | IEEE Std 830-1998 / ISO/IEC/IEEE 29148:2018 |
 | **Sistema** | Aplicación Offline de Control de Inventario y Punto de Venta (`lectorpobre-pos`) |
-| **Versión** | 1.3 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
-| **Fecha** | 10 de diciembre de 2026 |
-| **Ámbito** | Gestión offline de catálogo local, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
+| **Versión** | 1.4 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, Motor de Promociones/Ofertas y Descuentos en Caja, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
+| **Fecha** | 15 de diciembre de 2026 |
+| **Ámbito** | Gestión offline de catálogo local, motor local de promociones/ofertas y descuentos de la casa/cortesías al cobrar, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
 
 ---
 
@@ -34,6 +34,7 @@
    - 3.4 Sesiones, Corte, Balance Financiero e Historial Archivado (`RF-17` a `RF-23`)
    - 3.5 Respaldos, Modo Demo y Acceso Local (`RF-24` a `RF-27`)
    - 3.6 Control de Entradas de Mercancía y Puntos de Venta de Terceros (`RF-28` a `RF-31`)
+   - 3.7 Motor de Promociones, Ofertas y Descuentos en Caja (`RF-32` a `RF-34`)
 4. [Requisitos No Funcionales (RNF)](#4-requisitos-no-funcionales-rnf) (`RNF-01` a `RNF-10`)
 5. [Requisitos de Atributos de Calidad (RC — ISO/IEC 25010 & IHC)](#5-requisitos-de-atributos-de-calidad-rc--isoiec-25010--ihc) (`RC-01` a `RC-07`)
 6. [Matriz de Trazabilidad de Requisitos (1 a 1)](#6-matriz-de-trazabilidad-de-requisitos-1-a-1)
@@ -54,7 +55,7 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 2. Diferenciación entre artículos del catálogo web (`web_sync`) y artículos exclusivos de operación POS (`pos_only`), exportando CSV únicamente de los primeros (por variante/unidad vendible) para que el Panel de Control web (`P6.5-C`) actualice existencias automáticamente.
 3. Control cronológico de **entradas de mercancía** (notas de entrada/reposición con folio, fecha/hora exacta y comprobante PDF sencillo) y **puntos de venta de terceros / aliados comerciales** (operando bajo **consignación** —como *Casa Esmeralda*— o **compra en firme**, descontando el stock local al enviar para no sobrevender en línea, registrando devoluciones, liquidaciones de consignación con comisión pactada, estado de pago, notas de remisión/devolución/liquidación en PDF sencillo y reporte independiente fuera de los cortes de caja).
 4. Selector visual de artículos con búsqueda difusa (incluyendo variantes/SKUs), filtrado por categorías/subcategorías y vista previa de imagen optimizada en caché (con herencia de miniatura cuando la variante no tiene foto propia), sin buscador libre dentro del ticket.
-5. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), confirmación con selección de método de pago (Efectivo, Transferencia o Terminal (Tarjeta) con 5 % de comisión por defecto), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
+5. Operación simultánea de múltiples tickets en borrador (soportando agregar distintas variantes del mismo producto padre en un mismo ticket), evaluación automática y manual de promociones locales (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) más descuentos manuales de la casa y cortesías al cobrar con desglose congelado en ticket, PDF y corte, confirmación con selección de método de pago (Efectivo, Transferencia o Terminal (Tarjeta) con 5 % de comisión por defecto), cancelación con decisión explícita de restaurar o no el stock, y exportación de ticket digital a PDF sencillo.
 6. Cierre/corte de sesión con cálculo de balance bruto por tipo de pago (excluyendo Transferencia y Terminal (Tarjeta) de la venta bruta física en caja), ingreso bruto, utilidad bruta antes de comisión y ganancia neta por costo de producción, salvaguardando sesiones cerradas durante al menos dos meses en memoria archivada independiente con purga manual.
 7. Respaldo íntegro de la base de datos con un solo botón y Modo Demo aislado para demostración pública.
 
@@ -84,6 +85,8 @@ El presente documento especifica de manera formal, completa, atómica y verifica
 | **Punto de Venta Tercero / Aliado Comercial** | Tienda o colaborador externo que comercializa piezas de Lector Pobre (ej. *Casa Esmeralda*) bajo esquema de **consignación** (`consignment`), **compra en firme** (`wholesale`) o ambos (`both`). |
 | **Consignación vs. Compra en Firme** | En **consignación**, el aliado recibe mercancía en resguardo conservando saldo vivo por variante (`v_partner_consignment_stock`), puede devolver piezas no vendidas y paga periódicamente lo vendido descontando su comisión pactada (`bps`) mediante una **Liquidación**. En **compra en firme**, la mercancía sale definitivamente al aliado contra un estado de cobro (`pending` → `paid`) sin devoluciones de consignación. |
 | **Liquidación de Consignación** | Registro contable periódico por aliado en consignación que descuenta del saldo en consignación las unidades vendidas por el tercero, calcula venta bruta, comisión del aliado (`bps`), pago neto recibido, costo de producción y ganancia neta, y emite un comprobante PDF sin alterar la caja física del bazar. |
+| **Promoción / Oferta Local** | Regla promocional configurable offline en SQLite (`promotions` + `promotion_targets`) de tipo `bundle_price` (ej. *3 stickers por \$50*), `buy_x_get_y` (ej. *2x1* o *3x2*), `percent_off`, `fixed_amount_off` o `combo`, con prioridad, apilamiento y vigencia opcional; exclusiva del POS (nunca se exporta en CSV `P6.5-C`). |
+| **Descuento de la Casa / Cortesía** | Rebaja manual aplicada en caja al ticket completo o a un renglón específico (`ticket_item_id`) por monto fijo (`$ MXN`), porcentaje (`%`) o cortesía al `100 %` (total `$0.00`), con motivo opcional y trazabilidad congelada en `ticket_discounts`. |
 | **IHC** | Interacción Humano-Computadora (ergonomía táctil, claridad cognitiva, prevención de errores). |
 
 ### 1.4 Referencias Normativas
@@ -112,8 +115,8 @@ La **Sección 2** describe el contexto del sistema, el perfil de usuario único 
 2. Control cronológico de entradas de mercancía y gestión integral de puntos de venta de terceros (consignación, compra en firme, devoluciones, liquidaciones y exportación a PDF sencillo), totalmente independiente de los cortes de caja de eventos.
 3. Exportación CSV compatible con `P6.5-C` restringida a productos vinculados a la web (`web_sync`).
 4. Búsqueda difusa y navegación por categorías/subcategorías (`AND`) con selector visual e imagen optimizada en caché.
-5. Gestión concurrente de múltiples tickets activos con fecha/hora, adición en lote y edición libre antes de confirmar.
-6. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` 5 %), cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
+5. Gestión concurrente de múltiples tickets activos con fecha/hora, adición en lote, evaluación automática de promociones y aplicación táctil de descuentos de la casa/cortesías, y edición libre antes de confirmar.
+6. Confirmación atómica con selección de método de pago (`Efectivo`, `Transferencia`, `Terminal (Tarjeta)` 5 %), congelamiento del desglose de promociones/descuentos, cancelación con recuperación opcional de stock y exportación digital a PDF sencillo.
 7. Corte de sesión con desglose por método de pago, balance físico sin transferencia ni terminal, ingreso bruto / utilidad bruta / ganancia neta, retención mínima de 2 meses en memoria archivada y respaldo en un solo botón.
 
 ### 2.3 Clases y Características de Usuarios
@@ -187,7 +190,7 @@ Acepta archivos UTF-8 (delimitador `,` o `;`, con remoción de BOM, `<= 1 MB`, `
 #### 2.7.3 Formato de Documentos Digitales en PDF Sencillo (Tickets, Entradas y Terceros)
 
 Generador local offline en formato A4/carta o nota ligera para tres familias documentales (siempre con fecha/hora exacta, folio único, detalle por producto + etiqueta de variante, leyendas informativas sin validez fiscal y envío por hoja nativa *Compartir*):
-1. **Ticket digital de venta (`RF-16`):** nombre del estudio (*Lector Pobre*), folio del ticket, fecha y hora exacta de creación/confirmación, tabla de artículos (cantidad, nombre + variante, precio unitario, subtotal), descuento si aplica, total, método de pago informativo y nota *"Comprobante informativo sin validez fiscal"*.
+1. **Ticket digital de venta (`RF-16`):** nombre del estudio (*Lector Pobre*), folio del ticket, fecha y hora exacta de creación/confirmación, tabla de artículos (cantidad, nombre + variante, precio unitario, subtotal), desglose de promociones y descuentos aplicados (etiqueta y monto) si existen, total, método de pago informativo y nota *"Comprobante informativo sin validez fiscal"*.
 2. **Nota de Entrada de Mercancía (`RF-28`):** folio `ENT-...`, fecha y hora de recepción, origen (`Captura manual` o `Importación CSV delta`), tabla de variantes recibidas (SKU, producto + variante, piezas entrantes `+N`, stock resultante) y notas.
 3. **Documentos de Puntos de Venta de Terceros (`RF-29`, `RF-30`):** **Nota de Remisión / Consignación**, **Nota de Venta Compra en Firme**, **Nota de Devolución de Tercero** y **Comprobante de Liquidación de Consignación** (`REM-...` / `LIQ-...`), incluyendo datos del aliado comercial (ej. *Casa Esmeralda*), modelo (`Consignación` / `Compra en firme`), detalle de piezas/precios sugeridos, estado de cobro o desglose de venta bruta, comisión pactada y pago neto.
 
@@ -204,7 +207,9 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `TICKET_NOT_EDITABLE` | Intento de modificar o vaciar ítems de un ticket ya `CONFIRMED` o `CANCELLED`. |
 | `EMPTY_TICKET` | Intento de confirmar o exportar a PDF un ticket sin renglones activos. |
 | `EMPTY_INVENTORY_NOTE` | Intento de confirmar o exportar a PDF una nota de entrada, envío a tercero, devolución o liquidación sin renglones válidos (`quantity > 0`). |
-| `INVALID_AMOUNT` | Cantidad, costo o descuento inválido (incluye `discount_cents > subtotal_cents` al confirmar). |
+| `INVALID_AMOUNT` | Cantidad, costo o descuento inválido (incluye `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents` al confirmar). |
+| `PROMOTION_NOT_FOUND` | Identificador de promoción/oferta (`promotion_id`) inexistente o inactivo al editar o aplicar manualmente. |
+| `INVALID_PROMOTION_RULE` | Regla de promoción inválida (p. ej. `pay_qty >= buy_qty`, vigencia invertida `ends_at < starts_at`, parámetros faltantes para `promo_type` o `combo` sin objetivos válidos). |
 | `SESSION_ALREADY_CLOSED` | Intento de confirmar tickets o emitir corte sobre una sesión previamente cerrada. |
 | `INVALID_CSV_FORMAT` | Archivo binario, bytes nulos `\x00`, UTF-8 inválido o estructura de columnas inconsistente. |
 | `INVALID_CSV_HEADER` | Ausencia de columnas obligatorias (`sanity_id`/`sku`, `stock` o `nombre` en altas nuevas). |
@@ -378,10 +383,10 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Gestión de Tickets |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Sistema (Control Financiero) |
-| **Especificación** | Mientras el ticket permanezca en Borrador (`DRAFT`), `v_ticket_totals` calculará en tiempo real el subtotal, descuento opcional y total utilizando los precios y costos vigentes rescatados del catálogo (`product_variants`); al confirmar, se validará `discount_cents <= subtotal_cents` (rechazando excesos con `INVALID_AMOUNT`) y se congelarán `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot` y `unit_cost_cents_snapshot` en `ticket_items`. |
+| **Especificación** | Mientras el ticket permanezca en Borrador (`DRAFT`), `v_ticket_totals` calculará en tiempo real el subtotal, la suma de descuentos/promociones registrados en `ticket_discounts` (`applied_amount_cents`) y el total utilizando los precios y costos vigentes rescatados del catálogo (`product_variants`); al confirmar, se validará `SUM(ticket_discounts.applied_amount_cents) <= subtotal_cents` (rechazando excesos con `INVALID_AMOUNT`) y se congelarán `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot` y `unit_cost_cents_snapshot` en `ticket_items` junto con los registros congelados de `ticket_discounts`. |
 | **Precondiciones** | Cada variante/artículo cuenta con precio unitario y costo de producción definidos (`>= 0`). |
-| **Postcondiciones** | Los cambios de catálogo previos a confirmar actualizan el borrador en vivo, mientras que los tickets confirmados quedan inmutables frente a futuros cambios de precio/costo o etiqueta. |
-| **Criterio de Verificación** | Confirmar un ticket con producto a `$100.00`, cambiar luego su precio en catálogo a `$150.00` y comprobar que el ticket confirmado conserva `$100.00`, y rechazar confirmación si `discount_cents > subtotal_cents`. |
+| **Postcondiciones** | Los cambios de catálogo previos a confirmar actualizan el borrador en vivo, mientras que los tickets confirmados quedan inmutables frente a futuros cambios de precio/costo, etiqueta o reglas de promoción. |
+| **Criterio de Verificación** | Confirmar un ticket con producto a `$100.00`, cambiar luego su precio en catálogo a `$150.00` y comprobar que el ticket confirmado conserva `$100.00`, y rechazar confirmación si `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents`. |
 
 #### `RF-13` — Confirmación de ticket con método de pago (sin pasarela bancaria)
 | Atributo | Especificación |
@@ -392,7 +397,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Operador Único Local (Operación Bazar) |
 | **Especificación** | El sistema deberá permitir confirmar un ticket en borrador con al menos 1 artículo (rechazando vacíos con `EMPTY_TICKET`) exigiendo seleccionar el método de pago únicamente para registro contable del balance final (**Efectivo** `cash`, **Transferencia** `transfer` o **Terminal (Tarjeta)** `terminal` con comisión del **5 %** / `500 bps` por defecto), ejecutando dentro de una transacción ACID el descuento de stock en `product_variants`, el registro en kardex (`ticket_sale`, por `variant_id`) y el guardado de `confirmed_at`. No se procesará ningún cobro electrónico real. |
-| **Precondiciones** | El ticket está en `DRAFT`, contiene `>= 1` ítem, `discount_cents <= subtotal_cents` y todos los ítems cuentan con stock suficiente en `product_variants`. |
+| **Precondiciones** | El ticket está en `DRAFT`, contiene `>= 1` ítem, `SUM(ticket_discounts.applied_amount_cents) <= subtotal_cents` (admitiendo cortesía al `100 %` con total `$0.00`) y todos los ítems cuentan con stock suficiente en `product_variants`. |
 | **Postcondiciones** | El ticket pasa a `CONFIRMED` con su método de pago y comisión registrada; si falla cualquier ítem por stock insuficiente, la transacción revierte por completo (`ROLLBACK`). |
 | **Criterio de Verificación** | Confirmar ticket con 2 artículos pagado con Terminal (Tarjeta) verificando descuento atómico de ambos stocks y registro de `applied_commission_bps = 500`. |
 
@@ -486,7 +491,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Categoría** | Sesiones y Cortes |
 | **Prioridad** | Esencial |
 | **Actor / Fuente** | Sistema (Control Financiero) |
-| **Especificación** | El sistema deberá calcular y presentar en el corte de sesión: (1) el **Ingreso Bruto** (`total_all_methods_gross_cents`: suma de importes cobrados en tickets confirmados de todos los métodos de pago), (2) opcionalmente la **Utilidad Bruta antes de comisión** (`Ingreso Bruto - total_production_cost_cents`), y (3) la **Ganancia Neta** (`net_profit_cents = Ingreso Bruto - total_production_cost_cents - total_commission_cents`), donde `total_production_cost_cents` suma `unit_cost_cents_snapshot * quantity` y `total_commission_cents` suma las comisiones redondeadas por ticket al `5 %` por defecto. |
+| **Especificación** | El sistema deberá calcular y presentar en el corte de sesión: (1) el **Ingreso Bruto** (`total_all_methods_gross_cents`: suma de importes netos de descuento cobrados en tickets confirmados de todos los métodos de pago), (2) opcionalmente la **Utilidad Bruta antes de comisión** (`Ingreso Bruto - total_production_cost_cents`), (3) la **Ganancia Neta** (`net_profit_cents = Ingreso Bruto - total_production_cost_cents - total_commission_cents`), donde `total_production_cost_cents` suma `unit_cost_cents_snapshot * quantity` (incluyendo costo real de piezas entregadas en cortesías) y `total_commission_cents` suma las comisiones redondeadas por ticket al `5 %` por defecto, y (4) de forma informativa, el acumulado `total_discount_cents` (suma de promociones, descuentos de la casa y cortesías otorgadas en la sesión). |
 | **Precondiciones** | La sesión cuenta con tickets confirmados y costos unitarios registrados. |
 | **Postcondiciones** | El operador visualiza sin ambigüedad cuánto ingresó en total, cuánto dejó el producto antes de comisiones y cuál es la utilidad neta real tras descontar costo y comisiones. |
 | **Criterio de Verificación** | Con venta de `$200.00` por Terminal (Tarjeta · comisión `$10.00`) y costo de producción `$70.00`, comprobar **Ingreso Bruto = `$200.00`**, **Utilidad Bruta = `$130.00`** y **Ganancia Neta = `$120.00`**. |
@@ -641,6 +646,49 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | **Precondiciones** | Existen notas de inventario o liquidaciones registradas en SQLite. |
 | **Postcondiciones** | El operador audita en segundos qué entró al stock, qué se entregó a *Casa Esmeralda* u otros puntos de venta, en qué fecha exacta ocurrió y cuánto falta por liquidar o cobrar, sin mezclarse con los reportes de caja de eventos. |
 | **Criterio de Verificación** | Registrar entradas, envíos y liquidaciones en distintas fechas, purgar una sesión archivada de bazar (`RF-23`) y verificar que el reporte cronológico conserva íntegros todos los registros filtrables por fecha y aliado y permite regenerar sus PDFs. |
+
+---
+
+### 3.7 Motor de Promociones, Ofertas y Descuentos en Caja
+
+#### `RF-32` — Catálogo local de promociones y ofertas configurables
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-32` |
+| **Nombre** | Administración offline de promociones y ofertas por producto, variante, categoría o combo |
+| **Categoría** | Promociones y Descuentos |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Operador Único Local (Catálogo e Inventario / Caja) |
+| **Especificación** | El sistema deberá permitir crear, editar, activar/desactivar y eliminar reglas promocionales locales almacenadas en `promotions` y `promotion_targets` (3FN), soportando cinco modalidades en centavos MXN (`INTEGER`) y *basis points* (`bps`): **(1) `bundle_price`** (ej. *3 stickers por `$50.00`* mediante `min_qty` y `bundle_price_cents`), **(2) `buy_x_get_y`** (ej. *2x1* o *3x2* mediante `buy_qty` y `pay_qty < buy_qty`), **(3) `percent_off`** (`discount_bps` `1..10000` con `min_qty` o `min_subtotal_cents` opcionales), **(4) `fixed_amount_off`** (`discount_cents > 0`), y **(5) `combo`** (combinación mixta de objetivos con `required_qty` en `promotion_targets` y precio o rebaja fija). Cada promoción declarará alcance (`scope_type`: `all`, `category`, `subcategory`, `product`, `variant`, `combo`), vigencia opcional ISO-8601 UTC (`starts_at`/`ends_at`), `priority`, `is_stackable` e `is_auto_apply`, validando invariantes con `INVALID_PROMOTION_RULE`. Las promociones locales nunca se exportan en el CSV `P6.5-C`. |
+| **Precondiciones** | La regla cumple las restricciones estructurales de su `promo_type`, vigencia coherente (`ends_at >= starts_at` si ambos existen) y objetivos existentes cuando `scope_type != 'all'`. |
+| **Postcondiciones** | La promoción queda persistida en SQLite local disponible de inmediato para evaluación automática o aplicación manual en caja, sin alterar CSV `P6.5-C`. |
+| **Criterio de Verificación** | Crear una promo `bundle_price` (*3 stickers por `$50.00`*), una `buy_x_get_y` (*3x2*) y un `combo` mixto verificando rechazo `INVALID_PROMOTION_RULE` si `pay_qty >= buy_qty` o `ends_at < starts_at`, y confirmar que `P6.5-C` las excluye. |
+
+#### `RF-33` — Evaluación automática de ofertas y aplicación táctil de descuentos de la casa / cortesías al cobrar
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-33` |
+| **Nombre** | Motor determinista de promociones en borrador y controles táctiles de descuento manual al cobrar |
+| **Categoría** | Promociones y Descuentos |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Sistema / Operador Único Local (Operación Bazar) |
+| **Especificación** | Al modificar ítems de un ticket `'draft'`, el motor puro en dominio deberá recalcular de forma determinista (`< 100 ms`) las promociones vigentes con `is_auto_apply = 1` según `priority`, `is_stackable` y alcance (bonificando en `buy_x_get_y` las piezas elegibles de menor precio unitario y aplicando múltiplos completos en `bundle_price` y `combo`), persistiendo al instante los resultados `'auto_promo'` en `ticket_discounts` (`RNF-09`). Adicionalmente, desde el ticket activo o el panel de cobro, el operador deberá contar con controles táctiles (`>= 48×48 px`) para aplicar o retirar sin fricción: **(a) Descuento de la casa** por porcentaje rápido (`5 %`, `10 %`, `15 %`, `20 %` o `%` libre) o monto fijo (`$ MXN`), **(b) Descuento individual por artículo** (`ticket_item_id`), **(c) Promoción manual** (`is_auto_apply = 0`) y **(d) Cortesía al `100 %`** (total `$0.00`), con motivo opcional. El total descontado nunca podrá superar el subtotal (`SUM(applied_amount_cents) <= subtotal_cents` o `INVALID_AMOUNT`) y la comisión terminal (`bps`) se calculará siempre sobre el total final ya descontado. |
+| **Precondiciones** | El ticket está en `DRAFT` y contiene `>= 1` ítem; si se aplica promoción manual, el `promotion_id` existe y está activo (`PROMOTION_NOT_FOUND` en caso contrario). |
+| **Postcondiciones** | `v_ticket_totals` refleja al instante subtotal, suma de `ticket_discounts`, total final y comisión estimada tras cada ajuste. |
+| **Criterio de Verificación** | Agregar 3 stickers de `$20.00` con regla `bundle_price` `$50.00` verificando descuento automático de `$10.00`; añadir luego descuento manual de la casa `10 %` sobre un ticket o cortesía `100 %` verificando rechazo si el total de descuentos supera `subtotal_cents` y comisión terminal calculada sobre el monto final descontado. |
+
+#### `RF-34` — Trazabilidad histórica congelada en ticket, PDF y resumen de corte
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-34` |
+| **Nombre** | Congelamiento inmutable de promociones/descuentos en ticket confirmado, comprobante PDF y corte |
+| **Categoría** | Promociones, Descuentos y Control Financiero |
+| **Prioridad** | Esencial |
+| **Actor / Fuente** | Sistema (Control Financiero) |
+| **Especificación** | Al confirmar un ticket (`DRAFT` → `CONFIRMED`), el sistema deberá congelar en `ticket_discounts` la etiqueta legible (`label_snapshot`), origen (`source_type`), tipo (`discount_kind`), tasa (`discount_bps`), monto aplicado (`applied_amount_cents`), motivo y referencia opcional (`promotion_id` con `ON DELETE SET NULL`), garantizando que ediciones o eliminaciones futuras del catálogo de promociones nunca alteren tickets históricos ni su comprobante PDF (`RF-16`). En el cierre de sesión (`RF-18`, `RF-20`), `session_cuts` consolidará `total_discount_cents` como suma informativa de todos los descuentos y cortesías aplicados en tickets confirmados de la sesión. |
+| **Precondiciones** | Ticket confirmado con una o más filas en `ticket_discounts`. |
+| **Postcondiciones** | El ticket histórico, su PDF regenerable y el corte archivado conservan el desglose exacto de promociones, descuentos de la casa y cortesías otorgadas. |
+| **Criterio de Verificación** | Confirmar un ticket con promo `3x$50` y descuento de la casa, eliminar después la promoción en `promotions` y verificar que el ticket histórico, su PDF y `session_cuts.total_discount_cents` mantienen los montos e historial intactos. |
 
 ---
 
@@ -820,7 +868,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `RF-09` | Operación simultánea de múltiples tickets en borrador | Operación Bazar | Operador Único | Esencial | Prueba multi-ticket con `v_variant_available_stock` (`IT-DB-04`, `ST-01`) |
 | `RF-10` | Adición individual o en lote validada contra stock | Operación Bazar | Operador Único | Esencial | Prueba BVA (`UT-DOM-04`, `ST-01`) |
 | `RF-11` | Eliminación individual y vaciado total de ticket no confirmado | Operación Bazar | Operador Único | Esencial | Prueba store/integración (`UT-UI-01`, `TICKET_NOT_EDITABLE` tras confirmar) |
-| `RF-12` | Rescate de precios web, validación descuento y congelamiento | Control Financiero | Sistema | Esencial | Prueba integración (`v_ticket_totals` en vivo + `INVALID_AMOUNT` + snapshot en `ticket_items`) |
+| `RF-12` | Rescate de precios web, validación de `ticket_discounts` y congelamiento | Control Financiero | Sistema | Esencial | Prueba integración (`v_ticket_totals` en vivo + `INVALID_AMOUNT` + snapshots en `ticket_items` y `ticket_discounts`) |
 | `RF-13` | Confirmación de ticket (`cash`, `transfer`, `terminal` 5 %) | Operación Bazar | Operador Único | Esencial | Prueba ACID (`IT-DB-04`, `IT-DB-05`, `EMPTY_TICKET`, `UAT-01`) |
 | `RF-14` | Cancelación de ticket con decisión de recuperar o no stock | Operación Bazar | Operador Único | Esencial | Prueba integración (`IT-DB-06`: `restoreStock = true` vs `false`) |
 | `RF-15` | Exclusión de impresión física de tickets | Operación Bazar | Sistema | Esencial | Inspección de arquitectura y dependencias |
@@ -840,6 +888,9 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `RF-29` | Catálogo de terceros, envíos/devoluciones (consignación y firme) y remisión PDF | Puntos de Venta Terceros | Operador Único | Esencial | Prueba integración (`IT-DB-13`), PDF (`UT-DOM-10`), `ST-07` y `UAT-09` |
 | `RF-30` | Saldo en consignación (`v_partner_consignment_stock`), liquidación y pago firme | Control Financiero Aliados | Operador / Sistema | Esencial | Prueba dominio/integración (`UT-DOM-09`, `IT-DB-13`) y E2E (`ST-07`) |
 | `RF-31` | Reporte cronológico independiente de entradas y terceros fuera de cortes | Reportes Inventario | Operador Único | Esencial | Prueba integración/aislamiento (`IT-DB-12`, `IT-DB-13`) y E2E (`ST-07`) |
+| `RF-32` | Catálogo local de promociones y ofertas configurables | Promociones y Descuentos | Operador Único | Esencial | Prueba dominio/integración (`INVALID_PROMOTION_RULE`, `IT-DB-14`) |
+| `RF-33` | Evaluación automática de ofertas y descuentos táctiles de la casa/cortesías | Promociones y Descuentos | Sistema / Operador | Esencial | Prueba dominio/UI/E2E (`UT-PROMO-01..06`, `IT-DB-14`, `ST-08`) |
+| `RF-34` | Trazabilidad congelada de descuentos en ticket, PDF y corte (`total_discount_cents`) | Control Financiero | Sistema | Esencial | Prueba integración/PDF (`UT-DOM-08`, `IT-DB-14`, `ST-08`) |
 | `RNF-01` | Operación 100 % Offline-First real | Resiliencia Offline | Sistema | Esencial | Prueba UAT en Modo Avión real (`UAT-03`) |
 | `RNF-02` | Optimización de consumo de memoria RAM (`<= 150 MB`) | Desempeño y Recursos | Sistema | Esencial | Perfilado de memoria con `2,000` productos |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum` incremental, sin BLOBs) | Desempeño y Recursos | Sistema | Esencial | Inspección DDL 3FN, tamaño miniaturas (`< 30 KB`) y liberación tras purga |
