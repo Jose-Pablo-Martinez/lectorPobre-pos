@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlertTriangle, Store } from 'lucide-vue-next';
+import { AlertTriangle, Store } from '@lucide/vue';
 import { computed } from 'vue';
 import { RouterView } from 'vue-router';
 import { readEnvConfig, type AppEnvConfig } from '@/shared/utils/envConfig';
