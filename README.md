@@ -38,7 +38,7 @@ While the online catalog remains the commercial source of truth for published pr
 | ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat&logo=tailwindcss&logoColor=white) | 3.x | Mobile-first responsive utilities (`360×800` phone layout → `768–1279px` XPPen Split View) |
 | **Pinia** | 2.x | Lightweight typed state for offline catalog, concurrent multi-tickets, active work session, and CSV sync |
 | **Vue Router** | 4.x | Instant view switching via Bottom Tab Bar (phone) and Navigation Rail (tablet) |
-| **Lucide Vue Next** | — | Crisp iconography consistent with the LectorPobre web catalog |
+| **@lucide/vue** | 1.x | Crisp iconography consistent with the LectorPobre web catalog |
 
 #### Native Android Runtime & Device Hardware
 | Technology | Purpose |
@@ -316,7 +316,7 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 | ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?style=flat&logo=tailwindcss&logoColor=white) | 3.x | Utilidades responsivas *mobile-first* (`360×800` celular → `768–1279px` XPPen Split View) |
 | **Pinia** | 2.x | Estado tipado para catálogo offline, multi-tickets concurrentes, sesión activa y sincronización CSV |
 | **Vue Router** | 4.x | Navegación instantánea vía barra inferior (*Bottom Tab Bar*) y riel lateral en tableta |
-| **Lucide Vue Next** | — | Iconografía limpia coherente con el catálogo web de LectorPobre |
+| **@lucide/vue** | 1.x | Iconografía limpia coherente con el catálogo web de LectorPobre |
 
 #### Runtime Nativo Android y Hardware
 | Tecnología | Propósito |

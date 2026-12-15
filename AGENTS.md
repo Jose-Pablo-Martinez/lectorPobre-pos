@@ -61,7 +61,7 @@ Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicame
 - **UI/UX Mobile-First + Tabletas XPPen + WCAG 2.2 AA (`RC-01`..`RC-07`):**
   - Diseña primero para smartphone (`360×800 px`, *Bottom Tab Bar* y *Bottom Sheet* en Zona del Pulgar) → Tableta XPPen (`768–1279 px`, *Navigation Rail* + *Split View* para dedo y lápiz óptico).
   - Objetivos táctiles mínimos `>= 48×48 px` (`min-h-12 min-w-12`), CTAs primarios de cobro `>= 56 px`, separación `>= 8 px` entre controles densos y `>= 12 px` frente a acciones destructivas (con confirmación modal explícita `RC-03`).
-  - Tipografía numérica con **`tabular-nums`** en todo precio/importe `$ MXN`, contraste `>= 4.5:1`, safe areas Android (`env(safe-area-inset-*)`), estados multimodales (texto + icono Lucide + color) y **cero emojis en UI (solo `lucide-vue-next`)** — aplicar obligatoriamente la skill `pos-ui-ux-quality` (`.agents/skills/pos-ui-ux-quality/SKILL.md`) en cualquier cambio de UI.
+  - Tipografía numérica con **`tabular-nums`** en todo precio/importe `$ MXN`, contraste `>= 4.5:1`, safe areas Android (`env(safe-area-inset-*)`), estados multimodales (texto + icono Lucide + color) y **cero emojis en UI (solo `@lucide/vue`)** — aplicar obligatoriamente la skill `pos-ui-ux-quality` (`.agents/skills/pos-ui-ux-quality/SKILL.md`) en cualquier cambio de UI.
 - **ESLint 9+ Flat Config:** usar `eslint.config.*` (nunca `.eslintrc.*`) manteniendo `no-restricted-imports` activo sobre la frontera hexagonal.
 
 ---

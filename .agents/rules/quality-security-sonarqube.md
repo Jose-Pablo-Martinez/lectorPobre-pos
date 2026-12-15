@@ -50,4 +50,4 @@ Aplica estas reglas en cualquier creación, edición o refactorización de códi
 
 - **Adaptabilidad:** Mobile-First (`360×800 px`, *Bottom Tab Bar* + *Bottom Sheet* en Zona del Pulgar) → Tableta XPPen (`768–1279 px`, *Navigation Rail* + *Split View* para dedo y stylus).
 - **Ergonomía e IHC:** targets `>= 48×48 px` (`min-h-12 min-w-12`), CTAs primarios de cobro `>= 56 px`, separación `>= 8 px` entre botones densos y `>= 12 px` frente a acciones destructivas, `tabular-nums` en todo importe `$ MXN`, confirmaciones modales (`RC-03`) y hápticos (`IDeviceFeedbackAdapter`).
-- **Invariantes de interfaz:** **cero emojis** (solo `lucide-vue-next`), contraste `>= 4.5:1`, estados multimodales (texto + icono + color), `env(safe-area-inset-*)`, prohibido buscador dentro del ticket activo (`RF-07`) y banner `"MODO DEMO — Datos ficticios"` persistente en todas las rutas (`RC-07`).
+- **Invariantes de interfaz:** **cero emojis** (solo `@lucide/vue`), contraste `>= 4.5:1`, estados multimodales (texto + icono + color), `env(safe-area-inset-*)`, prohibido buscador dentro del ticket activo (`RF-07`) y banner `"MODO DEMO — Datos ficticios"` persistente en todas las rutas (`RC-07`).

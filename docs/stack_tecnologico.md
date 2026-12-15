@@ -60,7 +60,7 @@
 | **Lenguaje** | **TypeScript** (Modo estricto: `strict`, `noUncheckedIndexedAccess`) | Garantiza integridad en contratos de inventario y parseo CSV; facilita compartir tipos con el futuro panel admin web. |
 | **Empaquetador** | **Vite** | Arranque instantáneo y builds optimizados para reducir el peso final del `.apk`. |
 | **Estilos** | **Tailwind CSS** | Utilidades *mobile-first* nativas (`sm:`, `md:`, `lg:`) ideales para adaptar la misma UI de celular vertical a tableta XPPen horizontal. |
-| **Iconografía** | **Lucide Vue Next** | Consistencia visual con los íconos ya utilizados en el sitio web institucional; trazos limpios y legibles en pantalla táctil. |
+| **Iconografía** | **@lucide/vue** | Consistencia visual con los íconos ya utilizados en el sitio web institucional; trazos limpios y legibles en pantalla táctil. |
 | **Estado Global** | **Pinia** | Gestión tipada y ligera para catálogo en memoria, carrito de venta rápida y filtros activos. |
 | **Navegación** | **Vue Router** | Navegación instantánea mediante barra inferior (*Bottom Tab Bar*) en móvil y riel lateral (*Navigation Rail*) en tableta XPPen. |
 

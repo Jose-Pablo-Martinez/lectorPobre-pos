@@ -20,7 +20,7 @@ Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (
 ## 1. Identidad Visual, Tipografía Numérica y Tokens (`RC-02`, `RC-06`)
 
 - **Dominio:** punto de venta e inventario offline-first para **Lector Pobre**, estudio independiente de arte y manualidades (llaveros, prints, stickers, pines y accesorios; **NO es una librería**). Identidad *Taller Urbano Neo-Pop* coherente con el catálogo web.
-- **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `lucide-vue-next`.
+- **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `@lucide/vue`.
 - **Tipografía optimizada para escaneo rápido en caja:**
   - `Outfit` para títulos y totales destacados; `Inter` para etiquetas y datos operativos.
   - **`tabular-nums` (`font-variant-numeric: tabular-nums`) obligatorio** en todos los precios, cantidades, subtotales, comisiones (`5 %` terminal) y totales en `$ MXN` para alinear decimales verticalmente y evitar errores de lectura bajo presión.
