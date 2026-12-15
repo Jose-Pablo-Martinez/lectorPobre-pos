@@ -150,7 +150,7 @@ export default [
 
   // Entorno Node para archivos de configuración, tests y scripts de automatización
   {
-    files: ['*.config.{ts,mjs,cjs}', 'tests/**/*.ts'],
+    files: ['*.config.{ts,mjs,cjs}', 'tests/**/*.ts', 'src/platform/web/nodeSqliteAdapter.ts'],
     languageOptions: {
       globals: {
         ...globals.node,
