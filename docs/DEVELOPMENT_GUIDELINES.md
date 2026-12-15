@@ -263,7 +263,7 @@ const quantity = defineModel<number>({ default: 1 });
 
 - **Mobile-First (`360×800 px`) → XPPen Split View (`768–1279 px`):** Navegación inferior en Zona del Pulgar y *Bottom Sheet* en smartphone; *Navigation Rail* y vista dividida (*Split View*) en tableta para dedo y lápiz óptico.
 - **Área táctil mínima y espaciado:** Todo botón o control interactivo debe medir al menos **`48×48 px`** (`min-h-12 min-w-12`); los CTAs primarios de cobro (`"Cobrar"`, `"Confirmar venta"`) deben medir **`>= 56 px`** de altura, manteniendo `>= 8 px` entre controles densos y `>= 12 px` de separación frente a acciones destructivas.
-- **Cifras tabulares y cero emojis:** Usa `tabular-nums` en todos los precios, cantidades, comisiones y totales en `$ MXN`. **Prohibido usar emojis de sistema en UI**; utiliza únicamente iconos vectoriales de `lucide-vue-next`.
+- **Cifras tabulares y cero emojis:** Usa `tabular-nums` en todos los precios, cantidades, comisiones y totales en `$ MXN`. **Prohibido usar emojis de sistema en UI**; utiliza únicamente iconos vectoriales de `@lucide/vue`.
 - **Selector visual dedicado (`RF-07`):** Nunca agregues un input de búsqueda dentro del cuerpo del ticket activo; la selección ocurre siempre desde el selector visual con miniatura cacheada (`<= 240×240 px`).
 - **Accesibilidad multimodal (`RC-02`):** Comunica stock agotado, stock bajo, método de pago y Modo Demo con **texto explícito + icono Lucide + color** (contraste mínimo `4.5:1`, WCAG 2.2 AA).
 - **Confirmación en acciones destructivas (`RC-03`):** Cancelar ticket confirmado (eligiendo si se recupera stock), ejecutar corte con borradores abiertos o purgar sesiones archivadas (doble confirmación si `< 60 días`) exigen modal explícito.

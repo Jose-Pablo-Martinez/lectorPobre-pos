@@ -108,7 +108,7 @@ Se recomienda ejecutar la Fase 1 en **5 bloques ordenados por dependencia**, val
   - `"android:doctor": "node scripts/android-doctor.mjs"`
   - `"seed:demo": "node scripts/seed-demo.mjs"`
 - **Dependencias (`dependencies`):**
-  - `vue`, `vue-router`, `pinia`, `lucide-vue-next`, `papaparse`
+  - `vue`, `vue-router`, `pinia`, `@lucide/vue`, `papaparse`
   - `@capacitor/core`, `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/haptics`, `@capacitor/preferences`, `@capacitor/share`, `@capacitor/status-bar`, `@capacitor-community/sqlite` *(todos alineados a Capacitor `^8.7.1` / `sqlite@^8.1.1`)*.
 - **Dependencias de desarrollo (`devDependencies`):**
   - `vite`, `@vitejs/plugin-vue`, `typescript`, `vue-tsc`
