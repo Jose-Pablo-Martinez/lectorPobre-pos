@@ -1,6 +1,6 @@
 # Arquitectura Técnica Detallada — `lectorpobre-pos`
 
-> **Versión:** 2.5 (Alineada con BD SQL 3FN v2.5 y ERS v1.5 — Productos Simples/Variantes, Motor de Promociones/Descuentos, Comisiones Configurables, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `set`/`delta`, Entradas y Puntos de Venta de Terceros)  
+> **Versión:** 2.5 (Alineada con BD SQL 3FN v2.5 y ERS v1.5 — Productos Simples/Variantes, Motor de Promociones/Descuentos, Comisiones Configurables, Pago Mixto `ticket_payments`, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `set`/`delta`, Entradas y Puntos de Venta de Terceros)  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Patrón arquitectónico:** Arquitectura Modular por Dominio (*Vertical Slices*) + Hexagonal Pragmática (*Ports & Adapters* en fronteras de plataforma)  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) · Contrato web `docs/panelControlImplementacion.md` (`P6.5-C`) en el repositorio `lectorpobre`
@@ -13,11 +13,11 @@
 2. [Patrón Arquitectónico y Regla de Dependencia](#2-patrón-arquitectónico-y-regla-de-dependencia)
 3. [Diagramas de Arquitectura](#3-diagramas-de-arquitectura)
 4. [Componentes del Sistema y Contratos de Puertos](#4-componentes-del-sistema-y-contratos-de-puertos)
-5. [Trazabilidad con el ERS (`RF-01..37`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0137-rnf-0110-rc-0107)
+5. [Trazabilidad con el ERS (`RF-01..38`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0138-rnf-0110-rc-0107)
 6. [Flujos de Datos Críticos](#6-flujos-de-datos-críticos)
 7. [Seguridad Local, Privacidad en Portafolio Público y Distribución `.apk`](#7-seguridad-local-privacidad-en-portafolio-público-y-distribución-apk)
 8. [Manejo de Errores, Resiliencia y Observabilidad Local](#8-manejo-de-errores-resiliencia-y-observabilidad-local)
-9. [Escalabilidad a Fase 1.5 (Pago Mixto) y Escritorio PC (Fase 2 con Tauri v2)](#9-escalabilidad-a-fase-15-pago-mixto-y-escritorio-pc-fase-2-con-tauri-v2)
+9. [Escalabilidad a Escritorio PC (Fase 2 con Tauri v2)](#9-escalabilidad-a-escritorio-pc-fase-2-con-tauri-v2)
 10. [Registro de Decisiones Arquitectónicas (ADRs)](#10-registro-de-decisiones-arquitectónicas-adrs)
 11. [Glosario](#11-glosario)
 
@@ -34,7 +34,7 @@
 ### Alcance y Decisiones Clave de Dominio (v2.5)
 
 - **Fuente de verdad web + actualización ágil desde POS:** `lectorpobre` (Sanity) conserva la autoridad comercial de precios y catálogo web; `lectorpobre-pos` agiliza el control local de stock (ventas, entradas y envíos a terceros, además de importación CSV `set` y `delta`) para exportar rápidamente existencias reales vía `P6.5-C` v2.
-- **Cero latencia de red durante ventas:** Todas las lecturas, multi-tickets en borrador y descuentos de inventario ocurren contra **SQLite 3 local** en tercera forma normal (**3FN**, **24 tablas**, **3 vistas**, **3 triggers**) con transacciones ACID.
+- **Cero latencia de red durante ventas:** Todas las lecturas, multi-tickets en borrador y descuentos de inventario ocurren contra **SQLite 3 local** en tercera forma normal (**3FN**, **25 tablas**, **3 vistas**, **3 triggers**) con transacciones ACID.
 - **Modelo híbrido Producto Padre + Variantes (`v2.2+`):** `products` concentra la identidad del diseño padre y `product_variants` (+ `variant_attributes` en 3FN) representa cada unidad vendible con su propio `price_cents`, `cost_cents`, `stock`, `sku` e imagen opcional (con herencia sin descarga duplicada si usa la foto del padre). Los productos simples crean 1 variante implícita (`is_default = 1`) para mantener un único flujo SQL (`variant_id`), operando en UI en **1 toque** (simples) o **2 toques** (selector táctil rápido de variantes).
 - **Motor local de promociones, ofertas y descuentos en caja (`RF-32`–`RF-34`):** Reglas configurables en `promotions` y `promotion_targets` (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) evaluadas determinísticamente en `promotionEngine.ts`, más descuentos de la casa y cortesías `100 %` congelados en `ticket_discounts` (sin exportarse nunca en `P6.5-C`).
 - **Sin piezas defectuosas ni grados de calidad:** Las piezas defectuosas se excluyen completamente del inventario tanto en web como en POS (no existe el campo `quality_grade`). La única distinción de sincronización es `product_scope`: `'web_sync'` (productos del catálogo web con `sanity_id` obligatorio) vs. `'pos_only'` (productos exclusivos de venta presencial y valor por defecto en alta manual).
@@ -42,8 +42,7 @@
   - **Importación CSV:** Soporta modo `set` (alta automática de productos/variantes `'web_sync'` agrupadas bajo `sanity_id` y actualización de catálogo/stock) y modo `delta` (`+N`/`-N` en plantilla ligera para entradas rápidas o salidas externas, compatible también con `pos_only` por `sku`, con opción de generar Nota de Entrada).
   - **Exportación CSV (`P6.5-C` v2):** Exporta a nivel de variante/unidad vendible en modo `set` **únicamente** registros cuyo producto padre tenga `product_scope = 'web_sync'` y `sanity_id IS NOT NULL`, reflejando los descuentos por envíos a terceros y evitando contaminar el catálogo web con artículos `'pos_only'`.
 - **Entradas cronológicas y Puntos de Venta Terceros (Consignación y Compra en Firme):** Registro independiente de entradas (`inventory_notes` `'entry'`), catálogo de aliados (`partner_locations`, ej. *Casa Esmeralda*), envíos/devoluciones de consignación (`v_partner_consignment_stock`), ventas en firme (`pending` → `paid`), liquidaciones con comisión pactada en `bps`, comprobantes PDF sencillos (`inventoryNotePdfBuilder.ts`) y reporte cronológico fuera de `work_sessions` / `session_cuts`.
-- **Multi-ticket, comisiones configurables, asistentes offline de caja, fondo inicial y retención de 2 meses:** Soporta múltiples tickets simultáneos en `'draft'`, cobro contable en `'cash'` (*Efectivo*), `'transfer'` (*Transferencia*) y `'terminal'` (*Terminal (Tarjeta)*, configurable en `payment_methods` como `% bps + cuota fija + IVA`, con **5 % / 500 bps** plano por defecto y snapshots congelados por ticket), asistentes táctiles offline en cobro (calculadora de cambio, tarjeta/QR offline de transferencia y copiar monto para apps externas sin pasarela ni PCI), **fondo inicial de caja y arqueo opcional** al corte (`opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents`, `cash_discrepancy_cents`) manteniendo `physical_cash_gross_cents` estrictamente para ventas en efectivo, cálculo de **Ingreso Bruto**, **Utilidad Bruta antes de comisión** *(opcional)* y **Ganancia Neta** (`net_profit_cents` usando `unit_cost_cents_snapshot`), retención histórica mínima de **2 meses** (`60 días`) y exportación de **ticket PDF sencillo** (sin impresión térmica).
-- **Pago Mixto (*Split Payment*) diferido a Fase 1.5 / Fase 2:** En Fase 1 MVP cada ticket se confirma con un único método de pago; la partición multi-pago por ticket (`ticket_payments`) se deja documentada para migración `v2`.
+- **Multi-ticket, Pago Mixto, comisiones configurables, asistentes offline de caja, fondo inicial y retención de 2 meses:** Soporta múltiples tickets simultáneos en `'draft'`, cobro contable único o **Pago Mixto (*Split Payment* en `ticket_payments`)** combinando `'cash'` (*Efectivo*), `'transfer'` (*Transferencia*) y `'terminal'` (*Terminal (Tarjeta)*, configurable en `payment_methods` como `% bps + cuota fija + IVA`, con **5 % / 500 bps** plano por defecto y snapshots congelados por tramo), asistentes táctiles offline en cobro (calculadora de cambio, tarjeta/QR offline de transferencia y copiar monto para apps externas sin pasarela ni PCI), **fondo inicial de caja y arqueo opcional** al corte (`opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents`, `cash_discrepancy_cents`) manteniendo `physical_cash_gross_cents` estrictamente para tramos de ventas en efectivo, cálculo de **Ingreso Bruto**, **Utilidad Bruta antes de comisión** *(opcional)* y **Ganancia Neta** (`net_profit_cents` usando `unit_cost_cents_snapshot`), retención histórica mínima de **2 meses** (`60 días`) y exportación de **ticket PDF sencillo** (sin impresión térmica).
 - **Operación local sin roles ni login:** No existe autenticación ni control de roles; el respaldo de BD se ejecuta con **un solo botón**.
 
 ---
@@ -85,12 +84,12 @@ flowchart TB
     end
 
     subgraph Data["Persistencia Relacional 3FN (src/database)"]
-        Repo["Repositories SQL Parametrizados (24 tablas + 3 vistas + 3 triggers)"]
+        Repo["Repositories SQL Parametrizados (25 tablas + 3 vistas + 3 triggers)"]
         Mig["MigrationRunner (PRAGMA user_version)"]
     end
 
     subgraph Core["Nucleo de Dominio Puro (src/core)"]
-        Dom["domain/ (Product, ProductVariant, Promotion, WorkSession, Ticket, SessionCut, Partner, InventoryNote, Kardex, ErrorCodes)"]
+        Dom["domain/ (Product, ProductVariant, Promotion, WorkSession, Ticket, TicketPayment, SessionCut, Partner, InventoryNote, Kardex, ErrorCodes)"]
         Srv["services/ (MoneyCalculator, PromotionEngine, StockCalculator, CutCalculator, PartnerCalculator, CsvCodec, PdfBuilders)"]
         Ports["ports/ (IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter, IClock)"]
     end
@@ -146,7 +145,7 @@ flowchart LR
 |---|---|
 | `catalogStore` | Carga productos padre, variantes (`product_variants`), atributos (`variant_attributes`), categorías, subcategorías, palabras clave (`product_keywords`) y disponibilidad en tiempo real por variante (`v_variant_available_stock`) desde SQLite; búsqueda normalizada y filtros combinables (`AND`) en el selector visual y en Inventario. |
 | `promotionsStore` | Administra el catálogo local de promociones (`promotions` + `promotion_targets`) para evaluación automática/manual en caja sin exportarlas a CSV `P6.5-C`. |
-| `ticketsStore` | Gestiona múltiples tickets concurrentes en estado `'draft'` persistidos inmediatamente en SQLite (`tickets` + `ticket_items` + `ticket_discounts` por `variant_id`), re-evalúa promociones automáticas con `promotionEngine.ts`, permite descuentos manuales de la casa / cortesías, confirmación ACID (`confirmed` congelando tarifa vigente de `payment_methods`), cancelación decidiendo devolución de stock (`cancelled`) y PDF sencillo (incluyendo `variant_label_snapshot` y desglose de descuentos). |
+| `ticketsStore` | Gestiona múltiples tickets concurrentes en estado `'draft'` persistidos inmediatamente en SQLite (`tickets` + `ticket_items` + `ticket_discounts` por `variant_id`), re-evalúa promociones automáticas con `promotionEngine.ts`, permite descuentos manuales de la casa / cortesías, confirmación ACID (`confirmed` con pago único o Pago Mixto en `ticket_payments` congelando tarifa vigente por tramo de `payment_methods`), cancelación decidiendo devolución de stock (`cancelled`) y PDF sencillo (incluyendo `variant_label_snapshot`, desglose de descuentos y pagos). |
 | `partnersStore` | Administra notas cronológicas de entrada (`entry`), catálogo de aliados comerciales (`partner_locations`), envíos y devoluciones en consignación (`v_partner_consignment_stock`), notas de compra en firme (`pending` → `paid`), liquidaciones de consignación (`partnerCalculator.ts`), reporte cronológico independiente y generación de PDFs (`inventoryNotePdfBuilder.ts`). |
 | `sessionStore` | Administra la sesión de trabajo activa (`work_sessions`, incluyendo `opening_cash_float_cents` opcional), cálculo en vivo de totales brutos, comisiones (`% + cuota fija + IVA`), ingreso bruto, utilidad bruta y ganancia neta, separación estricta de efectivo físico para arqueo (`expected_physical_cash_cents` y conteo opcional `counted_physical_cash_cents`), emisión inmutable del corte (`session_cuts` + `session_cut_breakdowns`), consulta de sesiones históricas (retención mínima de 2 meses) y purga manual (sin afectar notas, terceros ni promociones). |
 | `syncStore` | Orquesta el flujo `Preview → Commit` al importar CSV en modo `set` (altas `'web_sync'` + updates) o modo `delta` (`+N`/`-N` con opción de Nota de Entrada), y genera el archivo `P6.5-C` (`set`) filtrado a `web_sync` + `sanity_id`. |
@@ -154,12 +153,12 @@ flowchart LR
 
 ### 4.3 Núcleo de Dominio Puro (`src/core/`)
 
-- **`domain/`**: Entidades y tipos inmutables (`Product`, `ProductVariant`, `VariantAttribute`, `ProductScope`, `Category`, `Subcategory`, `Promotion`, `PromotionTarget`, `TicketDiscount`, `PaymentMethod`, `WorkSession`, `Ticket`, `TicketItem`, `SessionCut`, `SessionCutBreakdown`, `InventoryMovement`, `PartnerLocation`, `InventoryNote`, `InventoryNoteItem`, `PartnerSettlement`, `PartnerSettlementItem`, `CsvStockRow`, `CsvImportPlan`, `AppErrorCode`).
+- **`domain/`**: Entidades y tipos inmutables (`Product`, `ProductVariant`, `VariantAttribute`, `ProductScope`, `Category`, `Subcategory`, `Promotion`, `PromotionTarget`, `TicketDiscount`, `PaymentMethod`, `TicketPayment`, `ConfirmTicketPaymentInput`, `WorkSession`, `Ticket`, `TicketItem`, `SessionCut`, `SessionCutBreakdown`, `InventoryMovement`, `PartnerLocation`, `InventoryNote`, `InventoryNoteItem`, `PartnerSettlement`, `PartnerSettlementItem`, `CsvStockRow`, `CsvImportPlan`, `AppErrorCode`).
 - **`services/`**:
-  - `money.ts`: Aritmética segura en enteros (`cents`), cálculo de comisiones configurables (`commission_bps` + `fixed_fee_cents` + `commission_tax_bps` redondeado al centavo más cercano, `0` cuando el total es `$0.00`; `500 bps` / `0` / `0` por defecto en `terminal`), cálculo de cambio en efectivo (`calculateCashChangeCents`), utilidad bruta/neta por variante (`unit_price_cents - unit_cost_cents`) y formateo a MXN (`$120.00`).
+  - `money.ts`: Aritmética segura en enteros (`cents`), cálculo de comisiones configurables (`commission_bps` + `fixed_fee_cents` + `commission_tax_bps` redondeado al centavo más cercano por tramo, `0` cuando el monto es `$0.00`; `500 bps` / `0` / `0` por defecto en `terminal`), validación de tramos de Pago Mixto (`SUM(amount_cents) = gross_total_cents`), cálculo de cambio en efectivo (`calculateCashChangeCents`), utilidad bruta/neta por variante (`unit_price_cents - unit_cost_cents`) y formateo a MXN (`$120.00`).
   - `promotionEngine.ts`: Motor determinista (`< 100 ms`) que valida reglas (`INVALID_PROMOTION_RULE`), evalúa promociones activas (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) por prioridad y apilamiento, aplica descuentos de la casa / cortesías (`100 %`) e impide exceder el subtotal (`INVALID_AMOUNT`).
   - `stockRules.ts`: Evaluación de semáforo por variante usando `available_stock` (`out_of_stock`, `low_stock`, `available`) y estado agregado en tarjeta padre, validación de cupo en multi-ticket y filtro estricto `isExportableToWeb(product)` (`product_scope === 'web_sync' && sanity_id !== null`).
-  - `cutCalculator.ts`: Agrega tickets `'confirmed'` por método de pago calculando `physical_cash_gross_cents` (excluyendo `'transfer'`, `'terminal'` y fondo inicial), `expected_physical_cash_cents` (`opening_cash_float_cents + physical_cash_gross_cents`), `cash_discrepancy_cents`, `total_all_methods_gross_cents` (**Ingreso Bruto**), `total_discount_cents`, `gross_profit_before_fees_cents` (**Utilidad Bruta**, opcional), `total_commission_cents` (suma de comisiones redondeadas por ticket confirmado), `net_after_commission_cents` y `net_profit_cents` (**Ganancia Neta**).
+  - `cutCalculator.ts`: Agrega tramos de `ticket_payments` de tickets `'confirmed'` por método de pago (`COUNT(DISTINCT ticket_id)` sin duplicar tickets mixtos) calculando `physical_cash_gross_cents` (solo tramos `'cash'`, excluyendo `'transfer'`, `'terminal'` y fondo inicial), `expected_physical_cash_cents` (`opening_cash_float_cents + physical_cash_gross_cents`), `cash_discrepancy_cents`, `total_all_methods_gross_cents` (**Ingreso Bruto**), `total_discount_cents`, `gross_profit_before_fees_cents` (**Utilidad Bruta**, opcional), `total_commission_cents` (suma de comisiones redondeadas por tramo/ticket confirmado), `net_after_commission_cents` y `net_profit_cents` (**Ganancia Neta**).
   - `partnerCalculator.ts`: Calcula en centavos MXN el resumen de liquidaciones de consignación (`gross_sales_cents`, `partner_commission_cents` en `bps`, `net_payout_cents`, `total_production_cost_cents`, `net_profit_cents`), totales de compra en firme y validación de saldo restante (`current_consignment_stock`).
   - `csvCodec.ts`: Parser y serializador RFC 4180 sobre **PapaParse** con remoción de UTF-8 BOM (`\xEF\xBB\xBF`), soporte `,`/`;`, sanitización anti-*CSV Formula Injection*, detección de altas automáticas (`web_sync` en modo `set`) + modo `delta` (`+N`/`-N` en plantilla ligera) y validación de límites `P6.5-C` v2 (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas).
   - `ticketPdfBuilder.ts`: Constructor puro de documento **PDF sencillo** para tickets de venta (folio, fecha/hora ISO local, ítems, desglose de promociones/descuentos, total y método de pago) sin depender del DOM ni de impresión térmica.
@@ -251,7 +250,7 @@ export interface IPreferencesAdapter {
 
 ---
 
-## 5. Trazabilidad con el ERS (`RF-01..37`, `RNF-01..10`, `RC-01..07`)
+## 5. Trazabilidad con el ERS (`RF-01..38`, `RNF-01..10`, `RC-01..07`)
 
 La especificación formal y criterios de aceptación de cada identificador residen en [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (y su edición PDF [`ERS_LectorPobre_POS.pdf`](ERS_LectorPobre_POS.pdf)). Esta tabla vincula cada grupo de requisitos con los componentes arquitectónicos que lo implementan:
 
@@ -261,9 +260,9 @@ La especificación formal y criterios de aceptación de cada identificador resid
 | `RF-03` – `RF-04` | Importación CSV v2 (`set` web y ajuste rápido `delta`) y exportación CSV `P6.5-C` v2 exclusiva de productos web | `csv-sync`, `SyncRepository`, `csvCodec.ts`, `products`, `product_variants`, `sync_logs` |
 | `RF-28` – `RF-31` | Notas cronológicas de entrada, catálogo de terceros (consignación y compra en firme), saldo vivo, liquidaciones con comisión, PDFs y reporte independiente | `inventory`, `partners`, `partnersStore`, `InventoryNoteRepository`, `PartnerRepository`, `partnerCalculator.ts`, `inventoryNotePdfBuilder.ts`, `partner_locations`, `inventory_notes`, `partner_settlements`, `v_partner_consignment_stock` |
 | `RF-32` – `RF-34` | Motor local de promociones/ofertas (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`), descuentos de la casa y cortesías `100 %` congelados en ticket, PDF y corte | `pos`, `promotionsStore`, `promotionEngine.ts`, `PromotionRepository`, `promotions`, `promotion_targets`, `ticket_discounts` |
-| `RF-35` – `RF-37` | Comisiones configurables (`% + cuota fija + IVA`), asistentes offline de caja (cambio, QR transferencia, copiar monto) y fondo inicial + arqueo al corte | `pos`, `sessions`, `settings`, `money.ts`, `cutCalculator.ts`, `payment_methods`, `work_sessions`, `session_cuts`, `app_settings`, `IDeviceFeedbackAdapter.copyText`, `IFileTransferAdapter.pickImageFile` |
+| `RF-35` – `RF-38` | Comisiones configurables (`% + cuota fija + IVA`), asistentes offline de caja (cambio, QR transferencia, copiar monto), fondo inicial + arqueo al corte y Pago Mixto (`ticket_payments`) | `pos`, `sessions`, `settings`, `money.ts`, `cutCalculator.ts`, `payment_methods`, `ticket_payments`, `work_sessions`, `session_cuts`, `app_settings`, `IDeviceFeedbackAdapter.copyText`, `IFileTransferAdapter.pickImageFile` |
 | `RF-06` – `RF-07` | Buscador normalizado + filtros (`AND`) reutilizando lógica web, y selector visual con preview (1 toque simple / 2 toques variantes) | `catalogStore`, `categories`, `subcategories`, `product_subcategories`, `product_keywords`, `product_variants`, `variant_attributes`, `pos` |
-| `RF-08` – `RF-14` | Creación de ticket con fecha/hora, multi-ticket `draft`, añadir/quitar/vaciar, rescate de precios por variante, confirmar con método de pago o cancelar decidiendo devolver stock | `pos`, `ticketsStore`, `TicketRepository`, `tickets`, `ticket_items`, `ticket_discounts`, `v_variant_available_stock`, `v_ticket_totals` |
+| `RF-08` – `RF-14` | Creación de ticket con fecha/hora, multi-ticket `draft`, añadir/quitar/vaciar, rescate de precios por variante, confirmar con pago único/mixto o cancelar decidiendo devolver stock | `pos`, `ticketsStore`, `TicketRepository`, `tickets`, `ticket_items`, `ticket_payments`, `ticket_discounts`, `v_variant_available_stock`, `v_ticket_totals` |
 | `RF-15` – `RF-16` | Exclusión de impresión física y exportación a **PDF sencillo** con fecha/hora | `ticketsStore`, `ticketPdfBuilder.ts`, `IFileTransferAdapter` |
 | `RF-17` – `RF-20` | Historial de sesión activa, corte/cambio de sesión con fondo inicial/arqueo, balance por método (`cash`, `transfer`, `terminal`) excluyendo transferencia/terminal de venta física, e ingreso bruto / utilidad bruta / ganancia neta | `sessions`, `sessionStore`, `SessionRepository`, `payment_methods`, `work_sessions`, `session_cuts`, `session_cut_breakdowns`, `cutCalculator.ts` |
 | `RF-21` – `RF-23` | Retención histórica mínima de 2 meses (`60 días`), consulta detallada de tickets previos y borrado manual (doble confirmación si < 60 días + compactación) | `sessions`, `SessionRepository`, `work_sessions` |
@@ -294,7 +293,7 @@ sequenceDiagram
     Mig->>DB: getUserVersion()
     DB-->>Mig: version = 0 (o N)
     loop Por cada script > version
-        Mig->>DB: runTransaction(DDL 3FN 24 tablas + 3 vistas + 3 triggers + seed payment_methods + setUserVersion)
+        Mig->>DB: runTransaction(DDL 3FN 25 tablas + 3 vistas + 3 triggers + seed payment_methods + setUserVersion)
     end
     App->>Store: loadCatalogAndActiveWorkSession()
 ```
@@ -319,10 +318,10 @@ sequenceDiagram
         Tkt-->>Sel: Error INSUFFICIENT_STOCK (considerando otros drafts abiertos)
     end
 
-    User->>Tkt: Toca "Confirmar ticket" (ej. Terminal (Tarjeta) tarifa vigente)
-    Tkt->>Repo: confirmTicket(ticketId, "terminal")
+    User->>Tkt: Toca "Confirmar ticket" (pago único o Pago Mixto)
+    Tkt->>Repo: confirmTicket(ticketId, payments[])
     Repo->>DB: runTransaction(BEGIN IMMEDIATE)
-    Note over Repo: Valida >= 1 ítem (EMPTY_TICKET)<br/>y SUM(ticket_discounts.applied_amount_cents) <= subtotal_cents (INVALID_AMOUNT)
+    Note over Repo: Valida >= 1 ítem (EMPTY_TICKET), descuentos <= subtotal<br/>y SUM(payments.amount_cents) = gross_total_cents (INVALID_AMOUNT)
     loop Cada item de ticket_items
         Repo->>DB: UPDATE product_variants SET stock = stock - qty WHERE id=? AND stock >= qty
         alt rowsAffected === 0
@@ -331,8 +330,11 @@ sequenceDiagram
             Repo->>DB: INSERT inventory_movements ('ticket_sale', variant_id, -qty)
         end
     end
-    Repo->>DB: UPDATE tickets SET status='confirmed', payment_method_code='terminal', applied_commission_bps=..., applied_fixed_fee_cents=..., applied_commission_tax_bps=..., confirmed_at=now
-    DB-->>Repo: COMMIT -> Stock descontado y Kardex actualizado
+    loop Cada tramo de payments[] (1..3 métodos únicos)
+        Repo->>DB: INSERT ticket_payments (method, amount_cents, applied_bps, applied_fixed, applied_tax_bps)
+    end
+    Repo->>DB: UPDATE tickets SET status='confirmed', confirmed_at=now
+    DB-->>Repo: COMMIT -> Stock descontado, pagos congelados y Kardex actualizado
 ```
 
 > **Variante Cancelación (`RF-14`):** Si el operador cancela un ticket `'confirmed'`, la UI muestra un diálogo explícito: **«¿Deseas devolver las piezas al stock?»**. Si acepta, `cancelTicket(ticketId, true)` ejecuta `UPDATE product_variants SET stock = stock + qty` e inserta `movement_type = 'ticket_cancel_restore'` en `inventory_movements`; si declina (por merma o error contable sin reingreso físico), marca `status = 'cancelled'` e inserta auditoría `'ticket_cancel_no_restore'` sin alterar `product_variants.stock`.
@@ -424,7 +426,7 @@ Los errores del dominio se tipan mediante un union/enum cerrado de **19 códigos
 - `TICKET_NOT_EDITABLE`: Intento de modificar o vaciar ítems de un ticket ya `CONFIRMED` o `CANCELLED`.
 - `EMPTY_TICKET`: Intento de confirmar o exportar a PDF un ticket sin renglones activos.
 - `EMPTY_INVENTORY_NOTE`: Intento de registrar o exportar a PDF una nota de entrada, envío a tercero, devolución o liquidación sin renglones válidos (`quantity > 0`).
-- `INVALID_AMOUNT`: Cantidad, costo, descuento, tarifa de comisión, fondo inicial o conteo de efectivo inválido (incluye `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents`, comisión/cuota fija negativa o CLABE distinta de 18 dígitos).
+- `INVALID_AMOUNT`: Cantidad, costo, descuento, tarifa de comisión, fondo inicial, conteo de efectivo o tramos de pago mixto inválidos (incluye `SUM(ticket_discounts.applied_amount_cents) > subtotal_cents`, `SUM(ticket_payments.amount_cents) != gross_total_cents`, comisión/cuota fija negativa o CLABE distinta de 18 dígitos).
 - `PROMOTION_NOT_FOUND`: Identificador de promoción/oferta (`promotion_id`) inexistente o inactivo al editar o aplicar manualmente.
 - `INVALID_PROMOTION_RULE`: Regla de promoción inválida (p. ej. `pay_qty >= buy_qty`, vigencia invertida `ends_at < starts_at`, parámetros faltantes o `combo` sin objetivos válidos).
 - `SESSION_ALREADY_CLOSED`: Intento de confirmar tickets o emitir corte en una sesión ya cerrada.
@@ -441,9 +443,7 @@ La app no envía analítica a terceros para preservar operación offline y consu
 
 ---
 
-## 9. Escalabilidad a Fase 1.5 (Pago Mixto) y Escritorio PC (Fase 2 con Tauri v2)
-
-- **Pago Mixto (*Split Payment*, Fase 1.5 / Fase 2):** Para entregar el MVP móvil sin sobrecomplicar SQLite ni la UI inicial, `tickets` confirma con un único `payment_method_code`. La evolución *forward-only* (`002_split_payments.sql`, `PRAGMA user_version = 2`) añadirá la tabla 3FN `ticket_payments` (`ticket_id`, `payment_method_code`, `amount_cents`, `applied_commission_bps`, `applied_fixed_fee_cents`, `applied_commission_tax_bps`) con invariante `SUM(amount_cents) = gross_total_cents`, migrando los tickets confirmados históricos automáticamente.
+## 9. Escalabilidad a Escritorio PC (Fase 2 con Tauri v2)
 
 El paso futuro a aplicación de escritorio (Windows/macOS/Linux) **no requiere reescribir vistas, stores, dominio ni repositorios SQL**:
 
@@ -472,7 +472,7 @@ El paso futuro a aplicación de escritorio (Windows/macOS/Linux) **no requiere r
 | **ADR-08** | **Producto padre (`products`) + `product_variants` (variante implícita para simples) + `variant_attributes` (3FN) + herencia de miniatura** | Duplicar productos completos por acabado/tamaño o guardar variantes como JSON dentro de `products` | Mantiene 3FN estricta, permite distinto precio/stock/costo (`cost_cents`) por variante, habilita 1 flujo único de tickets/Kardex/CSV (`variant_id`), evita duplicar miniaturas en disco cuando hereda la del padre y agiliza el selector visual en bazar (1 toque simple / 2 toques variantes) |
 | **ADR-09** | **Libro independiente de Entradas y Terceros (`inventory_notes` + `partner_settlements` + `v_partner_consignment_stock`) separado de `work_sessions`** | Reutilizar `tickets` normales o `work_sessions` para envíos a consignación (ej. *Casa Esmeralda*) y reposiciones | Evita contaminar el arqueo de efectivo físico y ganancias de eventos con salidas sin cobro inmediato, preserva historial cronológico completo aunque se purguen sesiones archivadas de 60 días y mantiene al día el stock exportable `P6.5-C` hacia la web |
 | **ADR-10** | **Motor determinista local de promociones (`promotions` + `promotion_targets` + `ticket_discounts`) excluido de CSV `P6.5-C`** | Reglas embebidas en JSON de Sanity o descuentos mutables en una sola columna de `tickets` | Permite ofertas offline (`bundle_price`, `buy_x_get_y`, `combo`), descuentos de la casa y cortesías al `100 %` con trazabilidad congelada al confirmar sin alterar los precios base del catálogo web |
-| **ADR-11** | **Comisiones configurables (`% + cuota fija + IVA`) + asistentes offline de caja sin pasarela PCI ni Pago Mixto en MVP** | Embeber SDK *Tap to Pay* (Stripe/Clip/MP) en el `.apk` o meter `ticket_payments` desde v1 | Embeber SoftPOS rompe el modo offline, excluye la tableta XPPen (sin NFC/SIM), exige backend y certificación PCI MPoC/leyes CNBV-Banxico; usar `payment_methods` configurable + calculadora de cambio + tarjeta/QR transferencia + botón *Copiar monto* + fondo/arqueo resuelve el cobro real en bazares hoy y difiere el Pago Mixto a `002_split_payments.sql` |
+| **ADR-11** | **Comisiones configurables (`% + cuota fija + IVA`), Pago Mixto (`ticket_payments` en v1) y asistentes offline de caja sin pasarela PCI** | Embeber SDK *Tap to Pay* (Stripe/Clip/MP) en el `.apk` o diferir `ticket_payments` a una migración `v2` | Embeber SoftPOS rompe el modo offline, excluye la tableta XPPen (sin NFC/SIM), exige backend y certificación PCI MPoC/leyes CNBV-Banxico; modelar `ticket_payments` + `payment_methods` configurable + calculadora de cambio + tarjeta/QR transferencia + botón *Copiar monto* + fondo/arqueo desde `001_initial_schema.sql` evita reescrituras futuras y resuelve el cobro real de bazar en una sola entrega |
 
 ---
 

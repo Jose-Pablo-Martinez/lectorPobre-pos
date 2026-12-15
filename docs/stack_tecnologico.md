@@ -80,7 +80,7 @@
 
 | Capa | Tecnología / Estándar | Decisiones obligatorias |
 | :--- | :--- | :--- |
-| **Motor Relacional** | **SQLite 3** | Archivo único local sin servidor (**24 tablas** en 3FN, **3 vistas**, **3 triggers**). Obligatorio ejecutar `PRAGMA foreign_keys = ON;` en cada apertura de conexión. |
+| **Motor Relacional** | **SQLite 3** | Archivo único local sin servidor (**25 tablas** en 3FN, **3 vistas**, **3 triggers**). Obligatorio ejecutar `PRAGMA foreign_keys = ON;` en cada apertura de conexión. |
 | **Versionado de Esquema** | **Migraciones SQL secuenciales** (`PRAGMA user_version`) | Archivos numerados (`001_initial_schema.sql`, etc.) para actualizar la estructura en futuros `.apk` sin perder el historial de ventas. |
 | **Motor CSV** | **PapaParse** (`papaparse` + `@types/papaparse`) | Serialización y parseo robusto en UTF-8 (manejo seguro de acentos, comillas y comas en nombres de productos y variantes). |
 | **Precisión Monetaria** | **Enteros en centavos (`INTEGER`)** o enteros validados en MXN | Elimina imprecisiones de punto flotante en cortes de caja y reportes de evento. |
@@ -138,7 +138,7 @@ Aunque la compilación de escritorio no forma parte de la Fase 1, el stack y la 
     │   ├── migrations/        # Scripts SQL versionados (001_initial_schema.sql, PRAGMA user_version)
     │   └── repositories/      # Implementación SQL parametrizada usando IDatabaseAdapter
     ├── modules/
-    │   ├── pos/               # Venta rápida táctil, multi-ticket, promociones y asistentes de cobro
+    │   ├── pos/               # Venta rápida táctil, multi-ticket, pago mixto, promociones y asistentes de cobro
     │   ├── inventory/         # Consulta, ajustes de stock, promociones, notas de entrada, variantes y semáforo de existencias
     │   ├── partners/          # Puntos de venta terceros (consignación, compra en firme, devoluciones y liquidaciones)
     │   ├── sessions/          # Historial de tickets, fondo inicial/arqueo, cortes por sesión y retención 2 meses

@@ -1,6 +1,6 @@
 # Planificación de Base de Datos SQL (SQLite 3 — 3FN) — `lectorpobre-pos`
 
-> **Versión:** 2.5 (3FN estricta · **24 tablas**, **3 vistas**, **3 triggers** · productos simples y variantes · motor de promociones/ofertas y descuentos en caja · comisiones configurables `% + cuota fija + IVA` · fondo inicial de caja y arqueo al corte · datos/QR offline de transferencia · entradas de mercancía + puntos de venta terceros en consignación/compra en firme · CSV `set`/`delta` · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones 2 meses · respaldo en 1 botón)  
+> **Versión:** 2.5 (3FN estricta · **25 tablas**, **3 vistas**, **3 triggers** · productos simples y variantes · motor de promociones/ofertas y descuentos en caja · comisiones configurables `% + cuota fija + IVA` · pago mixto `ticket_payments` · fondo inicial de caja y arqueo al corte · datos/QR offline de transferencia · entradas de mercancía + puntos de venta terceros en consignación/compra en firme · CSV `set`/`delta` · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones 2 meses · respaldo en 1 botón)  
 > **Fecha de última actualización:** 15 de diciembre de 2026  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · Referencias del repositorio web `lectorpobre`: `docs/Explicacion_BaseDatos_NoSQL_Esquemas_LectorPobre.md`, `docs/planImplementacion_v1.9.0_variantes.md`, `docs/panelControlImplementacion.md` (`P6.5-C` v2) y esquemas Sanity (`product.ts`, `productVariant.ts`, `variantAttribute.ts`, `category.ts`, `subcategory.ts`, `globalConfig.ts`)  
@@ -32,7 +32,7 @@ El ecosistema combina dos motores complementarios (*Polyglot Persistence*):
 |---|---|---|
 | **Rol** | **Única fuente de verdad comercial** del catálogo público web, precios publicados, stock web, SEO, reseñas, galería e imágenes CDN | Operación presencial y control ágil de existencias locales: venta multi-ticket, entradas de mercancía, envíos/liquidaciones a terceros, sesiones/cortes, ganancias netas, kardex y generación de CSV `set` hacia la web |
 | **Conectividad** | Nube (`Sanity Content Lake` + Vercel CDN) | **100 % Offline-First** en smartphone Android o tableta XPPen |
-| **Modelo de datos** | Documentos JSON flexibles con referencias (`->`) y arrays embebidos (`variantes[]`, `subcategorias[]`, `palabrasClave[]`) | **24 tablas** normalizadas en **3FN** (incluyendo catálogo padre `products`, unidades vendibles `product_variants`, motor de promociones/descuentos `promotions` / `promotion_targets` / `ticket_discounts` y gestión independiente de entradas/terceros), **3 vistas** calculadas, **3 triggers** e integridad ACID |
+| **Modelo de datos** | Documentos JSON flexibles con referencias (`->`) y arrays embebidos (`variantes[]`, `subcategorias[]`, `palabrasClave[]`) | **25 tablas** normalizadas en **3FN** (incluyendo catálogo padre `products`, unidades vendibles `product_variants`, pagos únicos/mixtos `ticket_payments`, motor de promociones/descuentos `promotions` / `promotion_targets` / `ticket_discounts` y gestión independiente de entradas/terceros), **3 vistas** calculadas, **3 triggers** e integridad ACID |
 | **Alcance de piezas** | Solo productos publicados o administrados en el catálogo web (`web_sync`) | Productos de catálogo web (`web_sync`) **+** productos exclusivos locales del POS (`pos_only`). **Nota:** las piezas defectuosas NO se registran en inventario ni en web ni en POS |
 | **Puente de datos** | Nunca recibe conexiones directas desde el `.apk` | Intercambio bidireccional desacoplado en **CSV UTF-8 (`P6.5-C` v2)** (`set` y actualización rápida `delta`) a nivel de variante/unidad vendible |
 
@@ -137,7 +137,7 @@ En Sanity (`v1.9.0`), `producto` actúa como **diseño o entidad comercial padre
    - `transfer` (*Transferencia*): `commission_bps = 0`, `fixed_fee_cents = 0`, `commission_tax_bps = 0`, `counts_as_physical_cash = 0`.
    - `terminal` (*Terminal (Tarjeta)*): por defecto `commission_bps = 500` (5.00 % plano), `fixed_fee_cents = 0`, `commission_tax_bps = 0`, `counts_as_physical_cash = 0` — editable en `Ajustes` (p. ej. `299 bps + 100 cents + 1600 bps` IVA para Clip Tap o `360 bps + 300 cents + 1600 bps` IVA para Stripe).
 2. **`work_sessions` (Sesiones de trabajo / Eventos):** Agrupa los tickets activos de la jornada e incluye `opening_cash_float_cents` opcional (fondo inicial de caja / *caja chica*). Al realizar un corte, la sesión pasa a `'closed'` con fecha de retención ISO-8601 UTC `retention_expires_at = closed_at + 60 días` (2 meses por defecto) en memoria archivada consultable y borrable manualmente.
-3. **`tickets` (Notas de clientes):** Permite tener **múltiples tickets en estado `'draft'` activos simultáneamente** (para el mismo o distintos clientes), más estados `'confirmed'` y `'cancelled'`, conservando fecha/hora (`created_at`, `confirmed_at`), folio monotónico único y el método de pago elegido únicamente para el balance final (congelando `applied_commission_bps`, `applied_fixed_fee_cents` y `applied_commission_tax_bps` al confirmar). Sus descuentos y promociones aplicadas se normalizan en la tabla hija `ticket_discounts` (sin columna redundante `tickets.discount_cents`).
+3. **`tickets` y `ticket_payments` (Notas de clientes y Pago Mixto en 3FN):** Permite tener **múltiples tickets en estado `'draft'` activos simultáneamente** (para el mismo o distintos clientes), más estados `'confirmed'` y `'cancelled'`, conservando fecha/hora (`created_at`, `confirmed_at`) y folio monotónico único. Todo pago registrado al confirmar (pago único por el `100 %` o **Pago Mixto** dividido entre `2` o `3` métodos sin repetir código) se normaliza en `ticket_payments` (`amount_cents` + snapshots congelados `applied_commission_bps`, `applied_fixed_fee_cents`, `applied_commission_tax_bps`), mientras sus descuentos y promociones se normalizan en `ticket_discounts` (sin columnas redundantes de pago o descuento en `tickets`).
 4. **`ticket_items` (Renglones de ticket):** Referencia a `product_variants(id)` (`variant_id`, con `UNIQUE (ticket_id, variant_id)` para permitir agregar varias variantes distintas del mismo diseño en el mismo ticket) y guarda `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot` y `unit_cost_cents_snapshot` congelados al confirmar (sin columna derivada mutable `line_total_cents`). Mientras el ticket siga en `'draft'`, `v_ticket_totals` lee los precios/costos vigentes de `product_variants`.
 5. **`session_cuts` y `session_cut_breakdowns`:** Almacenan el corte final de una sesión cerrada:
    - Venta total bruta de **caja física** (`physical_cash_gross_cents`: únicamente Efectivo vendido, excluyendo Transferencia, Terminal y el fondo inicial para evitar descuadres).
@@ -187,8 +187,9 @@ erDiagram
     subcategories ||--o{ product_subcategories : belongs_to
     products ||--o{ product_keywords : indexed_by
     work_sessions ||--o{ tickets : owns
-    payment_methods ||--o{ tickets : settles
     tickets ||--|{ ticket_items : contains
+    tickets ||--o{ ticket_payments : paid_with
+    payment_methods ||--o{ ticket_payments : settles
     product_variants ||--o{ ticket_items : referenced_in
     work_sessions ||--o| session_cuts : closes_with
     session_cuts ||--|{ session_cut_breakdowns : details
@@ -312,10 +313,6 @@ erDiagram
         TEXT session_id FK
         TEXT customer_label
         TEXT status
-        TEXT payment_method_code FK
-        INTEGER applied_commission_bps
-        INTEGER applied_fixed_fee_cents
-        INTEGER applied_commission_tax_bps
         TEXT notes
         TEXT created_at
         TEXT updated_at
@@ -323,6 +320,17 @@ erDiagram
         TEXT cancelled_at
         INTEGER stock_restored_on_cancel
         TEXT cancel_reason
+    }
+
+    ticket_payments {
+        TEXT id PK
+        TEXT ticket_id FK
+        TEXT payment_method_code FK
+        INTEGER amount_cents
+        INTEGER applied_commission_bps
+        INTEGER applied_fixed_fee_cents
+        INTEGER applied_commission_tax_bps
+        TEXT created_at
     }
 
     ticket_items {
@@ -498,7 +506,8 @@ erDiagram
 | `product_subcategories` / `product_keywords` | Sí | Sí (PK compuesta sin columnas no clave) | Sí | Los 3 triggers (`trg_validate_product_subcategory_parent`, `trg_validate_product_subcategory_parent_upd` y `trg_cleanup_subcategories_on_category_change`) garantizan coherencia padre-hija con `products.category_id` en altas y ediciones |
 | `payment_methods` | Sí | Sí (PK `code`) | Sí | Evita repetir `commission_bps`, `fixed_fee_cents`, `commission_tax_bps` y `counts_as_physical_cash` por regla fija de código |
 | `work_sessions` | Sí | Sí (PK `id`) | Sí | `retention_expires_at` se persiste para permitir extender o consultar vigencia por sesión específica sin depender del setting global mutable; `opening_cash_float_cents` registra el fondo inicial de caja |
-| `tickets` | Sí | Sí (PK `id`) | Sí (`payment_method_code` referencia `payment_methods`; descuentos desacoplados en `ticket_discounts`) | **Snapshot histórico permitido:** `applied_commission_bps`, `applied_fixed_fee_cents` y `applied_commission_tax_bps` congelan la tarifa vigente al confirmar el ticket aunque después cambie en `payment_methods` |
+| `tickets` | Sí | Sí (PK `id`) | Sí (pagos desacoplados en `ticket_payments` y descuentos en `ticket_discounts`) | Ninguna |
+| `ticket_payments` | Sí (un método por fila con `UNIQUE (ticket_id, payment_method_code)`) | Sí (`id`, FK `ticket_id`) | Sí (`payment_method_code` referencia `payment_methods`) | **Snapshots históricos permitidos:** `applied_commission_bps`, `applied_fixed_fee_cents` y `applied_commission_tax_bps` congelan la tarifa vigente al confirmar el ticket aunque después cambie en `payment_methods` |
 | `ticket_items` | Sí | Sí (PK `id`) | Sí (eliminado `line_total_cents` redundante; se calcula en `v_ticket_totals`) | **Snapshots históricos permitidos:** `product_name_snapshot`, `variant_label_snapshot`, `unit_price_cents_snapshot` y `unit_cost_cents_snapshot` dependen del instante del ticket cerrado, no del catálogo futuro |
 | `session_cuts` y `session_cut_breakdowns` | Sí (desglose por método en filas, no en columnas `cash_*`, `transfer_*`) | Sí (`cut_id` + `payment_method_code`) | Sí | **Snapshot contable:** preserva el cierre inmutable de la sesión aunque posteriormente se purguen o ajusten datos del catálogo |
 | `inventory_movements` | Sí | Sí (PK `id`, FK `variant_id`) | Sí | Registro histórico *append-only* por variante/unidad vendible |
@@ -713,27 +722,36 @@ CREATE TABLE IF NOT EXISTS work_sessions (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_unique_active_work_session
 ON work_sessions(status) WHERE status = 'active';
 
--- 8. Tickets (supports multiple concurrent 'draft' tickets & frozen fee snapshots)
+-- 8. Tickets (supports multiple concurrent 'draft' tickets; payment legs normalized in ticket_payments)
 CREATE TABLE IF NOT EXISTS tickets (
+    id                        TEXT PRIMARY KEY,
+    folio                     TEXT NOT NULL UNIQUE,
+    session_id                TEXT NOT NULL,
+    customer_label            TEXT,
+    status                    TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'confirmed', 'cancelled')),
+    notes                     TEXT,
+    created_at                TEXT NOT NULL,
+    updated_at                TEXT NOT NULL,
+    confirmed_at              TEXT,
+    cancelled_at              TEXT,
+    stock_restored_on_cancel  INTEGER CHECK (stock_restored_on_cancel IS NULL OR stock_restored_on_cancel IN (0, 1)),
+    cancel_reason             TEXT,
+    FOREIGN KEY (session_id) REFERENCES work_sessions(id) ON DELETE CASCADE
+);
+
+-- 8b. Ticket Payments (1..N payments per confirmed ticket supporting single & split payments in 3FN)
+CREATE TABLE IF NOT EXISTS ticket_payments (
     id                          TEXT PRIMARY KEY,
-    folio                       TEXT NOT NULL UNIQUE,
-    session_id                  TEXT NOT NULL,
-    customer_label              TEXT,
-    status                      TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'confirmed', 'cancelled')),
-    payment_method_code         TEXT,
+    ticket_id                   TEXT NOT NULL,
+    payment_method_code         TEXT NOT NULL,
+    amount_cents                INTEGER NOT NULL CHECK (amount_cents >= 0),
     applied_commission_bps      INTEGER NOT NULL DEFAULT 0 CHECK (applied_commission_bps BETWEEN 0 AND 10000),
     applied_fixed_fee_cents     INTEGER NOT NULL DEFAULT 0 CHECK (applied_fixed_fee_cents >= 0),
     applied_commission_tax_bps  INTEGER NOT NULL DEFAULT 0 CHECK (applied_commission_tax_bps BETWEEN 0 AND 10000),
-    notes                       TEXT,
     created_at                  TEXT NOT NULL,
-    updated_at                  TEXT NOT NULL,
-    confirmed_at                TEXT,
-    cancelled_at                TEXT,
-    stock_restored_on_cancel    INTEGER CHECK (stock_restored_on_cancel IS NULL OR stock_restored_on_cancel IN (0, 1)),
-    cancel_reason               TEXT,
-    FOREIGN KEY (session_id) REFERENCES work_sessions(id) ON DELETE CASCADE,
-    FOREIGN KEY (payment_method_code) REFERENCES payment_methods(code) ON DELETE RESTRICT,
-    CHECK (status != 'confirmed' OR payment_method_code IS NOT NULL)
+    UNIQUE (ticket_id, payment_method_code),
+    FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE,
+    FOREIGN KEY (payment_method_code) REFERENCES payment_methods(code) ON DELETE RESTRICT
 );
 
 -- 9. Ticket Line Items (references sellable variant; no redundant line_total_cents column)
@@ -1018,7 +1036,7 @@ CREATE TABLE IF NOT EXISTS ticket_discounts (
     FOREIGN KEY (promotion_id) REFERENCES promotions(id) ON DELETE SET NULL
 );
 
--- 22. Local App Settings (tables 1..22 + 3b/3c = 24 3FN tables total)
+-- 22. Local App Settings (tables 1..22 + 3b/3c/8b = 25 3FN tables total)
 CREATE TABLE IF NOT EXISTS app_settings (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL,
@@ -1056,7 +1074,7 @@ LEFT JOIN ticket_items ti ON ti.variant_id = pv.id
 LEFT JOIN tickets t ON t.id = ti.ticket_id
 GROUP BY pv.id, pv.product_id, pv.stock;
 
--- Dynamic ticket financial summary (CTEs prevent Cartesian product between ticket_items and ticket_discounts)
+-- Dynamic ticket financial summary (CTEs prevent Cartesian product between items, discounts & split payments)
 CREATE VIEW IF NOT EXISTS v_ticket_totals AS
 WITH item_totals AS (
     SELECT
@@ -1081,48 +1099,55 @@ discount_totals AS (
     FROM ticket_discounts td
     GROUP BY td.ticket_id
 ),
-ticket_net AS (
+payment_base AS (
     SELECT
-        t.id AS ticket_id,
-        t.session_id,
-        t.status,
-        t.payment_method_code,
-        t.applied_commission_bps,
-        t.applied_fixed_fee_cents,
-        t.applied_commission_tax_bps,
-        COALESCE(it.subtotal_cents, 0) AS subtotal_cents,
-        COALESCE(dt.discount_cents, 0) AS discount_cents,
-        MAX(0, COALESCE(it.subtotal_cents, 0) - COALESCE(dt.discount_cents, 0)) AS gross_total_cents,
-        COALESCE(it.production_cost_cents, 0) AS production_cost_cents
-    FROM tickets t
-    LEFT JOIN item_totals it ON it.ticket_id = t.id
-    LEFT JOIN discount_totals dt ON dt.ticket_id = t.id
-),
-commission_base AS (
-    SELECT
-        tn.*,
+        tp.ticket_id,
+        tp.payment_method_code,
+        tp.amount_cents,
+        tp.applied_commission_tax_bps,
         CASE
-            WHEN tn.gross_total_cents <= 0 THEN 0
-            ELSE CAST(ROUND(tn.gross_total_cents * tn.applied_commission_bps / 10000.0) AS INTEGER)
-                 + tn.applied_fixed_fee_cents
+            WHEN tp.amount_cents <= 0 THEN 0
+            ELSE CAST(ROUND(tp.amount_cents * tp.applied_commission_bps / 10000.0) AS INTEGER)
+                 + tp.applied_fixed_fee_cents
         END AS base_commission_cents
-    FROM ticket_net tn
+    FROM ticket_payments tp
+),
+payment_totals AS (
+    SELECT
+        pb.ticket_id,
+        COUNT(*) AS payment_legs_count,
+        CASE
+            WHEN COUNT(*) = 0 THEN NULL
+            WHEN COUNT(*) = 1 THEN MAX(pb.payment_method_code)
+            ELSE 'mixed'
+        END AS payment_summary_code,
+        COALESCE(SUM(pb.amount_cents), 0) AS paid_cents,
+        COALESCE(SUM(
+            CASE
+                WHEN pb.amount_cents <= 0 THEN 0
+                ELSE pb.base_commission_cents
+                     + CAST(ROUND(pb.base_commission_cents * pb.applied_commission_tax_bps / 10000.0) AS INTEGER)
+            END
+        ), 0) AS commission_cents
+    FROM payment_base pb
+    GROUP BY pb.ticket_id
 )
 SELECT
-    cb.ticket_id,
-    cb.session_id,
-    cb.status,
-    cb.payment_method_code,
-    cb.subtotal_cents,
-    cb.discount_cents,
-    cb.gross_total_cents,
-    CASE
-        WHEN cb.gross_total_cents <= 0 THEN 0
-        ELSE cb.base_commission_cents
-             + CAST(ROUND(cb.base_commission_cents * cb.applied_commission_tax_bps / 10000.0) AS INTEGER)
-    END AS commission_cents,
-    cb.production_cost_cents
-FROM commission_base cb;
+    t.id AS ticket_id,
+    t.session_id,
+    t.status,
+    pt.payment_summary_code AS payment_method_code,
+    COALESCE(pt.payment_legs_count, 0) AS payment_legs_count,
+    COALESCE(it.subtotal_cents, 0) AS subtotal_cents,
+    COALESCE(dt.discount_cents, 0) AS discount_cents,
+    MAX(0, COALESCE(it.subtotal_cents, 0) - COALESCE(dt.discount_cents, 0)) AS gross_total_cents,
+    COALESCE(pt.paid_cents, 0) AS paid_cents,
+    COALESCE(pt.commission_cents, 0) AS commission_cents,
+    COALESCE(it.production_cost_cents, 0) AS production_cost_cents
+FROM tickets t
+LEFT JOIN item_totals it ON it.ticket_id = t.id
+LEFT JOIN discount_totals dt ON dt.ticket_id = t.id
+LEFT JOIN payment_totals pt ON pt.ticket_id = t.id;
 
 -- Live consignment stock per partner location and sellable variant
 CREATE VIEW IF NOT EXISTS v_partner_consignment_stock AS
@@ -1170,6 +1195,8 @@ CREATE INDEX IF NOT EXISTS idx_keywords_keyword ON product_keywords(keyword);
 CREATE INDEX IF NOT EXISTS idx_tickets_session_status ON tickets(session_id, status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ticket_items_ticket ON ticket_items(ticket_id);
 CREATE INDEX IF NOT EXISTS idx_ticket_items_variant ON ticket_items(variant_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_payments_ticket ON ticket_payments(ticket_id);
+CREATE INDEX IF NOT EXISTS idx_ticket_payments_method ON ticket_payments(payment_method_code);
 CREATE INDEX IF NOT EXISTS idx_movements_variant_created ON inventory_movements(variant_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_sessions_status_closed ON work_sessions(status, closed_at DESC);
 CREATE INDEX IF NOT EXISTS idx_inventory_notes_type_created ON inventory_notes(note_type, created_at DESC);
@@ -1217,14 +1244,19 @@ Mientras un ticket permanece en `'draft'`, se pueden agregar o quitar artículos
 ```sql
 BEGIN IMMEDIATE;
 
--- 0. Validar que el ticket en 'draft' tiene >= 1 renglón (EMPTY_TICKET)
---    y que SUM(ticket_discounts.applied_amount_cents) <= SUM(product_variants.price_cents * quantity) (INVALID_AMOUNT); de lo contrario ROLLBACK.
---    (Si se aplicó cortesía al 100 %, gross_total_cents = 0 y commission_cents = 0 es válido).
+-- 0. Validar que el ticket en 'draft' tiene >= 1 renglón (EMPTY_TICKET),
+--    que SUM(ticket_discounts.applied_amount_cents) <= SUM(product_variants.price_cents * quantity) (INVALID_AMOUNT),
+--    y que payments[] (1..3 tramos únicos) cumple SUM(amount_cents) = gross_total_cents (si gross_total_cents = 0, 1 fila con 0).
 
--- 1. Obtener tarifa de comisión vigente del método de pago elegido ('cash' | 'transfer' | 'terminal')
+-- 1. Por cada tramo de payments[] ('cash' | 'transfer' | 'terminal'), leer tarifa vigente y congelar en ticket_payments:
 SELECT commission_bps, fixed_fee_cents, commission_tax_bps
 FROM payment_methods
 WHERE code = ? AND is_active = 1;
+
+INSERT INTO ticket_payments (
+    id, ticket_id, payment_method_code, amount_cents,
+    applied_commission_bps, applied_fixed_fee_cents, applied_commission_tax_bps, created_at
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- 2. Por cada renglón en ticket_items WHERE ticket_id = ?:
 --    2a) Leer stock, nombre padre, etiqueta variante, precio y costo actual (rescate de precios web)
@@ -1253,13 +1285,9 @@ INSERT INTO inventory_movements (
     stock_before, stock_after, reference_type, reference_id, reason, created_at
 ) VALUES (?, ?, 'ticket_sale', ?, ?, ?, 'ticket', ?, 'Confirmación de ticket', ?);
 
--- 3. Congelar descuentos vigentes en ticket_discounts y tarifa de comisión del método de pago al confirmar
+-- 3. Confirmar ticket con fecha/hora ISO-8601 UTC exacta (los tramos de pago ya quedaron congelados en ticket_payments)
 UPDATE tickets
 SET status = 'confirmed',
-    payment_method_code = ?,
-    applied_commission_bps = ?,
-    applied_fixed_fee_cents = ?,
-    applied_commission_tax_bps = ?,
     confirmed_at = ?,
     updated_at = ?
 WHERE id = ? AND status = 'draft';
@@ -1276,18 +1304,18 @@ COMMIT;
 
 ### 6.4 Corte / Cambio de Sesión y Balance Final
 
-1. Calcular totales desde `v_ticket_totals` + `payment_methods` para la sesión activa (`status = 'confirmed'`):
+1. Calcular totales desde `ticket_payments`, `v_ticket_totals` y `payment_methods` para la sesión activa (`status = 'confirmed'`):
    - **`opening_cash_float_cents`**: Fondo inicial opcional de la sesión (`work_sessions.opening_cash_float_cents`).
-   - **`physical_cash_gross_cents`**: Suma de `gross_total_cents` **únicamente** donde `pm.counts_as_physical_cash = 1` (solo `'cash'`; excluye `'transfer'`, `'terminal'` y el fondo inicial para no alterar cifras de venta).
+   - **`physical_cash_gross_cents`**: Suma de `tp.amount_cents` en `ticket_payments` de tickets confirmados **únicamente** donde `pm.counts_as_physical_cash = 1` (solo tramos `'cash'` tanto de pago único como de Pago Mixto; excluye `'transfer'`, `'terminal'` y el fondo inicial para no alterar cifras de venta).
    - **`expected_physical_cash_cents`**: `opening_cash_float_cents + physical_cash_gross_cents`.
    - **`counted_physical_cash_cents` y `cash_discrepancy_cents`** *(opcional en UI)*: conteo real de caja física y diferencia `counted - expected` (`NULL` si el operador omite el conteo).
    - **Ingreso Bruto (`total_all_methods_gross_cents`)**: Suma bruta de todos los métodos confirmados (Efectivo + Transferencia + Terminal), ya neta de descuentos/promociones.
    - **Total de Descuentos / Cortesías (`total_discount_cents`)**: Suma informativa `SUM(v_ticket_totals.discount_cents)` otorgada en la sesión (promociones automáticas/manuales, descuentos de la casa y cortesías).
    - **Utilidad Bruta antes de comisión *(opcional en UI)***: `total_all_methods_gross_cents - total_production_cost_cents`.
-   - **`total_commission_cents`**: **Suma de las comisiones ya redondeadas por cada ticket confirmado** (`SUM(v_ticket_totals.commission_cents)`, considerando `% + cuota fija + IVA` congelados en cada ticket), garantizando coincidencia exacta al centavo entre los tickets individuales y el corte.
+   - **`total_commission_cents`**: **Suma de las comisiones ya redondeadas por cada tramo/ticket confirmado** (`SUM(v_ticket_totals.commission_cents)`, considerando `% + cuota fija + IVA` congelados en `ticket_payments`), garantizando coincidencia exacta al centavo entre los tickets individuales y el corte.
    - **`total_production_cost_cents`**: Suma de `production_cost_cents` (incluyendo el costo real de producción de piezas entregadas en cortesías).
    - **Ganancia Neta (`net_profit_cents`)**: `total_all_methods_gross_cents - total_commission_cents - total_production_cost_cents`.
-2. Insertar fila en `session_cuts` (incluyendo `opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents`, `cash_discrepancy_cents` y `total_discount_cents`) y una fila por cada método usado (`cash`, `transfer`, `terminal`) en `session_cut_breakdowns`.
+2. Insertar fila en `session_cuts` (contando tickets confirmados con `COUNT(DISTINCT t.id)` para no duplicar tickets con Pago Mixto, más `opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents`, `cash_discrepancy_cents` y `total_discount_cents`) y una fila por cada método usado (`cash`, `transfer`, `terminal`) en `session_cut_breakdowns` (`tickets_count = COUNT(DISTINCT tp.ticket_id)`).
 3. Cerrar la sesión actual (`status = 'closed'`, `closed_at = nowIso`, y `retention_expires_at` calculado en formato ISO-8601 UTC exacto `YYYY-MM-DDTHH:MM:SS.sssZ` desde el reloj inyectable de TypeScript sumando `+60 días`, equivalente SQL a `strftime('%Y-%m-%dT%H:%M:%fZ', ?, '+60 days')`), descartar/limpiar borradores `'draft'` pendientes de la sesión cerrada y abrir una nueva sesión activa (`status = 'active'`).
 4. **Memoria archivada separada (≥ 2 meses) y compactación en disco (`RNF-03`):** Las sesiones cerradas permanecen accesibles con sus `tickets`, `ticket_items`, `ticket_discounts` y `session_cuts` detallados. El usuario puede eliminar manualmente sesiones archivadas (`DELETE FROM work_sessions WHERE id = ? AND status = 'closed';`, requiriendo advertencia y doble confirmación si `retention_expires_at > nowIso`), ejecutando inmediatamente después **fuera de transacción** `PRAGMA incremental_vacuum;` (o `VACUUM;`) + `PRAGMA wal_checkpoint(TRUNCATE);` para reducir el tamaño real en disco. **Las tablas `inventory_notes`, `partner_locations`, `partner_settlements`, `promotions` y `promotion_targets` permanecen 100 % intactas tras cualquier purga de sesión.**
 
@@ -1429,13 +1457,11 @@ Al restaurar un archivo `.db`, la app ejecuta `PRAGMA integrity_check;` y valida
 
 `lectorpobre_prod.db` (datos reales, excluidos de Git) y `lectorpobre_demo.db` (semilla ficticia de portafolio) operan en archivos físicamente independientes. Activar **Modo Demo** intercambia la conexión en `IDatabaseAdapter` sin riesgo de mezclar inventario ni cortes reales.
 
-### 8.3 Evolución Fase 1.5 / Fase 2 (Pago Mixto, PC y Sync REST Directo)
+### 8.3 Evolución Fase 2 (PC y Sync REST Directo)
 
-- **Pago Mixto (*Split Payment*, Fase 1.5 / Fase 2 — migración *forward-only* `002_split_payments.sql`):**
-  Para no retrasar la entrega del MVP Fase 1, `tickets` confirma con un único `payment_method_code`. Cuando la operación en bazar requiera registrar cobros divididos en un mismo ticket (p. ej. `$100.00` en `cash` + `$80.00` en `transfer`), se agregará la tabla 3FN `ticket_payments` (`id TEXT PRIMARY KEY`, `ticket_id TEXT NOT NULL`, `payment_method_code TEXT NOT NULL`, `amount_cents INTEGER NOT NULL CHECK (amount_cents > 0)`, `applied_commission_bps`, `applied_fixed_fee_cents`, `applied_commission_tax_bps`, `created_at`) con invariante `SUM(amount_cents) = gross_total_cents` al confirmar, migrando en `002` los tickets históricos confirmados a 1 fila equivalente en `ticket_payments` y actualizando `v_ticket_totals` / `session_cut_breakdowns` sin perder historial previo (`PRAGMA user_version = 2`).
 - **PC (Tauri v2) y Sync REST Directo (Fase 2):**
-  El esquema conserva `sync_logs`, `sanity_id`, `sku`, `sanity_rev` y `updated_at` para conectar en Fase 2 un endpoint `POST /api/integrations/pos/stock-sync` (Tauri v2 / móvil con Wi-Fi) sin alterar las tablas 3FN existentes.
+  El esquema conserva `sync_logs`, `sanity_id`, `sku`, `sanity_rev` y `updated_at` para conectar en Fase 2 un endpoint `POST /api/integrations/pos/stock-sync` (Tauri v2 / móvil con Wi-Fi) sin alterar las 25 tablas 3FN existentes (incluido Pago Mixto `ticket_payments`, que ya nace operativo desde Fase 1).
 
 ---
 
-*Planificación SQL v2.5 para `lectorpobre-pos` — 3FN estricta (24 tablas, 3 vistas, 3 triggers; motor de promociones/descuentos, comisiones configurables `% + cuota fija + IVA`, fondo inicial/arqueo de caja, datos/QR offline de transferencia, entradas y terceros en consignación/compra en firme), alineada con Sanity `v1.9.0` y contrato CSV `P6.5-C` v2.*
+*Planificación SQL v2.5 para `lectorpobre-pos` — 3FN estricta (25 tablas, 3 vistas, 3 triggers; motor de promociones/descuentos, comisiones configurables `% + cuota fija + IVA`, pago mixto `ticket_payments`, fondo inicial/arqueo de caja, datos/QR offline de transferencia, entradas y terceros en consignación/compra en firme), alineada con Sanity `v1.9.0` y contrato CSV `P6.5-C` v2.*
