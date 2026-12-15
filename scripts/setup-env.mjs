@@ -11,7 +11,16 @@ import { fileURLToPath } from 'node:url';
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ENV_EXAMPLE_PATH = path.join(ROOT_DIR, '.env.example');
 const ENV_LOCAL_PATH = path.join(ROOT_DIR, '.env.local');
-const FORBIDDEN_KEY_WORDS = ['SECRET', 'TOKEN', 'PASSWORD', 'PRIVATE', 'KEYSTORE', 'API_KEY'];
+const FORBIDDEN_KEY_WORDS = [
+  'SECRET',
+  'TOKEN',
+  'PASSWORD',
+  'PASSWD',
+  'CREDENTIAL',
+  'PRIVATE',
+  'KEYSTORE',
+  'API_KEY',
+];
 
 /**
  * Parsea un archivo .env en un mapa clave -> valor sin imprimir ni exponer secretos.
@@ -123,6 +132,15 @@ function main() {
   }
 
   const localEntries = parseEnvEntries(readFileSync(ENV_LOCAL_PATH, 'utf8'));
+  const localSensitiveKeys = findSensitiveKeys(localEntries.keys());
+  if (localSensitiveKeys.length > 0) {
+    console.error(
+      `[ERROR] SEC-01: .env.local contiene claves prohibidas para POS offline: ${localSensitiveKeys.join(', ')}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
   const missingKeys = [];
   const emptyKeys = [];
 

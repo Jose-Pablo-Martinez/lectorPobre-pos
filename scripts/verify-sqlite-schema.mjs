@@ -1,7 +1,7 @@
 /**
  * @file Verificación programática del esquema SQLite 3 (3FN) contra better-sqlite3 real.
  * @description Valida orden de pragmas (auto_vacuum = INCREMENTAL antes de WAL y fuera de
- * transacción), foreign_keys = ON, exactamente 21 tablas, 3 vistas, 3 triggers,
+ * transacción), foreign_keys = ON, exactamente 24 tablas, 3 vistas, 3 triggers,
  * user_version >= 1 y PRAGMA integrity_check.
  * @satisfies RNF-03, RNF-07
  */
@@ -32,6 +32,9 @@ export const EXPECTED_TABLES = Object.freeze([
   'work_sessions',
   'tickets',
   'ticket_items',
+  'promotions',
+  'promotion_targets',
+  'ticket_discounts',
   'session_cuts',
   'session_cut_breakdowns',
   'inventory_movements',
@@ -127,7 +130,22 @@ export function verifySchemaSql(sqlContent) {
       );
     }
 
-    db.exec(sqlContent);
+    try {
+      db.exec(sqlContent);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : formatPragmaValue(error);
+      errors.push(`Error al ejecutar DDL SQLite: ${detail}`);
+      return {
+        ok: false,
+        errors,
+        summary: {
+          tables: 0,
+          views: 0,
+          triggers: 0,
+          userVersion: 0,
+        },
+      };
+    }
 
     const rows = db
       .prepare(

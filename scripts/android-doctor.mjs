@@ -118,6 +118,44 @@ function checkPnpm() {
 }
 
 /**
+ * Valida que JAVA_HOME exista y apunte exactamente a JDK 21 cuando `java` en PATH ya es JDK 21.
+ * @param {string} javaHome Valor actual de la variable de entorno JAVA_HOME.
+ * @param {string} sessionHint Instrucción de activación por sesión.
+ * @returns {{ status: 'OK' | 'WARN'; name: string; detail: string }}
+ */
+function checkJavaHomeConsistency(javaHome, sessionHint) {
+  if (!javaHome) {
+    return {
+      status: 'WARN',
+      name: 'Java JDK',
+      detail: `JDK 21 en PATH, pero JAVA_HOME no está definido (Gradle exige JAVA_HOME apuntando a JDK 21). ${sessionHint}`,
+    };
+  }
+
+  const javaBinName = process.platform === 'win32' ? 'java.exe' : 'java';
+  const javaHomeBin = path.join(javaHome, 'bin', javaBinName);
+  if (!existsSync(javaHomeBin)) {
+    return {
+      status: 'WARN',
+      name: 'Java JDK',
+      detail: `JDK 21 en PATH, pero JAVA_HOME=${javaHome} no contiene un ejecutable java válido. ${sessionHint}`,
+    };
+  }
+
+  const homeResult = runCommand(javaHomeBin, ['-version']);
+  const homeMajor = homeResult.ok ? parseJavaMajorVersion(homeResult.output) : null;
+  if (homeMajor !== REQUIRED_JAVA_MAJOR) {
+    return {
+      status: 'WARN',
+      name: 'Java JDK',
+      detail: `java en PATH es JDK 21, pero JAVA_HOME=${javaHome} apunta a JDK ${homeMajor ?? 'desconocido'}; Gradle prioriza JAVA_HOME. ${sessionHint}`,
+    };
+  }
+
+  return { status: 'OK', name: 'Java JDK', detail: `JDK 21 LTS (JAVA_HOME=${javaHome})` };
+}
+
+/**
  * Verifica Java JDK 21 LTS y JAVA_HOME, sugiriendo activación acotada por sesión si hay otro JDK.
  * @returns {{ status: 'OK' | 'WARN' | 'MISSING'; name: string; detail: string }}
  */
@@ -134,20 +172,17 @@ function checkJava() {
     };
   }
 
-  const major = parseJavaMajorVersion(javaResult.output);
-  if (major === REQUIRED_JAVA_MAJOR) {
-    const homeInfo = javaHome
-      ? `JAVA_HOME=${javaHome}`
-      : 'JAVA_HOME sin definir (usando java del PATH)';
-    return { status: 'OK', name: 'Java JDK', detail: `JDK ${major} LTS (${homeInfo})` };
-  }
-
-  const hasLocalJdk21 = process.platform === 'win32' && existsSync(WINDOWS_JDK21_DEFAULT);
   const sessionHint =
     process.platform === 'win32'
       ? String.raw`Activa JDK 21 en esta sesión PowerShell: $env:JAVA_HOME = '${WINDOWS_JDK21_DEFAULT}'; $env:Path = "$env:JAVA_HOME\bin;$env:Path"`
       : 'Configura JAVA_HOME apuntando a JDK 21 LTS para este proyecto';
 
+  const major = parseJavaMajorVersion(javaResult.output);
+  if (major === REQUIRED_JAVA_MAJOR) {
+    return checkJavaHomeConsistency(javaHome, sessionHint);
+  }
+
+  const hasLocalJdk21 = process.platform === 'win32' && existsSync(WINDOWS_JDK21_DEFAULT);
   const jdk21Note = hasLocalJdk21 ? ` (JDK 21 detectado en ${WINDOWS_JDK21_DEFAULT})` : '';
   return {
     status: 'WARN',
