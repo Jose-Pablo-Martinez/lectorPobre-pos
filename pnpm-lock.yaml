@@ -168,31 +168,31 @@ importers:
     dependencies:
       '@capacitor-community/sqlite':
         specifier: ^8.1.1
-        version: 8.1.1(@capacitor/core@8.7.1)
+        version: 8.1.1(@capacitor/core@9.1.1)
       '@capacitor/app':
         specifier: ^8.1.2
-        version: 8.1.2(@capacitor/core@8.7.1)
+        version: 8.1.2(@capacitor/core@9.1.1)
       '@capacitor/clipboard':
         specifier: 8.0.0
-        version: 8.0.0(@capacitor/core@8.7.1)
+        version: 8.0.0(@capacitor/core@9.1.1)
       '@capacitor/core':
-        specifier: ^8.7.1
-        version: 8.7.1
+        specifier: ^9.0.0
+        version: 9.1.1
       '@capacitor/filesystem':
         specifier: ^8.1.6
-        version: 8.1.6(@capacitor/core@8.7.1)
+        version: 8.1.6(@capacitor/core@9.1.1)
       '@capacitor/haptics':
         specifier: ^8.0.2
-        version: 8.0.2(@capacitor/core@8.7.1)
+        version: 8.0.2(@capacitor/core@9.1.1)
       '@capacitor/preferences':
         specifier: ^8.0.1
-        version: 8.0.1(@capacitor/core@8.7.1)
+        version: 8.0.1(@capacitor/core@9.1.1)
       '@capacitor/share':
         specifier: ^8.0.3
-        version: 8.0.3(@capacitor/core@8.7.1)
+        version: 8.0.3(@capacitor/core@9.1.1)
       '@capacitor/status-bar':
         specifier: ^8.0.4
-        version: 8.0.4(@capacitor/core@8.7.1)
+        version: 8.0.4(@capacitor/core@9.1.1)
       '@lucide/vue':
         specifier: ^1.91.0
         version: 1.91.0(vue@3.5.47(typescript@5.9.3))
@@ -210,8 +210,8 @@ importers:
         version: 5.7.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(pinia@4.1.0(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.47(typescript@5.9.3)))(rollup@4.70.2)(vite@7.3.8(@types/node@22.20.8)(jiti@1.21.7))(vue@3.5.47(typescript@5.9.3))
     devDependencies:
       '@capacitor/android':
-        specifier: ^8.7.1
-        version: 8.7.1(@capacitor/core@8.7.1)
+        specifier: ^9.0.0
+        version: 9.1.1(@capacitor/core@9.1.1)
       '@capacitor/cli':
         specifier: ^8.7.1
         version: 8.7.1(supports-color@7.2.0)
@@ -338,10 +338,10 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/android@8.7.1':
-    resolution: {integrity: sha512-SAEjhi2IbjTKpGKi/D2NPJViJnqtPsdo23kTotOHH4kLbxlrt5tyDyaItmsvodhLbbWScrx6dvIRHsIl7rpvwA==}
+  '@capacitor/android@9.1.1':
+    resolution: {integrity: sha512-q98zm3KK97K9fpHewx4Tw4KW4G09/lS6cyYKepAHMfJ9vhgHDQ2nWJ2AjDxwH34zM4q110YuCvwNkO9Jw9J/OQ==}
     peerDependencies:
-      '@capacitor/core': ^8.7.0
+      '@capacitor/core': ^9.1.0
 
   '@capacitor/app@8.1.2':
     resolution: {integrity: sha512-uKBlsrXH0IdvUn69e/KKYbZ32A06pcrUdG8LWuZ/6y33YMXZXLEEdNSwl+jKS/SrsTWqnePs8EqSWaiQM3mUGA==}
@@ -358,8 +358,8 @@ packages:
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
-  '@capacitor/core@8.7.1':
-    resolution: {integrity: sha512-ysrJo4CG4ympkKotvSWLR1y/mDdJArUcIApVQcULGHWAc06fWwXK66kSFght9q/6Nmcdfr8yTzVn/tu2U9iMZQ==}
+  '@capacitor/core@9.1.1':
+    resolution: {integrity: sha512-0gHa12oHr3CPG7MzzPY9psCKDJlcyCNNRE3PEJ7ZaiH+TZs9lZM8kve9p/sJM2YPGLSnOzCNUoCoJH2+JtZqzQ==}
 
   '@capacitor/filesystem@8.1.6':
     resolution: {integrity: sha512-gDSaxJB85Q4Iy0Ot4Qd/i8bCFK+qkT6RDQdr1Mv51UgWvHJQHXw+kzGP8wniBklakOor4Gh/6r4rEEFd0U+6Ww==}
@@ -2614,18 +2614,18 @@ snapshots:
 
   '@bcoe/v8-coverage@1.0.2': {}
 
-  '@capacitor-community/sqlite@8.1.1(@capacitor/core@8.7.1)':
+  '@capacitor-community/sqlite@8.1.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
       jeep-sqlite: 2.8.0
 
-  '@capacitor/android@8.7.1(@capacitor/core@8.7.1)':
+  '@capacitor/android@9.1.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/app@8.1.2(@capacitor/core@8.7.1)':
+  '@capacitor/app@8.1.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
   '@capacitor/cli@8.7.1(supports-color@7.2.0)':
     dependencies:
@@ -2650,34 +2650,34 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@capacitor/clipboard@8.0.0(@capacitor/core@8.7.1)':
+  '@capacitor/clipboard@8.0.0(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/core@8.7.1':
+  '@capacitor/core@9.1.1':
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/filesystem@8.1.6(@capacitor/core@8.7.1)':
+  '@capacitor/filesystem@8.1.6(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
       '@capacitor/synapse': 1.0.4
 
-  '@capacitor/haptics@8.0.2(@capacitor/core@8.7.1)':
+  '@capacitor/haptics@8.0.2(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/preferences@8.0.1(@capacitor/core@8.7.1)':
+  '@capacitor/preferences@8.0.1(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/share@8.0.3(@capacitor/core@8.7.1)':
+  '@capacitor/share@8.0.3(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
-  '@capacitor/status-bar@8.0.4(@capacitor/core@8.7.1)':
+  '@capacitor/status-bar@8.0.4(@capacitor/core@9.1.1)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 9.1.1
 
   '@capacitor/synapse@1.0.4': {}
 
