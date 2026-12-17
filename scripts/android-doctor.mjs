@@ -4,7 +4,7 @@
  * sesión cuando coexiste con otro JDK como Java 25), ANDROID_HOME, adb y carpeta android/.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +12,8 @@ const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 const MIN_NODE_MAJOR = 22;
 const MIN_PNPM_MAJOR = 12;
 const REQUIRED_JAVA_MAJOR = 21;
+const REQUIRED_ANDROID_PLATFORM = 'android-36';
+const REQUIRED_BUILD_TOOLS_PREFIX = '36.';
 const LEGACY_JAVA_OFFSET = 8;
 const WINDOWS_JDK21_DEFAULT = String.raw`C:\Program Files\Java\jdk-21`;
 const JAVA_VERSION_PATTERN = /version\s+"(\d+)(?:\.(\d+))?/i;
@@ -268,6 +270,85 @@ function checkAdb(sdkPath) {
 }
 
 /**
+ * Verifica plataformas y build-tools requeridos por Capacitor 8 (android-36 y build-tools 36.x).
+ * @param {string} sdkPath Ruta detectada del SDK Android.
+ * @returns {{ status: 'OK' | 'WARN' | 'MISSING'; name: string; detail: string }}
+ */
+function checkSdkPackages(sdkPath) {
+  if (!sdkPath) {
+    return {
+      status: 'MISSING',
+      name: 'SDK API 36',
+      detail: 'Sin ANDROID_HOME; no es posible validar platforms/android-36 ni build-tools',
+    };
+  }
+
+  const platformDir = path.join(sdkPath, 'platforms', REQUIRED_ANDROID_PLATFORM);
+  const buildToolsDir = path.join(sdkPath, 'build-tools');
+  const hasPlatform36 = existsSync(platformDir);
+  const buildToolVersions = existsSync(buildToolsDir)
+    ? readdirSync(buildToolsDir, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+    : [];
+  const hasBuildTools36 = buildToolVersions.some((ver) => ver.startsWith(REQUIRED_BUILD_TOOLS_PREFIX));
+
+  if (hasPlatform36 && hasBuildTools36) {
+    return {
+      status: 'OK',
+      name: 'SDK API 36',
+      detail: `${REQUIRED_ANDROID_PLATFORM} + build-tools [${buildToolVersions.join(', ')}]`,
+    };
+  }
+
+  if (!hasPlatform36 && buildToolVersions.length === 0) {
+    return {
+      status: 'MISSING',
+      name: 'SDK API 36',
+      detail: `Falta ${REQUIRED_ANDROID_PLATFORM} y build-tools en ${sdkPath}`,
+    };
+  }
+
+  return {
+    status: 'WARN',
+    name: 'SDK API 36',
+    detail: `Incompleto (${REQUIRED_ANDROID_PLATFORM}=${hasPlatform36}, build-tools=[${buildToolVersions.join(', ')}])`,
+  };
+}
+
+/**
+ * Verifica disponibilidad de `android` CLI o `sdkmanager` dentro del SDK.
+ * @param {string} sdkPath Ruta detectada del SDK Android.
+ * @returns {{ status: 'OK' | 'WARN'; name: string; detail: string }}
+ */
+function checkSdkCli(sdkPath) {
+  if (!sdkPath) {
+    return {
+      status: 'WARN',
+      name: 'SDK CLI',
+      detail: 'Sin ANDROID_HOME; instala Android Command-Line Tools (android / sdkmanager)',
+    };
+  }
+
+  const cliDir = path.join(sdkPath, 'cmdline-tools', 'latest', 'bin');
+  const candidates =
+    process.platform === 'win32'
+      ? ['android.exe', 'sdkmanager.bat']
+      : ['android', 'sdkmanager'];
+  const found = candidates.filter((bin) => existsSync(path.join(cliDir, bin)));
+
+  if (found.length > 0) {
+    return { status: 'OK', name: 'SDK CLI', detail: `${cliDir} (${found.join(', ')})` };
+  }
+
+  return {
+    status: 'WARN',
+    name: 'SDK CLI',
+    detail: `No se encontró android/sdkmanager en ${cliDir}`,
+  };
+}
+
+/**
  * Verifica si la carpeta nativa android/ de Capacitor ya fue generada (Fase 2).
  * @returns {{ status: 'OK' | 'WARN'; name: string; detail: string }}
  */
@@ -290,6 +371,42 @@ function checkAndroidProject() {
 }
 
 /**
+ * Alerta si `android/gradle.properties` fija `org.gradle.java.home`, lo cual rompería CI Linux.
+ * @returns {{ status: 'OK' | 'WARN'; name: string; detail: string }}
+ */
+function checkGradlePropertiesPortability() {
+  const propsPath = path.join(ROOT_DIR, 'android', 'gradle.properties');
+  if (!existsSync(propsPath)) {
+    return {
+      status: 'WARN',
+      name: 'Gradle portable',
+      detail: 'android/gradle.properties aún no existe (pendiente de cap add android)',
+    };
+  }
+
+  const lines = readFileSync(propsPath, 'utf8').split(/\r?\n/);
+  const hasHardcodedJavaHome = lines.some((line) => {
+    const trimmed = line.trim();
+    return trimmed.length > 0 && !trimmed.startsWith('#') && trimmed.startsWith('org.gradle.java.home=');
+  });
+
+  if (hasHardcodedJavaHome) {
+    return {
+      status: 'WARN',
+      name: 'Gradle portable',
+      detail:
+        'android/gradle.properties define org.gradle.java.home (romperá CI ubuntu-24.04; usa pnpm run android:apk:debug)',
+    };
+  }
+
+  return {
+    status: 'OK',
+    name: 'Gradle portable',
+    detail: 'Sin rutas locales en android/gradle.properties',
+  };
+}
+
+/**
  * Ejecuta todas las inspecciones y muestra reporte tabular sin abortar al primer faltante.
  */
 function main() {
@@ -301,8 +418,11 @@ function main() {
     checkPnpm(),
     checkJava(),
     androidHomeCheck,
+    checkSdkPackages(androidHomeCheck.sdkPath),
+    checkSdkCli(androidHomeCheck.sdkPath),
     checkAdb(androidHomeCheck.sdkPath),
     checkAndroidProject(),
+    checkGradlePropertiesPortability(),
   ];
 
   for (const item of checks) {

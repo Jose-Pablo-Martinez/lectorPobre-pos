@@ -23,6 +23,9 @@
     "setup": "node scripts/setup-env.mjs",
     "db:verify": "node scripts/verify-sqlite-schema.mjs",
     "android:doctor": "node scripts/android-doctor.mjs",
+    "android:sync": "pnpm build && pnpm exec cap sync android",
+    "android:apk:debug": "node scripts/android-gradle.mjs assembleDebug",
+    "android:apk:release": "node scripts/android-gradle.mjs assembleRelease",
     "seed:demo": "node scripts/seed-demo.mjs"
   },
   "dependencies": {
