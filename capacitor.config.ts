@@ -14,6 +14,10 @@ const config: CapacitorConfig = {
     StatusBar: {
       overlaysWebView: false,
     },
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+    },
   },
 };
 
