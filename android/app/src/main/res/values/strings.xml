@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LectorPobre POS</string>
+    <string name="title_activity_main">LectorPobre POS</string>
+    <string name="package_name">com.lectorpobre.pos</string>
+    <string name="custom_url_scheme">com.lectorpobre.pos</string>
+</resources>

@@ -1,6 +1,6 @@
 # `lectorpobre-pos` — Guía de Buenas Prácticas de Desarrollo
 
-> **Versión:** 1.3 (Actualizada a estándares 2026 · Alineada con ERS v1.3, BD SQL 3FN v2.3, Arquitectura v2.3 y Plan V&V v2.3)  
+> **Versión:** 1.4 (Actualizada a estándares 2026 · Alineada con ERS v1.5, BD SQL 3FN v2.5, Arquitectura v2.5 y Plan V&V v2.5)  
 > **Stack:** Vue 3.5+ · TypeScript 5 (estricto) · Vite 6 · Tailwind CSS 3 · Pinia · Capacitor (Android / XPPen) · SQLite 3 · PapaParse · ESLint 9 (Flat Config) · Vitest · Playwright  
 > **Estándares:** Clean Code · The Pragmatic Programmer · ISO/IEC 25010 · WCAG 2.2 AA · Conventional Commits · JSDoc  
 > **Audiencia:** Desarrolladores humanos y agentes de codificación IA que trabajen en este repositorio.
@@ -68,7 +68,7 @@ Este documento es la **fuente única de verdad** para escribir, revisar y manten
 
 ### 2.4 Trazabilidad Directa al ERS
 
-Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.3 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
+Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.5 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
 
 ---
 
@@ -263,7 +263,7 @@ const quantity = defineModel<number>({ default: 1 });
 
 - **Mobile-First (`360×800 px`) → XPPen Split View (`768–1279 px`):** Navegación inferior en Zona del Pulgar y *Bottom Sheet* en smartphone; *Navigation Rail* y vista dividida (*Split View*) en tableta para dedo y lápiz óptico.
 - **Área táctil mínima y espaciado:** Todo botón o control interactivo debe medir al menos **`48×48 px`** (`min-h-12 min-w-12`); los CTAs primarios de cobro (`"Cobrar"`, `"Confirmar venta"`) deben medir **`>= 56 px`** de altura, manteniendo `>= 8 px` entre controles densos y `>= 12 px` de separación frente a acciones destructivas.
-- **Cifras tabulares y cero emojis:** Usa `tabular-nums` en todos los precios, cantidades, comisiones y totales en `$ MXN`. **Prohibido usar emojis de sistema en UI**; utiliza únicamente iconos vectoriales de `lucide-vue-next`.
+- **Cifras tabulares y cero emojis:** Usa `tabular-nums` en todos los precios, cantidades, comisiones y totales en `$ MXN`. **Prohibido usar emojis de sistema en UI**; utiliza únicamente iconos vectoriales de `@lucide/vue`.
 - **Selector visual dedicado (`RF-07`):** Nunca agregues un input de búsqueda dentro del cuerpo del ticket activo; la selección ocurre siempre desde el selector visual con miniatura cacheada (`<= 240×240 px`).
 - **Accesibilidad multimodal (`RC-02`):** Comunica stock agotado, stock bajo, método de pago y Modo Demo con **texto explícito + icono Lucide + color** (contraste mínimo `4.5:1`, WCAG 2.2 AA).
 - **Confirmación en acciones destructivas (`RC-03`):** Cancelar ticket confirmado (eligiendo si se recupera stock), ejecutar corte con borradores abiertos o purgar sesiones archivadas (doble confirmación si `< 60 días`) exigen modal explícito.
@@ -287,10 +287,10 @@ const quantity = defineModel<number>({ default: 1 });
    - En cada apertura ejecutar: `PRAGMA foreign_keys = ON;`, `PRAGMA journal_mode = WAL;`, `PRAGMA synchronous = NORMAL;`, `PRAGMA busy_timeout = 5000;`.
 2. **Consultas 100 % parametrizadas (`RNF-05`):** Usa siempre placeholders `?`. Prohibido interpolar variables en strings SQL.
 3. **Transacciones ACID (`RNF-06`):** Confirmar ticket (`draft` → `confirmed`), cancelar ticket confirmado y ejecutar corte de sesión deben correr dentro de `runTransaction(...)` (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`).
-4. **Invariantes protegidos por DDL (21 tablas, 3 vistas, 3 triggers, 3FN v2.3):**
+4. **Invariantes protegidos por DDL (25 tablas, 3 vistas, 3 triggers, 3FN v2.5):**
    - `product_variants` concentra cada unidad vendible (`price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y todo producto simple genera 1 variante implícita (`is_default = 1`).
    - `ticket_items` referencia `variant_id` y mantiene **`UNIQUE (ticket_id, variant_id)`** para habilitar `ON CONFLICT` en `upsertTicketItem`, además de calcular disponibilidad mediante `v_variant_available_stock` y Kardex mediante `inventory_movements.variant_id`.
-   - `tickets` exige `CHECK (status != 'confirmed' OR payment_method_code IS NOT NULL)`.
+   - `ticket_payments` normaliza `1..3` tramos de pago único o Pago Mixto (`UNIQUE (ticket_id, payment_method_code)`) congelando por tramo `applied_commission_bps`, `applied_fixed_fee_cents` y `applied_commission_tax_bps` al confirmar.
    - `products` exige `sanity_id` no nulo cuando `product_scope = 'web_sync'`; todo alta manual nace como `'pos_only'`.
    - Entradas y puntos de venta terceros (`partner_locations`, `inventory_notes`, `inventory_note_items`, `partner_settlements`, `partner_settlement_items`) operan totalmente aislados de `work_sessions` / `session_cuts`, calculan saldo vivo con `v_partner_consignment_stock` y nunca se eliminan al purgar sesiones archivadas.
    - Folios monotónicos mediante `last_ticket_seq`, `last_inventory_note_seq` y `last_settlement_seq` en `app_settings` (nunca `MAX(folio)` ni `COUNT(*)`).
@@ -452,4 +452,4 @@ Reglas obligatorias para cualquier agente de codificación IA que contribuya a `
 
 ---
 
-*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.3 / BD SQL 3FN v2.3 / Arquitectura v2.3).*
+*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.5 / BD SQL 3FN v2.5 / Arquitectura v2.5).*

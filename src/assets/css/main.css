@@ -1,0 +1,89 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/**
+ * Tokens visuales "Taller Urbano Neo-Pop" en canales RGB separados (RC-02, RC-06).
+ * Contraste verificado >= 4.5:1 para legibilidad bajo luz exterior de bazar.
+ */
+:root {
+  --color-surface: 248 250 252;
+  --color-surface-elevated: 255 255 255;
+  --color-ink: 15 23 42;
+  --color-ink-muted: 71 85 105;
+  --color-border: 100 116 139;
+  --color-brand-primary: 29 78 216;
+  --color-brand-primary-ink: 255 255 255;
+  --color-brand-accent: 180 83 9;
+  --color-status-ok: 21 128 61;
+  --color-status-warn: 180 83 9;
+  --color-status-danger: 185 28 28;
+  --color-demo-bg: 245 158 11;
+  --color-demo-ink: 15 23 42;
+  /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
+  --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+@layer base {
+  html {
+    background-color: rgb(var(--color-surface));
+    color: rgb(var(--color-ink));
+    font-family: Inter, system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: rgb(var(--color-surface));
+    color: rgb(var(--color-ink));
+  }
+
+  /* Evita obstrucción del foco por banner sticky superior o barra inferior (WCAG 2.2 2.4.11) */
+  :is(a, button, input, select, textarea, [tabindex]) {
+    scroll-margin-top: calc(4rem + var(--app-safe-top));
+    scroll-margin-bottom: calc(5rem + var(--app-safe-bottom));
+  }
+
+  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 3px solid rgb(var(--color-brand-primary));
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pt-safe-header {
+    padding-top: calc(0.75rem + var(--app-safe-top));
+  }
+
+  .pt-safe-banner {
+    padding-top: calc(0.5rem + var(--app-safe-top));
+  }
+
+  .pb-safe-viewport {
+    padding-bottom: calc(0.75rem + var(--app-safe-bottom));
+  }
+
+  .px-safe-viewport {
+    padding-left: calc(1rem + var(--app-safe-left));
+    padding-right: calc(1rem + var(--app-safe-right));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
