@@ -17,6 +17,12 @@
 *.yaml text eol=lf
 *.sh text eol=lf
 *.csv text eol=lf
+gradlew text eol=lf
+*.gradle text eol=lf
+*.properties text eol=lf
+*.xml text eol=lf
+*.java text eol=lf
+*.pro text eol=lf
 
 # Scripts batch de Windows
 *.bat text eol=crlf
