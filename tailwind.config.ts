@@ -49,8 +49,10 @@ export default {
         touch: '48px',
       },
       spacing: {
-        'safe-top': 'env(safe-area-inset-top)',
-        'safe-bottom': 'env(safe-area-inset-bottom)',
+        'safe-top': 'var(--app-safe-top)',
+        'safe-right': 'var(--app-safe-right)',
+        'safe-bottom': 'var(--app-safe-bottom)',
+        'safe-left': 'var(--app-safe-left)',
       },
     },
   },

@@ -22,6 +22,10 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 - **CI/CD (`.github/workflows/ci.yml` y `.github/workflows/release.yml`):** retiradas las guardas de Fase 0 para ejecutar incondicionalmente `quality-and-tests` (incluyendo `pnpm run db:verify`), `security-scan` y `sonarcloud`; eliminado `version: 9` en `pnpm/action-setup` para leer `"packageManager": "pnpm@12.18.0"` desde `package.json`; actualizado Java a **Temurin JDK 21** para compilación Android con Capacitor 8.
 
+### Corregido
+
+- **Áreas seguras acumulativas en Android (`src/assets/css/main.css`, `tailwind.config.ts`, `src/App.vue`):** agregadas las utilidades `.pt-safe-header`, `.pt-safe-banner`, `.pb-safe-viewport` y `.px-safe-viewport` sumando padding base + `--app-safe-*` (con soporte `SystemBars` de Capacitor 8 y `env(safe-area-inset-*)` en vertical y horizontal) para evitar que el encabezado pierda aire superior cuando el inset vale `0px`.
+
 ### Seguridad
 
 - Validación explícita en `setup-env.mjs` para rechazar claves privadas o tokens en `.env.example` (`SEC-01`), prohibición de `v-html` en ESLint (`RNF-05`) y aislamiento de `better-sqlite3` fuera del bundle cliente en `vite.config.ts`.
