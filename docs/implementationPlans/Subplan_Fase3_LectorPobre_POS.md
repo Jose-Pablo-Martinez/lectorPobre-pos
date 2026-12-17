@@ -1,6 +1,6 @@
 # Subplan de Implementación — Fase 3: Desarrollo Completo de la App POS Offline-First (`lectorpobre-pos`)
 
-> **Versión:** 1.0 · **Fecha:** 2026-12-17  
+> **Versión:** 1.1 · **Fecha:** 2026-12-17  
 > **Documento padre:** [`planImplementacion_LectorPobre_POS.md`](../planImplementacion_LectorPobre_POS.md) (`v1.5`, §5 — Fase 3)  
 > **Documentos normativos aplicables:** [`AGENTS.md`](../../AGENTS.md) · [`ERS_LectorPobre_POS.md`](../ERS_LectorPobre_POS.md) (`v1.5` — `RF-01..RF-38`, `RNF-01..RNF-10`, `RC-01..RC-07`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](../Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5` — 25 tablas, 3 vistas, 3 triggers) · [`Arquitectura_Detallada_LectorPobre_POS.md`](../Arquitectura_Detallada_LectorPobre_POS.md) (`v2.5`) · [`VyV_LectorPobre_POS.md`](../VyV_LectorPobre_POS.md) (`v2.5`) · [`DEVELOPMENT_GUIDELINES.md`](../DEVELOPMENT_GUIDELINES.md) (`v1.4`) · [`stack_tecnologico.md`](../stack_tecnologico.md) · [`LOCAL_ANDROID_SETUP.md`](../LOCAL_ANDROID_SETUP.md) · [`.agents/rules/quality-security-sonarqube.md`](../../.agents/rules/quality-security-sonarqube.md) · [`.agents/rules/sqlite-testing.md`](../../.agents/rules/sqlite-testing.md) · [`.agents/skills/pos-ui-ux-quality/SKILL.md`](../../.agents/skills/pos-ui-ux-quality/SKILL.md) · [`.agents/skills/unslop/SKILL.md`](../../.agents/skills/unslop/SKILL.md) · [`.agents/skills/check-pr/SKILL.md`](../../.agents/skills/check-pr/SKILL.md) · [`.agents/skills/pr-release-guide/SKILL.md`](../../.agents/skills/pr-release-guide/SKILL.md) · [`.agents/skills/phase-preview-qa/SKILL.md`](../../.agents/skills/phase-preview-qa/SKILL.md)
 
@@ -16,13 +16,13 @@ El objetivo de la **Fase 3** es construir, verificar e integrar de forma increme
 1. **Núcleo puro de dominio (`src/core/`):** 19 códigos cerrados `AppErrorCode`, entidades inmutables, los 5 contratos de puerto (`IDatabaseAdapter`, `IFileTransferAdapter`, `IDeviceFeedbackAdapter`, `IPreferencesAdapter`, `IClock`), aritmética exacta en centavos MXN (`INTEGER`) y `bps` (`money.ts`), reglas de stock y filtro `web_sync` (`stockRules.ts`), agregador de corte (`cutCalculator.ts`), motor determinista de promociones/descuentos (`promotionEngine.ts`), liquidador de consignación/firme (`partnerCalculator.ts`), búsqueda normalizada (`textNormalizer.ts`), codec CSV `P6.5-C` v2 `set`/`delta` (`csvCodec.ts`) y builders PDF puros (`pdfPrimitives.ts`, `ticketPdfBuilder.ts`, `inventoryNotePdfBuilder.ts`).
 2. **Persistencia SQLite 3FN (`src/database/`):** `001_initial_schema.sql` exacto (**25 tablas**, **3 vistas**, **3 triggers**, `CHECK`/`UNIQUE`), `migrationRunner.ts` (`auto_vacuum = INCREMENTAL` antes de `WAL` y fuera de transacción en BD nueva) y los **9 repositorios** 100 % parametrizados con `?` + helpers `sequenceHelper.ts` y `rowMappers.ts`.
 3. **Adaptadores reales de plataforma (`src/platform/`):** implementación completa de `src/platform/capacitor/` para `.apk` Android/XPPen (`@capacitor-community/sqlite`, `@capacitor/filesystem`, `@capacitor/share`, `@capacitor/haptics`, `@capacitor/clipboard`, `@capacitor/preferences`, `@capacitor/app`), `nodeSqliteAdapter.ts` (`better-sqlite3` para pruebas Vitest Node), y adaptadores Web (`WebSqlJsDatabaseAdapter` con `sql.js`, `WebFileTransferAdapter`, `WebFeedbackAdapter`, `LocalStoragePreferencesAdapter`) necesarios para QA rápido en navegador y Playwright E2E (`ST-01..08`), además del contenedor `appServices.ts` y arranque `src/main.ts`.
-4. **Identidad visual *Taller Urbano Neo-Pop* + Shell adaptativo (`src/assets/css/`, `src/shared/`, `src/router/`):** tokens centralizados de alto contraste (`>= 4.5:1`), `tabular-nums`, cero emojis (solo `@lucide/vue`), `AppShellLayout.vue` (Bottom Tab Bar `< 768 px` ↔ Navigation Rail `768–1279 px`), `DemoBanner.vue`, primitivas táctiles `>= 48×48 px` / CTA `>= 56 px`, *focus trap* WCAG 2.2 AA y componentes compartidos del selector visual para evitar ciclos entre módulos.
+4. **Identidad visual *Taller Urbano Neo-Pop* (Modo Claro + Modo Oscuro + Logotipo Oficial) + Shell adaptativo (`src/assets/css/`, `src/shared/`, `src/router/`, `android/app/src/main/res/`):** tokens centralizados en canales RGB (`:root` claro predeterminado + `html.dark` sin negros puros `#0f1217`/`#181e26`/`#222a36`/`#2d3746` heredado de `lectorPobre`) con contraste `>= 4.5:1`, composable `useTheme` (`IPreferencesAdapter` + transición `.theme-switching` + sincronización de `@capacitor/status-bar`), personalización de logotipo oficial en encabezado/favicon e iconos adaptativos Android (`ic_launcher` / *splash* vía `@capacitor/assets`), `tabular-nums`, cero emojis (solo `@lucide/vue`), `AppShellLayout.vue` (Bottom Tab Bar `< 768 px` ↔ Navigation Rail `768–1279 px`), `DemoBanner.vue`, primitivas táctiles `>= 48×48 px` / CTA `>= 56 px`, *focus trap* WCAG 2.2 AA y componentes compartidos del selector visual para evitar ciclos entre módulos.
 5. **Los 6 módulos verticales (`src/modules/`):**
-   - `pos`: selector visual (1 toque simple / 2 toques variantes), multi-ticket `'draft'` persistido al instante (`RNF-09`), cero buscador dentro del ticket (`RF-07`), promociones locales automáticas/manuales + descuentos de la casa/cortesías (`RF-32`..`RF-34`), Pago Mixto `ticket_payments` (`RF-38`) y asistentes offline en caja (`RF-36`: calculadora de cambio, tarjeta/QR offline de transferencia, copiar monto).
+   - `pos`: selector visual (1 toque simple / 2 toques variantes), multi-ticket `'draft'` persistido al instante (`RNF-09`), cero buscador dentro del ticket (`RF-07`), promociones locales automáticas/manuales + descuentos de la casa/cortesías (`RF-32`..`RF-34`), Pago Mixto `ticket_payments` (`RF-38`) y asistentes offline en caja (`RF-36`: calculadora de cambio, tarjeta/QR offline de transferencia siempre sobre fondo blanco legible en ambos temas, copiar monto).
    - `inventory`: búsqueda difusa + filtros `AND`, alta manual `pos_only` (simple `is_default = 1` o multi-variante), ajuste Kardex por variante, Notas de Entrada (`ENT-`) con PDF y sub-tabs móviles (*Catálogo | Promos | Entradas | Aliados*).
    - `partners`: catálogo de aliados comerciales (*Casa Esmeralda*), envíos/devoluciones de consignación (`v_partner_consignment_stock`), compras en firme (`pending` → `paid`), liquidaciones (`LIQ-`), reporte cronológico independiente y PDFs `REM-`/`LIQ-` totalmente aislados de `session_cuts` (`RF-28`..`RF-31`).
    - `sessions`: sesión activa con fondo inicial opcional (`opening_cash_float_cents`), historial en vivo, cancelación decidiendo devolución o no de stock (`RF-14`), Ticket PDF sencillo (`RF-16`), corte inmutable con arqueo opcional (`counted_physical_cash_cents`, `cash_discrepancy_cents`), memoria archivada de `60 días` y purga manual con doble confirmación si está vigente + `PRAGMA incremental_vacuum` (`RF-17`..`RF-23`, `RF-37`).
-   - `csv-sync` y `settings`: importación CSV v2 *Dry-Run* (`set` + `delta` con opción de `ENT-`), exportación estricta `P6.5-C` v2 (`web_sync AND sanity_id IS NOT NULL`), tarifas configurables (`bps + cuota fija + IVA`), datos/QR offline de transferencia vía `pickImageFile`, respaldo 1 toque (`wal_checkpoint(TRUNCATE)`), restauración validada (`BACKUP_CORRUPTED`), conmutador de Modo Demo aislado (`lectorpobre_demo.db`) y diagnóstico local.
+   - `csv-sync` y `settings`: importación CSV v2 *Dry-Run* (`set` + `delta` con opción de `ENT-`), exportación estricta `P6.5-C` v2 (`web_sync AND sanity_id IS NOT NULL`), tarifas configurables (`bps + cuota fija + IVA`), selector de tema (`Claro` predeterminado | `Oscuro` | `Sistema`), datos/QR offline de transferencia vía `pickImageFile`, respaldo 1 toque (`wal_checkpoint(TRUNCATE)`), restauración validada (`BACKUP_CORRUPTED`), conmutador de Modo Demo aislado (`lectorpobre_demo.db`) y diagnóstico local.
 6. **Pruebas integrales (`tests/`), E2E Playwright (`ST-01..08`), UAT físico (`UAT-01..10`) y Release `.apk` (`v0.1.0` / `v1.0.0`).**
 
 ### 1.2 Qué NO entra en Fase 3 (Prohibiciones Estrictas)
@@ -39,18 +39,18 @@ En lugar de una única rama gigante o exactamente 9 ramas pesadas, las **9 subfa
 
 | Subfase | Plan Maestro | Nombre de rama Git | Alcance cohesivo | Pruebas clave | QA usuario (`phase-preview-qa`) | Labels `.github/release.yml` |
 |---|---|---|---|---|---|---|
-| **`3.1`** | `3.1` (Parte A) | `feat/phase3-core-domain-ports` | Dominio puro (19 errores), 5 puertos, dinero/stock/cortes/promos/terceros/búsqueda + fábricas | `UT-DOM-01..07,09,11`, `UT-PROMO-01..06` | Solo CLI (`vitest` + `typecheck` + `lint`) | `feat`, `testing` |
+| **`3.1`** | `3.1` (Parte A) | `feat/phase3-core-domain-ports` | Dominio puro (19 errores), 5 puertos (incl. `setStatusBarTheme` en `IAppLifecycleAdapter`), dinero/stock/cortes/promos/terceros/búsqueda + fábricas | `UT-DOM-01..07,09,11`, `UT-PROMO-01..06` | Solo CLI (`vitest` + `typecheck` + `lint`) | `feat`, `testing` |
 | **`3.2`** | `3.1` (Parte B) | `feat/phase3-core-csv-pdf` | Codec CSV `P6.5-C` v2 (`set`/`delta`, BOM, anti-injection) y builders PDF puros compartidos | `UT-DOM-08,10`, `UT-CSV-01..07`, `SEC-05` | Solo CLI (`vitest` + `typecheck` + `lint`) | `feat`, `security`, `testing` |
-| **`3.3`** | `3.2` (Parte A) | `feat/phase3-sqlite-schema-core-repos` | `001_initial_schema.sql` (25 tablas, 3 vistas, 3 triggers), `migrationRunner`, `nodeSqliteAdapter` y 5 repos núcleo (`product`, `inventory`, `promotion`, `ticket`, `session`) | `db:verify -- --strict`, `IT-DB-01..08,14,15`, `SEC-03` | Solo CLI (`db:verify` + integración SQLite real) | `feat`, `testing` |
-| **`3.4`** | `3.2` (Parte B) | `feat/phase3-sqlite-partners-sync-repos` | 4 repositorios (`inventoryNote`, `partner`, `sync`, `settings`) y benchmark 2,000 variantes | `IT-DB-09..13`, `PT-01a..d` | Solo CLI (`vitest` + benchmark `<100ms`/`<50ms`/`<500ms`) | `feat`, `perf`, `testing` |
-| **`3.5`** | `3.2` (Parte C) | `feat/phase3-platform-adapters-runtime` | Adaptadores Capacitor reales, `sql.js` + adaptadores Web, `platform/index.ts`, `appServices.ts`, bootstrap `main.ts` | `tests/unit/platform/*.spec.ts` (`>= 90 %`) | **Web + Android real obligatorio** (`adb` SQLite + `SystemBars`) | `feat`, `chore` |
-| **`3.6`** | `3.3` | `feat/phase3-adaptive-shell-ui` | Tokens *Taller Urbano Neo-Pop*, utilidades MXN/UTC, composables, 12 componentes compartidos (incl. selector visual reutilizable) y Router + botón Atrás | `tests/unit/shared/*.spec.ts` (DOM + `Escape` + unmount) | **Web rápida obligatoria** (`360×800` + `1024×768`) · Android recomendado | `feat`, `ui/ux`, `a11y` |
-| **`3.7`** | `3.4` (Parte A) | `feat/phase3-pos-catalog-multiticket` | `catalogStore` (`shallowRef`), `ticketsStore` (multi-ticket `'draft'` inmediato), `PosView`, `MultiTicketTabs`, `ActiveTicketPane` (0 buscadores) | `UT-UI-01`, `UT-UI-02` | **Web rápida obligatoria** (`360×800` BottomSheet + `1024×768` Split View) | `feat`, `ui/ux` |
-| **`3.8`** | `3.4` (Parte B) | `feat/phase3-pos-promos-checkout-split` | `promotionsStore`, `promotionEngine` en `ticketsStore`, `PromotionsAdminView`, `DiscountQuickSheet`, `CheckoutSheet` (Pago Mixto + asistentes `RF-36`) | `UT-UI-04`, tests de promos/descuentos/pagos | **Web rápida obligatoria** · **Android real recomendado** (hápticos + `copyText` + `singleTask`) | `feat`, `ui/ux` |
-| **`3.9`** | `3.5` | `feat/phase3-inventory-variants-entries` | `InventoryView`, filtros `AND`, `ProductFormSheet` (`pos_only`, simple/variantes), `StockAdjustModal`, `KardexHistoryDrawer`, `InventoryEntrySheet`, `InventoryNotesReportView` (`ENT-` PDF) | Tests de módulo + integración UI/store (`IT-DB-07,12`) | **Web rápida obligatoria** (`360×800` sub-tabs + `1024×768`) | `feat`, `ui/ux` |
-| **`3.10`** | `3.6` | `feat/phase3-partners-consignment-wholesale` | `partnersStore`, `PartnersView`, `PartnerFormSheet`, `PartnerDispatchSheet`, `PartnerConsignmentBalanceCard`, `PartnerSettlementSheet` (`REM-`/`LIQ-` PDF) | Cobertura `>= 90 %` `partnersStore` + componentes (`IT-DB-13`) | **Web rápida obligatoria** (`360×800` + `1024×768`) | `feat`, `ui/ux` |
+| **`3.3`** | `3.2` (Parte A) | `feat/phase3-sqlite-schema-core-repos` | `001_initial_schema.sql` (25 tablas, 3 vistas, 3 triggers), `migrationRunner`, `nodeSqliteAdapter` y 5 repos núcleo verificados vs `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` | `db:verify -- --strict`, `IT-DB-01..08,14,15`, `SEC-03` | Solo CLI (`db:verify` + integración SQLite real) | `feat`, `testing` |
+| **`3.4`** | `3.2` (Parte B) | `feat/phase3-sqlite-partners-sync-repos` | 4 repositorios (`inventoryNote`, `partner`, `sync`, `settings`) verificados vs `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` y benchmark 2,000 variantes | `IT-DB-09..13`, `PT-01a..d` | Solo CLI (`vitest` + benchmark `<100ms`/`<50ms`/`<500ms`) | `feat`, `perf`, `testing` |
+| **`3.5`** | `3.2` (Parte C) | `feat/phase3-platform-adapters-runtime` | Adaptadores Capacitor reales (incl. `setStatusBarTheme` vía `@capacitor/status-bar`), `sql.js` + adaptadores Web, `platform/index.ts`, `appServices.ts`, bootstrap `main.ts` | `tests/unit/platform/*.spec.ts` (`>= 90 %`) | **Web + Android real obligatorio** (`adb` SQLite + `SystemBars`) | `feat`, `chore` |
+| **`3.6`** | `3.3` | `feat/phase3-adaptive-shell-ui` | Tokens *Taller Urbano Neo-Pop* (Claro + Oscuro `html.dark`), `darkMode: 'class'`, `useTheme`, logotipo oficial + iconos Android (`@capacitor/assets`), utilidades MXN/UTC, composables, 12 componentes compartidos y Router + chequeo previo `pos-ui-ux-quality` > `unslop` | `tests/unit/shared/*.spec.ts` (DOM + `Escape` + `useTheme` + unmount) | **Web rápida obligatoria** (`360×800` + `1024×768`, Claro/Oscuro) · Android recomendado (icono `.apk` + `SystemBars`) | `feat`, `ui/ux`, `a11y` |
+| **`3.7`** | `3.4` (Parte A) | `feat/phase3-pos-catalog-multiticket` | `catalogStore` (`shallowRef`), `ticketsStore` (multi-ticket `'draft'` inmediato), `PosView`, `MultiTicketTabs`, `ActiveTicketPane` (0 buscadores) | `UT-UI-01`, `UT-UI-02` | **Web rápida obligatoria** (`360×800` BottomSheet + `1024×768` Split View, Claro/Oscuro) | `feat`, `ui/ux` |
+| **`3.8`** | `3.4` (Parte B) | `feat/phase3-pos-promos-checkout-split` | `promotionsStore`, `promotionEngine` en `ticketsStore`, `PromotionsAdminView`, `DiscountQuickSheet`, `CheckoutSheet` (Pago Mixto + asistentes `RF-36` con QR sobre caja blanca fija en Modo Oscuro) | `UT-UI-04`, tests de promos/descuentos/pagos | **Web rápida obligatoria** · **Android real recomendado** (hápticos + `copyText` + `singleTask`) | `feat`, `ui/ux` |
+| **`3.9`** | `3.5` | `feat/phase3-inventory-variants-entries` | `InventoryView`, filtros `AND`, `ProductFormSheet` (`pos_only`, simple/variantes), `StockAdjustModal`, `KardexHistoryDrawer`, `InventoryEntrySheet`, `InventoryNotesReportView` (`ENT-` PDF) | Tests de módulo + integración UI/store (`IT-DB-07,12`) | **Web rápida obligatoria** (`360×800` sub-tabs + `1024×768`, Claro/Oscuro) | `feat`, `ui/ux` |
+| **`3.10`** | `3.6` | `feat/phase3-partners-consignment-wholesale` | `partnersStore`, `PartnersView`, `PartnerFormSheet`, `PartnerDispatchSheet`, `PartnerConsignmentBalanceCard`, `PartnerSettlementSheet` (`REM-`/`LIQ-` PDF) | Cobertura `>= 90 %` `partnersStore` + componentes (`IT-DB-13`) | **Web rápida obligatoria** (`360×800` + `1024×768`, Claro/Oscuro) | `feat`, `ui/ux` |
 | **`3.11`** | `3.7` | `feat/phase3-sessions-cuts-archive-pdf` | `sessionStore`, `SessionsView`, `ActiveSessionTicketsList` (cancelación + PDF), `SessionCutSummaryCard` (fondo/arqueo/neto), `ArchivedSessionsView` (60d + doble confirmación) | Cobertura `>= 90 %` código nuevo (`IT-DB-06,08,15`) | **Web rápida obligatoria** · Android recomendado (Share PDF ticket) | `feat`, `ui/ux` |
-| **`3.12`** | `3.8` | `feat/phase3-csv-sync-settings-backup` | `syncStore`, `CsvSyncView` (*Dry-Run* `set`/`delta` + export `P6.5-C`), `settingsStore`, `SettingsView` (tarifas, QR transferencia, backup 1 toque, restore, Modo Demo, diagnóstico) | `UT-UI-03`, `SEC-04`, tests `syncStore`/`settingsStore` | **Web + Android real obligatorio** (Share CSV, Photo Picker QR, backup/restore `.db`, Modo Demo) | `feat`, `security`, `ui/ux` |
+| **`3.12`** | `3.8` | `feat/phase3-csv-sync-settings-backup` | `syncStore`, `CsvSyncView` (*Dry-Run* `set`/`delta` + export `P6.5-C`), `settingsStore`, `SettingsView` (tarifas, QR transferencia en caja blanca fija, selector tema Claro/Oscuro/Sistema, backup 1 toque, restore, Modo Demo, diagnóstico) | `UT-UI-03`, `SEC-04`, tests `syncStore`/`settingsStore` | **Web + Android real obligatorio** (Share CSV, Photo Picker QR, backup/restore `.db`, Tema + Modo Demo) | `feat`, `security`, `ui/ux` |
 | **`3.13`** | `3.9` | `test/phase3-e2e-uat-release` | `playwright.config.ts`, Page Objects, `ST-01..ST-08`, CI `e2e-smoke`, UAT físico `UAT-01..UAT-10`, `CHANGELOG.md` y Release `v0.1.0`/`v1.0.0` | `ST-01..08`, `UAT-01..10`, Quality Gate completo | **Android + XPPen en Modo Avión real** + actualización `.apk` | `test`, `docs`, `ci` |
 
 ### 2.2 Alta Cohesión, Bajo Acoplamiento y Cero Dependencias Circulares
@@ -103,26 +103,32 @@ En lugar de una única rama gigante o exactamente 9 ramas pesadas, las **9 subfa
 3. **Pragmas SQLite al abrir BD (`migrationRunner.ts` / adaptadores):** si `PRAGMA user_version === 0`, ejecutar `PRAGMA auto_vacuum = INCREMENTAL;` **antes** de `PRAGMA journal_mode = WAL;` y **fuera de transacción**. Validar esto explícitamente sobre archivo `.db` temporal en disco en `IT-DB-01` (en `:memory:` `auto_vacuum` no refleja fallos de cabecera WAL de disco).
 4. **Invariantes 3FN:** exactamente **25 tablas**, **3 vistas**, **3 triggers** y **10 valores** de `movement_type`; todo producto simple genera 1 variante implícita (`is_default = 1`, `label = 'Estándar'`); `ticket_items` usa `UNIQUE (ticket_id, variant_id)`; `ticket_payments` usa `UNIQUE (ticket_id, payment_method_code)`; fechas siempre ISO-8601 UTC vía `IClock`.
 
-### 2.6 Identidad Visual *Taller Urbano Neo-Pop* (Coherente con `lectorPobre-catalog`) y Principios UI/UX + IHC
+### 2.6 Identidad Visual *Taller Urbano Neo-Pop* (Coherente con `lectorPobre-catalog`), Modo Oscuro y Principios UI/UX + IHC
 
-> **Jerarquía obligatoria de skills UI:** [`.agents/skills/pos-ui-ux-quality/SKILL.md`](../../.agents/skills/pos-ui-ux-quality/SKILL.md) tiene **prioridad absoluta** en todas las subfases `3.6`–`3.13`. [`.agents/skills/unslop/SKILL.md`](../../.agents/skills/unslop/SKILL.md) se aplica en **Modo Polish / Redline** como auditoría complementaria anti-slop (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno, cero gradientes/glows/decoración gratuita), sin reducir nunca targets `< 48×48 px` ni debilitar el contraste solar.
+> **Chequeo obligatorio previo y jerarquía de skills UI (Anti-Diseño IA):** Antes de diseñar, crear o modificar **cualquier** componente `.vue`, vista, modal, *Bottom Sheet* o archivo de estilos en `3.6`–`3.13`, es obligatorio realizar un chequeo previo de [`.agents/skills/pos-ui-ux-quality/SKILL.md`](../../.agents/skills/pos-ui-ux-quality/SKILL.md) (**prioridad 1**) y [`.agents/skills/unslop/SKILL.md`](../../.agents/skills/unslop/SKILL.md) + `references/signs.md` (**prioridad 2**, Modo *Polish / Redline*) para evitar diseño genérico de IA ("AI slop": gradientes, glows, espaciados arbitrarios, emojis o plantillas genéricas), sin reducir nunca targets `< 48×48 px` ni debilitar el contraste solar.
 
 1. **Estética Oficial de la Artista Adaptada a POS Operativo/Empresarial (`RC-02`, `RC-06`):**
    - **Dominio:** estudio independiente de arte y manualidades (llaveros, prints, stickers, pines y accesorios; jamás términos de librería).
    - **Base estructural:** hereda la limpieza de `variante-moderno` (*Neo-Pop Limpio y Amigable*) de `lectorPobre-catalog` con *quiet chrome* para largas jornadas operativas, sustituyendo los tokens placeholder de Fase 1 en `src/assets/css/main.css` y `tailwind.config.ts` por la paleta oficial verificada:
-     - **Superficies claras:** fondo suave inspirado en Verde Pastel Mérida (`#edf8f1` / `#f4faf6`), tarjetas y paneles elevados en blanco (`#ffffff`), bordes nítidos (`>= 3:1` WCAG AA) y texto en Tinta (`#18181b`).
+     - **Superficies claras (tema predeterminado):** fondo suave inspirado en Verde Pastel Mérida (`#edf8f1` / `#f4faf6`), tarjetas y paneles elevados en blanco (`#ffffff`), bordes nítidos (`>= 3:1` WCAG AA) y texto en Tinta (`#18181b`).
      - **Azul Maya (`#0073a8`, `5.29:1` con blanco):** color operativo principal (navegación activa, filtros, selección de variantes y foco).
      - **Rosa Mexicano (`#e4007c` en botón sólido con blanco bold; `#c4006a` si se usa como texto sobre claro):** reservado como el *"one bright element"* para el CTA protagonista de cobro (`"Cobrar $XX.XX"` / `"Confirmar venta"`) y el acento de marca.
      - **Amarillo Cempasúchil (`#ffd000` + `#18181b`, `12.5:1`):** `DemoBanner` (`"MODO DEMO — Datos ficticios"`) y badges de atención.
-     - **Detalle firma sutil:** micro-sombra táctil `shadow-hard-sm` (`2px 2px 0px #18181b`) dosificada únicamente en el CTA principal o tarjeta seleccionada (sin saturar la pantalla con el estilo pesado de `variante-clasico`).
+     - **Detalle firma sutil:** micro-sombra táctil `shadow-hard-sm` (`2px 2px 0px #18181b` en claro / `#090b0e` en oscuro) dosificada únicamente en el CTA principal o tarjeta seleccionada (sin saturar la pantalla con el estilo pesado de `variante-clasico`).
    - **Tipografía:** `Outfit` para encabezados, folios y totales grandes; `Inter` para etiquetas operativas y descripciones. **Cero `<link>` externos a Google Fonts CDN** (operación 100 % offline en Modo Avión).
    - **Cifras Tabulares (`tabular-nums`):** obligatoria en cada precio unitario, subtotal, descuento, comisión (`5 %`), efectivo esperado, arqueo y total en `$ MXN`.
    - **Cero emojis en toda la UI:** utilizar exclusivamente iconos SVG limpios de `@lucide/vue` combinados con texto explícito y color (codificación multimodal en semáforos de stock, métodos de pago y Modo Demo).
-2. **Arquitectura Adaptativa Material Design 3 (`RC-01`):**
+2. **Arquitectura de Modo Claro / Modo Oscuro sin Deuda Técnica (desde Subfase `3.6`):**
+   - **Modo Claro como predeterminado:** en primer arranque la app inicia en Modo Claro (prioridad para bazares bajo luz solar directa). El **Modo Oscuro** responde a funciones nocturnas de lucha libre, eventos en interiores con iluminación tenue, cierres de caja nocturnos en taller y ahorro de batería OLED.
+   - **100 % tokens semánticos CSS (cero deuda técnica):** activar `darkMode: 'class'` en `tailwind.config.ts` y definir ambos temas (`:root` y `html.dark`) exclusivamente mediante canales RGB en `src/assets/css/main.css` (`--color-surface`, `--color-surface-elevated`, `--color-surface-input`, `--color-ink`, `--color-ink-muted`, `--color-border`, `--color-brand-*`, `--color-status-*`, `--color-demo-*`). **Prohibido** hardcodear `bg-white`, `text-slate-900` o duplicar decenas de clases `dark:*` en los componentes Vue, salvo excepciones funcionales justificadas.
+   - **Escala Dark Mode oficial sin negros puros (`lectorPobre`):** `#0f1217` (L0 fondo base), `#181e26` (L1 tarjetas/paneles), `#222a36` (L2 inputs/controles), `#2d3746` (L3 control activo), bordes `#2d3542` / `#475569`, texto `#f1f5f9` / `#94a3b8`, y variantes luminosas accesibles (`>= 4.5:1`) para Azul Maya (`#38bdf8` texto/iconos sobre oscuro), Rosa Mexicano (`#f43f97` texto sobre oscuro; `#e4007c` sólido con blanco en CTA), semáforos (`#4cc38a`, `#fbbf24`, `#f87171`) y `DemoBanner` (`#ffd000` + `#18181b`).
+   - **Cambio sin *jank* y sincronización nativa:** aplicar temporalmente `.theme-switching` (heredado de `lectorPobre`) al cambiar de tema, persistir la preferencia `'light' | 'dark' | 'system'` en `IPreferencesAdapter` (`theme_mode`) mediante `useTheme.ts`, y sincronizar la barra de estado nativa (`@capacitor/status-bar`) vía `IAppLifecycleAdapter.setStatusBarTheme`.
+   - **Excepción funcional obligatoria para QR bancario/CoDi (`RF-36`):** en `TransferPaymentInfoModal.vue` y su vista previa en `SettingsView.vue`, la imagen QR debe renderizarse **siempre sobre una caja blanca fija (`bg-white p-4 rounded-xl`)** incluso cuando `html.dark` esté activo, garantizando escaneo confiable con apps bancarias.
+3. **Arquitectura Adaptativa Material Design 3 (`RC-01`):**
    - **Compact — Smartphone Android (`< 768 px`, base `360×800 px`, P1):** columna única, **Bottom Tab Bar** fija inferior con 5 destinos en la **Zona del Pulgar** (`POS`, `Inventario` [con sub-tabs *Catálogo | Promos | Entradas | Aliados*], `Sesiones`, `CSV`, `Ajustes`), selector multi-ticket arriba y carrito/ticket + cobro en **Bottom Sheet** con `0` scroll horizontal.
    - **Medium/Expanded — Tableta XPPen (`768–1279 px`, base `1024×768 px`, P1):** **Navigation Rail** lateral compacto (acceso directo a los 6 módulos incluyendo `/partners`) + **Split View** permanente (catálogo visual a la izquierda, pestañas multi-ticket y ticket activo a la derecha, patrón Square/Shopify POS) cómodo para **dedo y stylus** sin depender de `hover`.
    - **Safe Areas Android 15/16+ (`targetSdk 36`):** respetar `--app-safe-top` / `--app-safe-bottom` (Capacitor 8 `SystemBars` + fallback `env(safe-area-inset-*)`) en `DemoBanner`, encabezado, *Bottom Tab Bar* y *Bottom Sheets*.
-3. **Ergonomía IHC, Ley de Fitts y Accesibilidad WAI-ARIA APG (`RC-01`..`RC-03`, WCAG 2.2 AA):**
+4. **Ergonomía IHC, Ley de Fitts y Accesibilidad WAI-ARIA APG (`RC-01`..`RC-03`, WCAG 2.2 AA):**
    - Objetivos táctiles **`>= 48×48 px`** (`min-h-touch min-w-touch`); CTAs primarios de cobro/confirmación **`>= 56 px`** (`min-h-cta`).
    - Separación **`>= 8 px`** (`gap-2`) entre controles densos (`+`/`-`, chips de variantes, teclado numérico) y **`>= 12–16 px`** (`gap-3` / `gap-4`) frente a acciones destructivas (`"Vaciar ticket"`, `"Cancelar venta"`, `"Purgar sesión"`).
    - Activación en `click`/`touchend` (`WCAG 2.2 2.5.2`), botón de cierre accesible en todo *Bottom Sheet* (`2.5.7`), *focus trap* + `Escape` + restauración de foco en modales (`dialog` APG), `radiogroup` APG con `useId()` en variantes y métodos de pago, `tablist`/`tab` en multi-ticket, `aria-live="polite"` en totales/alertas y `scroll-margin-top`/`bottom` (`2.4.11`).
@@ -140,7 +146,10 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    git pull origin develop; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
    git checkout -b <nombre-de-rama>
    ```
-2. **Lectura previa:** revisar las secciones indicadas de `ERS_LectorPobre_POS.md`, `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`, `Arquitectura_Detallada_LectorPobre_POS.md`, `VyV_LectorPobre_POS.md` y `.agents/`.
+2. **Lectura y chequeo previo obligatorio antes de escribir código:**
+   - Revisar las secciones aplicables de `ERS_LectorPobre_POS.md`, `Arquitectura_Detallada_LectorPobre_POS.md` y `VyV_LectorPobre_POS.md`.
+   - **Compuerta SQL / Persistencia (obligatoria en `3.3`, `3.4` y `3.5`):** verificar punto por punto [`docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](../Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`, §2–§8) antes de escribir una sola línea de DDL, migraciones, vistas, triggers o repositorios (prohibido inventar nombres o alterar constraints respecto a ese documento).
+   - **Compuerta UI/UX y Anti-Diseño IA (obligatoria en `3.6`–`3.12`):** antes de diseñar o codificar cualquier componente `.vue`, vista, modal o estilo, revisar **primero** [`.agents/skills/pos-ui-ux-quality/SKILL.md`](../../.agents/skills/pos-ui-ux-quality/SKILL.md) (prioridad 1) y **segundo** [`.agents/skills/unslop/SKILL.md`](../../.agents/skills/unslop/SKILL.md) + `references/signs.md` (prioridad 2) para evitar diseño genérico de IA, asegurando compatibilidad automática con **Modo Claro y Modo Oscuro** vía tokens semánticos.
 3. **Limpieza de `.gitkeep`:** eliminar los `.gitkeep` únicamente en las carpetas donde se cree el primer archivo real.
 4. **Implementación y pruebas en paralelo (`tests/`):** escribir código limpio en `src/` y pruebas reales (sin mockear partes críticas) dentro de `tests/`.
 5. **Puerta local obligatoria (PowerShell 5.1 — separar con `;`, nunca `&&`):**
@@ -151,7 +160,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    pnpm run db:verify -- --strict; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } # Obligatorio desde Subfase 3.3
    pnpm build
    ```
-6. **Auditoría `/check-pr` (`.agents/skills/check-pr/SKILL.md`):** verificar `>= 90 %` de cobertura en todo archivo nuevo o modificado, `< 1 %` duplicación, `0` tests en `src/`, frontera hexagonal, `SEC-01` y `pos-ui-ux-quality` (si toca UI).
+6. **Auditoría `/check-pr` (`.agents/skills/check-pr/SKILL.md`):** verificar `>= 90 %` de cobertura en todo archivo nuevo o modificado, `< 1 %` duplicación, `0` tests en `src/`, frontera hexagonal, `SEC-01`, cumplimiento combinado de **`pos-ui-ux-quality` + pasada *Polish / Redline* de `unslop`**, y contraste en **Modo Claro y Modo Oscuro** (si toca UI).
 7. **Guía rápida de QA (`phase-preview-qa`):** entregar al usuario los comandos exactos y el guion corto (< 3 min) para probar en Web y/o dispositivo físico Android antes de commitear.
 8. **Commits atómicos manuales + PR Squash hacia `develop`:** entregar comandos `git add` / `git commit` listos para que el usuario los audite y ejecute manualmente; abrir PR con título en inglés Conventional Commits, cuerpo en español según `.github/PULL_REQUEST_TEMPLATE.md`, labels de `.github/release.yml` y fusionar con **Squash and merge** en `develop`.
 
@@ -180,7 +189,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `csv.ts`: `CsvImportMode` (`'set' | 'delta'`), `CsvStockRow`, `CsvDeltaRow`, `CsvImportAction`, `CsvPreviewRow`, `CsvImportPlan`, `CsvExportVariantRow`.
    - `index.ts`: barril limpio usando exclusivamente `export type { ... }` y `export { AppError, APP_ERROR_CODES }`.
 2. **`src/core/ports/`:**
-   - `IDatabaseAdapter.ts` (`SqlRunResult`, `IDatabaseTransaction`, `IDatabaseAdapter`), `IFileTransferAdapter.ts` (`PickedTextFile`, `PickedBinaryFile`, `IFileTransferAdapter` incluyendo `pickImageFile` y `cacheThumbnail`), `IDeviceFeedbackAdapter.ts` (`HapticImpact`, `IDeviceFeedbackAdapter` incluyendo `copyText`), `IPreferencesAdapter.ts`, `IClock.ts` (`IClock`, `SystemClock`), `IAppLifecycleAdapter.ts` (puerto puro para registrar listener del botón físico *Atrás* sin acoplar Vue Router a `@capacitor/app`), `index.ts`.
+   - `IDatabaseAdapter.ts` (`SqlRunResult`, `IDatabaseTransaction`, `IDatabaseAdapter`), `IFileTransferAdapter.ts` (`PickedTextFile`, `PickedBinaryFile`, `IFileTransferAdapter` incluyendo `pickImageFile` y `cacheThumbnail`), `IDeviceFeedbackAdapter.ts` (`HapticImpact`, `IDeviceFeedbackAdapter` incluyendo `copyText`), `IPreferencesAdapter.ts`, `IClock.ts` (`IClock`, `SystemClock`), `IAppLifecycleAdapter.ts` (puerto puro para registrar listener del botón físico *Atrás* y sincronizar `setStatusBarTheme('light' | 'dark')` con la barra de estado nativa sin acoplar UI a `@capacitor/app` ni `@capacitor/status-bar`), `index.ts`.
 3. **`src/core/services/` (`<= 25` líneas por función, máx. `3` parámetros o DTO tipado):**
    - `money.ts`: `DEFAULT_TERMINAL_COMMISSION_BPS = 500`, `MAX_BPS = 10_000`, `calculateCommissionCents(amountCents, feeConfig)`, `calculateGrossProfitCents(grossCents, costCents)`, `calculateCashChangeCents(dueCents, tenderedCents)`, `validateSplitPayments(grossTotalCents, legs)`, `formatMxnCents(cents)` y `parseMxnInputToCents(raw)`.
    - `stockRules.ts`: `DEFAULT_LOW_STOCK_THRESHOLD = 5`, `evaluateVariantStockStatus(stock, threshold)`, `evaluateParentProductStockStatus(variants, defaultThreshold)`, `validateDraftReservation(availableStock, requestedQty)`, `validateConsignmentBalance(currentBalance, requestedQty)`, `isExportableToWeb(product)`.
@@ -263,6 +272,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`..`RF-23`, `RF-32`..`RF-35`, `RF-37`, `RF-38`, `RNF-03`..`RNF-07`, `RNF-09`
 - **Pruebas V&V cubiertas:** `IT-DB-01`..`IT-DB-08`, `IT-DB-14`, `IT-DB-15`, `SEC-03`
 
+> **Verificación SQL obligatoria:** Antes de escribir una sola línea de SQL o repositorio en `3.3`, revisar y cotejar literalmente [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](../Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`): **§2–§5** (25 tablas 3FN, 3 vistas, 3 triggers, pragmas e índices exactos) y **§6.1–§6.4** (flujos ACID de catálogo, promociones, tickets, pagos mixtos y cortes). Prohibido inventar nombres de tablas, columnas o constraints distintos.
+
 #### Archivos a crear (y `.gitkeep` a eliminar: `src/database/migrations/.gitkeep`, `src/database/repositories/.gitkeep`, `tests/integration/.gitkeep`)
 1. **`src/database/migrations/001_initial_schema.sql`:**
    - Transcripción exacta del DDL de `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` v2.5 §5.2: **25 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals` con CTEs sin producto cartesiano, `v_partner_consignment_stock`), **3 triggers** de jerarquía padre-hija en `product_subcategories` / `products`, índices únicos (`idx_unique_default_variant`, `idx_unique_active_work_session`, `UNIQUE (ticket_id, variant_id)`, `UNIQUE (ticket_id, payment_method_code)`, `UNIQUE (note_id, variant_id)`, `UNIQUE (settlement_id, variant_id)`), semillas `payment_methods` (`cash`, `transfer`, `terminal` 500 bps) y `app_settings` (incluyendo `last_ticket_seq`, `last_inventory_note_seq`, `last_settlement_seq`, `transfer_*`), y `PRAGMA user_version = 1`.
@@ -309,6 +320,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-24`..`RF-26`, `RF-28`..`RF-31`, `RF-35`, `RF-36`, `RNF-02`..`RNF-06`, `RNF-08`
 - **Pruebas V&V cubiertas:** `IT-DB-09`..`IT-DB-13`, `PT-01a`..`PT-01d`
 
+> **Verificación SQL obligatoria:** Antes de implementar en `3.4`, verificar literalmente [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](../Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`): **§6.5** (flujos ACID de notas de entrada `ENT-`, terceros `REM-`/`LIQ-`, devoluciones y `v_partner_consignment_stock`), **§7** (puente CSV `P6.5-C` v2 en modos `set` y `delta`) y **§8** (respaldos `wal_checkpoint(TRUNCATE)` / `integrity_check` y aislamiento Demo).
+
 #### Archivos a crear
 1. **`src/database/repositories/inventoryNoteRepository.ts`:**
    - `createEntryNote(input)`: folio `ENT-...`, valida `EMPTY_INVENTORY_NOTE`, suma stock `product_variants`, inserta `inventory_notes` (`entry`) + `inventory_note_items` + `inventory_movements` (`restock`, `reference_type = 'inventory_note'`).
@@ -349,6 +362,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-04`, `RF-16`, `RF-24`..`RF-26`, `RF-36`, `RNF-01`, `RNF-03`, `RNF-07`, `RNF-10`, `RC-03`, `RC-07`
 - **Pruebas V&V cubiertas:** `SEC-06` (ESLint frontera hexagonal), `IT-DB-10` (aislamiento Prod/Demo), cobertura `>= 90 %` en `src/platform/capacitor/**` y `src/platform/*.ts`
 
+> **Verificación SQL obligatoria:** Verificar **§5.1** (orden estricto de `PRAGMA auto_vacuum = INCREMENTAL;` antes de `WAL` y fuera de transacción) y **§8** (`wal_checkpoint(TRUNCATE)`, `integrity_check`, separación `lectorpobre_prod.db` / `lectorpobre_demo.db`) de [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](../Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`) antes de implementar `CapacitorSqliteAdapter` y `WebSqlJsDatabaseAdapter`.
+
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/platform/capacitor/.gitkeep`, `src/platform/web/.gitkeep`)
 1. **Dependencia web para runtime navegador/Playwright:**
    - Instalar `sql.js` y `@types/sql.js` (`pnpm add sql.js; pnpm add -D @types/sql.js`), copiando o sirviendo `sql-wasm.wasm` de forma 100 % local en `public/wasm/sql-wasm.wasm` (vía script o copia en `public/` para funcionar 100 % offline sin CDN externo).
@@ -356,11 +371,11 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `CapacitorSqliteAdapter.ts`: implementa `IDatabaseAdapter` sobre `@capacitor-community/sqlite` (con inyección opcional de fachada para testabilidad al `>= 90 %`): ejecuta `PRAGMA auto_vacuum = INCREMENTAL;` antes de `WAL` si `user_version === 0`, maneja transacciones `BEGIN IMMEDIATE ... COMMIT / ROLLBACK`, `checkpointWalTruncate()`, `exportDatabaseFile('lectorpobre-pos-backup-YYYYMMDD-HHmm.db')` y `validateAndRestoreDatabase(sourcePath)` validando cabecera SQLite + `PRAGMA integrity_check` + `user_version` (`BACKUP_CORRUPTED`).
    - `CapacitorFileTransferAdapter.ts`: `@capacitor/filesystem` + `@capacitor/share` + `<input type="file">` / SAF para `pickCsvFile()`, `pickDatabaseBackupFile()`, `pickImageFile(targetCacheKey)` (copia a `Directory.Data` sin permisos `READ_MEDIA_IMAGES` ni BLOBs), `saveAndShareCsv`, `saveAndShareBinary`, `shareExistingFile` y `cacheThumbnail(cacheKey, remoteUrl)` respetando límite `<= 240×240 px` y sin duplicar cuando la variante hereda del padre.
    - `CapacitorHapticsAdapter.ts`: `@capacitor/haptics` (`ImpactStyle.Light/Medium/Heavy`, `NotificationType`) + `@capacitor/clipboard` (`Clipboard.write`) para `copyText(text)` (`RF-36`).
-   - `CapacitorPreferencesAdapter.ts`: `@capacitor/preferences` (`demo_mode`, `active_route`).
-   - `CapacitorAppLifecycleAdapter.ts`: `@capacitor/app` (`backButton` listener limpio para Vue Router y cierre de modales/sheets abiertos antes de salir).
+   - `CapacitorPreferencesAdapter.ts`: `@capacitor/preferences` (`demo_mode`, `theme_mode`, `active_route`).
+   - `CapacitorAppLifecycleAdapter.ts`: `@capacitor/app` (`backButton` listener limpio para Vue Router y cierre de modales/sheets abiertos antes de salir) + `@capacitor/status-bar` (`setStatusBarTheme('light' | 'dark')` ajustando estilo de iconos y color de barra acorde al tema activo).
 3. **Adaptadores Web (`src/platform/web/`):**
    - `WebSqlJsDatabaseAdapter.ts`: implementa `IDatabaseAdapter` sobre `sql.js` con persistencia opcional en IndexedDB (`lectorpobre_prod.db` vs `lectorpobre_demo.db` aislados por nombre) y soporte `exportDatabaseFile` / `validateAndRestoreDatabase`.
-   - `WebFileTransferAdapter.ts`, `WebFeedbackAdapter.ts` (`navigator.clipboard` + `navigator.vibrate` opcional con fallback silencioso), `LocalStoragePreferencesAdapter.ts`, `WebAppLifecycleAdapter.ts`.
+   - `WebFileTransferAdapter.ts`, `WebFeedbackAdapter.ts` (`navigator.clipboard` + `navigator.vibrate` opcional con fallback silencioso), `LocalStoragePreferencesAdapter.ts`, `WebAppLifecycleAdapter.ts` (incluye actualización de `<meta name="theme-color">` en `setStatusBarTheme`).
 4. **Resolución e inyección (`src/platform/` y `src/main.ts`):**
    - `src/platform/index.ts`: detecta `Capacitor.isNativePlatform()`, usa `import()` dinámico para cargar `capacitor/*` o `web/*` evitando incluir código innecesario en el otro runtime, e inicializa el adaptador correcto.
    - `src/platform/appServices.ts`: define `AppServices`, `createAppServicesFromAdapters(...)`, `setAppServices(...)` y `getAppServices()`.
@@ -393,17 +408,22 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Comando de creación:** `git checkout develop; git pull origin develop; git checkout -b feat/phase3-adaptive-shell-ui`
 - **Dependencia previa:** Subfase `3.5` fusionada en `develop`.
 - **Requisitos cubiertos:** `RF-05`, `RF-07`, `RF-26`, `RF-27`, `RC-01`, `RC-02`, `RC-03`, `RC-06`, `RC-07`, `RNF-02`, `RNF-05`
-- **Pruebas V&V cubiertas:** `UT-UI-03` (base `DemoBanner`), accesibilidad WCAG 2.2 AA (`dialog`, `radiogroup`, `2.5.2`, `2.5.7`), limpieza `wrapper.unmount()`
+- **Pruebas V&V cubiertas:** `UT-UI-03` (base `DemoBanner`), accesibilidad WCAG 2.2 AA (`dialog`, `radiogroup`, `2.5.2`, `2.5.7`), tema Claro/Oscuro (`useTheme`), limpieza `wrapper.unmount()`
+
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar tokens o componentes en `3.6`, revisar `.agents/skills/pos-ui-ux-quality/SKILL.md` (**prioridad 1**) y `.agents/skills/unslop/SKILL.md` + `references/signs.md` (**prioridad 2**, *Polish / Redline*), definiendo el 100 % de colores en variables semánticas para evitar deuda técnica entre Modo Claro y Modo Oscuro.
 
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/shared/components/.gitkeep`)
-1. **Estilos y tokens (`src/assets/css/main.css`, `tailwind.config.ts`):**
-   - Afinar paleta semántica *Taller Urbano Neo-Pop* coherente con `lectorPobre-catalog` (superficies tonales claras, bordes de alto contraste `>= 3:1`, texto `>= 4.5:1` bajo luz solar de bazar, variante de elevación sin depender de sombras tenues, `tabular-nums`, utilidades de separación `>= 8 px` / `>= 12 px`, `safe-area-inset-*`).
+1. **Estilos, tokens y logotipo oficial (`src/assets/css/main.css`, `tailwind.config.ts`, `index.html`, `android/app/src/main/res/`):**
+   - Habilitar `darkMode: 'class'` en `tailwind.config.ts` y registrar `--color-surface-input` / sombras `hard-sm` (`--shadow-hard-sm`) sobre canales RGB semánticos.
+   - Definir en `src/assets/css/main.css` el bloque `:root` (**Modo Claro predeterminado** con paleta oficial `lectorPobre`: Verde Pastel Mérida suave, blanco, Azul Maya `#0073a8`, Rosa Mexicano `#e4007c`/`#c4006a`, Amarillo Cempasúchil `#ffd000`, Tinta `#18181b`) y el bloque **`html.dark`** (escala sin negros puros `#0f1217` → `#181e26` → `#222a36` → `#2d3746`, bordes `#2d3542`/`#475569`, texto `#f1f5f9`/`#94a3b8`, variantes luminosas `>= 4.5:1` para Azul Maya/Rosa Mexicano/semáforos), además de `.theme-switching` (transición instantánea sin *jank*), `tabular-nums`, separación `>= 8 px`/`>= 12 px` y `safe-area-inset-*`.
+   - **Personalización del logotipo oficial de Lector Pobre (`RC-06`):** sustituir el icono genérico `Store` del encabezado en `App.vue`/`AppShellLayout.vue` por el logotipo oficial local (desde `src/assets/` / `public/`), configurar `favicon` propio en `index.html` y generar desde el asset maestro oficial (en carpeta `resources/` o temporal con `@capacitor/assets`, sin CDN) las densidades `mipmap-*` de `ic_launcher` / `ic_launcher_foreground` / `ic_launcher_round` y *splash screen* (Claro + Oscuro) dentro de `android/app/src/main/res/`.
 2. **Utilidades y composables (`src/shared/utils/`, `src/shared/composables/`):**
    - `utils/formatMoney.ts`: wrapper limpio sobre `formatMxnCents` y formateo de `bps` (ej. `500` → `"5 %"` o `"2.99 %"`).
    - `utils/formatDate.ts`: formateo determinista de ISO-8601 UTC a fecha/hora local legible en español (`dd/mm/yyyy HH:mm`) para tickets, notas y sesiones.
+   - `composables/useTheme.ts`: gestión de tema `'light' | 'dark' | 'system'` (default `'light'`), persistencia vía `IPreferencesAdapter` (`theme_mode`), aplicación de `html.dark` + `.theme-switching`, sincronización con `IAppLifecycleAdapter.setStatusBarTheme` y limpieza del listener `matchMedia` en `onScopeDispose`.
    - `composables/useFocusTrap.ts`: manejo de foco inicial, `Tab`/`Shift+Tab` circular, cierre por `Escape` y restauración exacta del foco al elemento disparador al cerrar.
    - `composables/useToast.ts`: cola ligera reactiva de notificaciones accesibles (`aria-live="polite"`) con limpieza de `setTimeout` en `onScopeDispose`.
-3. **Componentes base (`src/shared/components/` — Vue 3.5 nativo: *Reactive Props Destructure* directo, `defineModel`, `useTemplateRef`, `useId`, cero `v-html`, cero emojis, solo `@lucide/vue`):**
+3. **Componentes base (`src/shared/components/` — Vue 3.5 nativo: *Reactive Props Destructure* directo, `defineModel`, `useTemplateRef`, `useId`, cero `v-html`, cero emojis, solo `@lucide/vue`, usando exclusivamente tokens semánticos compatibles con ambos temas):**
    - `AppShellLayout.vue`: layout Material Design 3 Adaptive — **Bottom Tab Bar** fija en `< 768 px` (5 destinos: `POS`, `Inventario`, `Sesiones`, `CSV`, `Ajustes` con `min-h-touch`, respetando `--app-safe-bottom`), **Navigation Rail** lateral en `>= 768 px` (con acceso directo a los 6 destinos incluyendo `Aliados` `/partners`), e integración superior de `DemoBanner.vue`.
    - `DemoBanner.vue`: banner fijo de alto contraste `"MODO DEMO — Datos ficticios"` con icono Lucide `AlertTriangle` (`RC-07`).
    - `TouchButton.vue`: botón semántico `<button>` con variantes (`primary`, `secondary`, `danger`, `ghost`), tamaño mínimo **`>= 48×48 px`** (`min-h-touch min-w-touch`) y variante `cta` **`>= 56 px`** (`min-h-cta`).
@@ -421,20 +441,21 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - Rutas: `/pos` (default `/`), `/inventory`, `/partners`, `/sessions`, `/csv-sync`, `/settings` con vistas placeholder limpias mientras llegan `3.7`–`3.12`.
    - Integración del botón físico/gesto *Atrás* de Android vía `IAppLifecycleAdapter` (cierra primero el `BottomSheet`/`ConfirmModal` activo antes de navegar atrás o salir).
 5. **Pruebas unitarias (`tests/unit/shared/`):**
-   - Specs con `@vue/test-utils` (`mount` real + `wrapper.unmount()`) para `formatMoney`, `formatDate`, `useFocusTrap`, `AppShellLayout`, `BottomSheet`, `ConfirmModal`, `QuantityStepper`, `StockBadge`, `CachedThumbnail`, `ProductSelectorCard`, `VariantQuickPickerModal` y `VisualCatalogPicker`.
+   - Specs con `@vue/test-utils` (`mount` real + `wrapper.unmount()`) para `formatMoney`, `formatDate`, `useTheme` (default `'light'`, conmutación `'dark'`/`'system'`, persistencia en preferencias y limpieza de listener), `useFocusTrap`, `AppShellLayout`, `BottomSheet`, `ConfirmModal`, `QuantityStepper`, `StockBadge`, `CachedThumbnail`, `ProductSelectorCard`, `VariantQuickPickerModal` y `VisualCatalogPicker`.
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio / Nivel C Recomendado)
-- **Web rápida obligatoria:** `pnpm dev` → verificar en DevTools `360×800 px` (Bottom Tab Bar 5 tabs en pulgar, `0` scroll horizontal, `DemoBanner` visible al simular `VITE_FORCE_DEMO_MODE=true`) y `1024×768 px` (Navigation Rail de 6 destinos).
-- **Android real recomendado:** validar safe areas (`SystemBars`) y botón físico *Atrás* en dispositivo.
+- **Web rápida obligatoria:** `pnpm dev` → verificar en DevTools `360×800 px` (Bottom Tab Bar 5 tabs en pulgar, `0` scroll horizontal, logotipo y favicon propios, `DemoBanner` visible al simular `VITE_FORCE_DEMO_MODE=true`) y `1024×768 px` (Navigation Rail de 6 destinos), probando la visualización tanto en **Modo Claro** como activando `html.dark` (**Modo Oscuro**).
+- **Android real recomendado:** compilar `.apk` Debug y validar en dispositivo el nuevo **icono adaptativo del launcher**, *splash screen*, safe areas (`SystemBars`), `StatusBar` acorde al tema y botón físico *Atrás*.
 
 #### Commits atómicos manuales, PR y DoD
-1. `style(ui): consolidar tokens Taller Urbano Neo-Pop, contraste >= 4.5:1 y utilidades safe-area [RC-02, RC-06]`
-2. `feat(shared): agregar utilidades MXN/UTC, composables de foco/toast y componentes táctiles accesibles [RC-01..RC-03]`
-3. `feat(shared): agregar selector visual reutilizable y configurar rutas con botón Atrás Android [RF-07, RNF-10]`
-4. `test(shared): agregar pruebas unitarias de utilidades, composables y componentes compartidos [RC-05]`
-- **Título PR:** `feat(ui): build Neo-Pop adaptive shell, router and shared touch components`
+1. `style(ui): consolidar tokens Taller Urbano Neo-Pop (Claro y Oscuro), contraste >= 4.5:1 y safe-area [RC-02, RC-06]`
+2. `feat(branding): integrar logotipo oficial, favicon e iconos adaptativos Android de Lector Pobre [RC-06]`
+3. `feat(shared): agregar utilidades MXN/UTC, composables useTheme/foco/toast y componentes táctiles accesibles [RC-01..RC-03]`
+4. `feat(shared): agregar selector visual reutilizable y configurar rutas con botón Atrás Android [RF-07, RNF-10]`
+5. `test(shared): agregar pruebas unitarias de utilidades, composables y componentes compartidos [RC-05]`
+- **Título PR:** `feat(ui): build Neo-Pop adaptive shell, official branding, router and shared touch components`
 - **Labels:** `feat`, `ui/ux`, `a11y`, `testing`
-- **DoD:** `>= 90 %` cobertura en `src/shared/**`; `0` `v-html`; `0` emojis; `0` scroll horizontal en `360×800 px`.
+- **DoD:** `>= 90 %` cobertura en `src/shared/**`; `0` `v-html`; `0` emojis; `0` scroll horizontal en `360×800 px`; logotipo oficial, favicon e `ic_launcher` adaptativo sincronizados en web y Android.
 
 ---
 
@@ -446,6 +467,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Dependencia previa:** Subfase `3.6` fusionada en `develop`.
 - **Requisitos cubiertos:** `RF-05`..`RF-12`, `RF-27`, `RNF-02`, `RNF-04`, `RNF-09`, `RC-01`, `RC-02`
 - **Pruebas V&V cubiertas:** `UT-UI-01`, `UT-UI-02`
+
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.7`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (cero colores fijos).
 
 #### Archivos a crear (y `.gitkeep` a eliminar: `src/modules/pos/.gitkeep`)
 1. **`src/modules/pos/store/catalogStore.ts` (`Setup Store`):**
@@ -465,7 +488,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `catalogStore.spec.ts`, `ticketsStore.spec.ts` (**`UT-UI-01`** con SQLite `better-sqlite3` real), `PosView.spec.ts` (**`UT-UI-02`**: preview con miniatura, **0 inputs de búsqueda dentro del ticket**, badge `"Agotado"` deshabilitado, limpieza en `unmount`).
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio)
-- **Web rápida obligatoria:** abrir `pnpm dev` → en `360×800` agregar artículo simple en 1 toque, abrir 2.º ticket tab, verificar descuento de stock disponible en tiempo real entre borradores y confirmar tras `F5` que ambos borradores siguen intactos (`RNF-09`); cambiar a `1024×768` y validar *Split View*.
+- **Web rápida obligatoria:** abrir `pnpm dev` → en `360×800` agregar artículo simple en 1 toque, abrir 2.º ticket tab, verificar descuento de stock disponible en tiempo real entre borradores y confirmar tras `F5` que ambos borradores siguen intactos (`RNF-09`); cambiar a `1024×768` y validar *Split View* en **Modo Claro** y **Modo Oscuro**.
 
 #### Commits atómicos manuales, PR y DoD
 1. `feat(pos): implementar catalogStore con shallowRef y ticketsStore multi-ticket persistido en SQLite [RF-06..RF-11, RNF-09]`
@@ -486,6 +509,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-13`, `RF-32`, `RF-33`, `RF-34`, `RF-35`, `RF-36`, `RF-38`, `RNF-04`, `RNF-05`, `RNF-06`, `RC-01`, `RC-02`, `RC-03`
 - **Pruebas V&V cubiertas:** `UT-UI-04` (`CheckoutSheet` con `cash`/`transfer`/`terminal` + Pago Mixto), integración `promotionEngine` + `ticketsStore`
 
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.8`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca obligatoria del QR).
+
 #### Archivos a crear/modificar
 1. **`src/modules/pos/store/promotionsStore.ts` (`Setup Store`):**
    - Carga/administra `promotions` + `promotion_targets` mediante `promotionRepository`, validando reglas con `validatePromotionRule` antes de persistir.
@@ -498,7 +523,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `CheckoutSheet.vue`: desglose subtotal − descuentos/promos = total neto (`tabular-nums`); `role="radiogroup"` (`useId()`) para pago único (`Efectivo`, `Transferencia`, `Terminal`) y conmutador táctil `"Dividir pago"` (`RF-38`) para repartir entre `2` o `3` métodos mostrando **saldo restante** en vivo y comisión estimada (`% + cuota fija + IVA` leída de `payment_methods`) por cada tramo.
    - **Asistentes offline integrados por tramo en `CheckoutSheet.vue` (`RF-36`):**
      - **Efectivo (`cash`):** chips rápidos `>= 48×48 px` (`Exacto`, `$50`, `$100`, `$200`, `$500`, `$1,000`) + campo manual y cálculo instantáneo de cambio / faltante en `tabular-nums`.
-     - **Transferencia (`transfer`):** botón `"Mostrar datos / QR"` abriendo `TransferPaymentInfoModal.vue` (alto contraste `>= 4.5:1`, banco, beneficiario, CLABE 18 dígitos, QR local desde `transfer_qr_local_path` o enlace directo a configurarlo en Ajustes).
+     - **Transferencia (`transfer`):** botón `"Mostrar datos / QR"` abriendo `TransferPaymentInfoModal.vue` (alto contraste `>= 4.5:1`, banco, beneficiario, CLABE 18 dígitos, **QR local siempre dentro de caja blanca fija `bg-white p-4 rounded-xl` incluso en Modo Oscuro** para lectura confiable por apps bancarias, o enlace directo a configurarlo en Ajustes).
      - **Terminal (`terminal`):** botón `"Copiar monto"` (`>= 48×48 px`) llamando a `IDeviceFeedbackAdapter.copyText` con el importe numérico exacto del tramo (ej. `"80.00"`) y toast `"Monto copiado"`.
    - Post-venta no bloqueante: pantalla de confirmación instantánea con botón primario `"Nuevo ticket"` (`>= 56 px`) y botón secundario opcional `"Compartir Ticket PDF"` (usando `ticketPdfBuilder.ts` + `saveAndShareBinary`).
    - `PromotionsAdminView.vue` + `PromotionFormSheet.vue`: administración offline de las 5 modalidades (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`) con selector táctil de objetivos, vigencia, prioridad y `is_stackable` / `is_auto_apply`.
@@ -507,7 +532,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `promotionsStore.spec.ts`, `CheckoutSheet.spec.ts` (**`UT-UI-04`** cubriendo pago único, Pago Mixto, calculadora de cambio, modal QR transferencia sin `v-html`, `copyText("80.00")` y confirmación ACID), `DiscountQuickSheet.spec.ts`.
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio + Nivel C Recomendado)
-- **Web rápida obligatoria:** probar regla automática `3x$50`, descuento manual `10 %`, cortesía `100 %`, Pago Mixto (`$100` Efectivo + `$80` Terminal), calculadora de cambio y botón `"Copiar monto"` en `360×800` y `1024×768`.
+- **Web rápida obligatoria:** probar regla automática `3x$50`, descuento manual `10 %`, cortesía `100 %`, Pago Mixto (`$100` Efectivo + `$80` Terminal), calculadora de cambio, QR sobre caja blanca en Modo Oscuro y botón `"Copiar monto"` en `360×800` y `1024×768` (Claro/Oscuro).
 - **Android real recomendado (`adb`):** validar háptico `medium` al confirmar, teclado numérico sin tapar `"Confirmar venta"` (`adjustResize`), copiar `"80.00"` hacia app externa y regresar sin perder estado (`singleTask`).
 
 #### Commits atómicos manuales, PR y DoD
@@ -529,6 +554,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`, `RF-06`, `RF-28`, `RF-31`, `RNF-02`, `RNF-03`
 - **Pruebas V&V cubiertas:** `IT-DB-07` e `IT-DB-12` integrados con UI/stores
 
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.9`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro.
+
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/inventory/.gitkeep`)
 1. **`src/modules/inventory/components/` y `views/`:**
    - `InventoryView.vue`: en `< 768 px`, ofrece sub-tabs táctiles en la parte superior (**`Catálogo` | `Promos` | `Entradas` | `Aliados`**) para cumplir MD3 `<= 5` tabs en la barra inferior permitiendo acceso en 1 toque a Promos (`PromotionsAdminView`), Entradas (`InventoryNotesReportView`) y Aliados (`PartnersView` / enlace directo); en tableta mantiene barra contextual limpia.
@@ -543,7 +570,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - Tests reales sobre `better-sqlite3`: `ProductFormSheet.spec.ts` (alta simple `is_default = 1` + `pos_only` + cambio de categoría limpiando subcategorías), `StockAdjustModal.spec.ts`, `InventoryEntrySheet.spec.ts` (creación `ENT-`, Kardex `restock` y PDF válido `%PDF-`).
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio)
-- **Web rápida obligatoria:** crear producto simple y producto con 2 variantes `pos_only`, ajustar stock con Kardex, cambiar categoría comprobando limpieza de subcategorías, y registrar una Nota de Entrada `ENT-` descargando su PDF en `360×800` y `1024×768`.
+- **Web rápida obligatoria:** crear producto simple y producto con 2 variantes `pos_only`, ajustar stock con Kardex, cambiar categoría comprobando limpieza de subcategorías, y registrar una Nota de Entrada `ENT-` descargando su PDF en `360×800` y `1024×768` (verificando Modo Claro y Modo Oscuro).
 
 #### Commits atómicos manuales, PR y DoD
 1. `feat(inventory): implementar InventoryView, filtros AND, formulario simple/variantes y Kardex [RF-01, RF-02, RF-05, RF-06]`
@@ -564,6 +591,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-28`, `RF-29`, `RF-30`, `RF-31`, `RNF-06`, `RC-01`..`RC-03`
 - **Pruebas V&V cubiertas:** `UT-DOM-09`, `UT-DOM-10`, `IT-DB-13` integrados en store y UI
 
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.10`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro.
+
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/partners/.gitkeep`)
 1. **`src/modules/partners/store/partnersStore.ts` (`Setup Store`):**
    - Administra aliados (`partner_locations`), envío en consignación (`partner_consignment_out`), envío en firme (`partner_wholesale_out`), devolución (`partner_consignment_return` validado contra `v_partner_consignment_stock`), marcación de pago en firme (`pending` → `paid`), liquidación de consignación (`settleConsignment` con `LIQ-`), reporte cronológico unificado (`entries`, `consignment_out`, `consignment_return`, `wholesale_out`, `settlements`) filtrable por fechas, tipo y aliado (`RF-31`), y emisión de PDFs (`inventoryNotePdfBuilder.ts`).
@@ -579,7 +608,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `partnersStore.spec.ts` (flujo completo *Casa Esmeralda*: envío `6` de `10`, devolución `2`, liquidación `3`, rechazo `INSUFFICIENT_CONSIGNMENT_STOCK`, compra en firme `pending` → `paid`, verificación de aislamiento frente a `session_cuts`), `PartnerSettlementSheet.spec.ts`.
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio)
-- **Web rápida obligatoria:** dar de alta a *Casa Esmeralda* (`20 %`), enviar `6` unidades en consignación, validar en `/pos` que el stock disponible bajó en `6`, devolver `2`, liquidar `3`, verificar reporte cronológico filtrable y descargar PDFs `REM-` y `LIQ-` en `360×800` y `1024×768`.
+- **Web rápida obligatoria:** dar de alta a *Casa Esmeralda* (`20 %`), enviar `6` unidades en consignación, validar en `/pos` que el stock disponible bajó en `6`, devolver `2`, liquidar `3`, verificar reporte cronológico filtrable y descargar PDFs `REM-` y `LIQ-` en `360×800` y `1024×768` (Modo Claro y Modo Oscuro).
 
 #### Commits atómicos manuales, PR y DoD
 1. `feat(partners): implementar partnersStore con consignación, compra en firme, liquidaciones y reporte independiente [RF-29..RF-31]`
@@ -600,6 +629,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18`, `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-37`, `RC-03`
 - **Pruebas V&V cubiertas:** `IT-DB-06`, `IT-DB-08`, `IT-DB-15`, `UT-DOM-08` integrados en store y UI
 
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.11`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro.
+
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/sessions/.gitkeep`)
 1. **`src/modules/sessions/store/sessionStore.ts` (`Setup Store`):**
    - `loadActiveSession()`, `updateSessionMetadata(name, type, location, openingCashFloatCents)`, `cancelConfirmedTicket(ticketId, restoreStock, reason)`, `exportTicketPdf(ticketId)` (`ticketPdfBuilder.ts` + `saveAndShareBinary`), `executeSessionCut(countedPhysicalCashCents?, nextSessionInput?)`, `loadArchivedSessions()`, `getArchivedSessionDetail(sessionId)` y `purgeArchivedSession(sessionId)` (ejecuta `PRAGMA incremental_vacuum` y conserva intactas las tablas de inventario, notas, aliados y promociones).
@@ -619,7 +650,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `sessionStore.spec.ts` (con `FakeClock` y `better-sqlite3` real: corte con fondo inicial + arqueo + Pago Mixto, cancelación con/sin devolución de stock, retención 60 días y purga manteniendo terceros intactos), `SessionCutSummaryCard.spec.ts`, `ArchivedSessionsView.spec.ts` (doble confirmación `< 60 días`).
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio + Nivel C Recomendado)
-- **Web rápida obligatoria:** configurar fondo inicial `$500.00`, confirmar ventas previas, cancelar 1 ticket devolviendo stock, probar arqueo contado `$10.00` abajo mostrando diferencia `-$10.00`, cerrar sesión (validando alerta si hay `'draft'`) y consultar sesión en Historial Archivado.
+- **Web rápida obligatoria:** configurar fondo inicial `$500.00`, confirmar ventas previas, cancelar 1 ticket devolviendo stock, probar arqueo contado `$10.00` abajo mostrando diferencia `-$10.00`, cerrar sesión (validando alerta si hay `'draft'`) y consultar sesión en Historial Archivado en **Modo Claro** y **Modo Oscuro**.
 - **Android real recomendado (`adb`):** probar botón `"Compartir Ticket PDF"` abriendo hoja nativa *Android Share*.
 
 #### Commits atómicos manuales, PR y DoD
@@ -641,6 +672,8 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-24`..`RF-27`, `RF-35`, `RF-36`, `RNF-03`, `RNF-05`, `RNF-08`, `RC-07`
 - **Pruebas V&V cubiertas:** `UT-UI-03`, `SEC-04`, `IT-DB-09`, `IT-DB-10`, `IT-DB-11`, `IT-DB-12`, `UT-CSV-07`
 
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.12`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca fija del QR).
+
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/csv-sync/.gitkeep`, `src/modules/settings/.gitkeep`)
 1. **`src/modules/csv-sync/`:**
    - `syncStore.ts` (`Setup Store`): selecciona archivo CSV vía `IFileTransferAdapter.pickCsvFile`, detecta automáticamente o permite alternar modo `set` vs `delta`, ejecuta *Dry-Run* puro con `csvCodec.ts` sin tocar BD, aplica cambios en transacción (`syncRepository`) con opción de adoptar o conservar stock (`set`) o crear Nota de Entrada `ENT-` (`delta` con `+N`), dispara recarga de `catalogStore`, y exporta CSV `P6.5-C` v2 (`stock_actualizado_YYYYMMDD.csv`) vía `saveAndShareCsv`.
@@ -649,19 +682,20 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - `settingsStore.ts` (`Setup Store`): administra `low_stock_threshold`, tarifas de comisiones en `payment_methods` (`commission_bps`, `fixed_fee_cents`, `commission_tax_bps`), datos y QR offline de transferencia (`transfer_bank_name`, `transfer_beneficiary`, `transfer_clabe` 18 dígitos, `transfer_qr_local_path` vía `pickImageFile('transfer_qr')`), respaldo `.db` en 1 toque (`checkpointWalTruncate` + `exportDatabaseFile` + `shareExistingFile` + registro `last_backup_at`), restauración validada (`pickDatabaseBackupFile` + `ConfirmModal` + `validateAndRestoreDatabase` capturando `BACKUP_CORRUPTED`), conmutador Modo Demo (actualiza `IPreferencesAdapter` y cambia conexión de `IDatabaseAdapter` hacia `lectorpobre_demo.db` / `lectorpobre_prod.db`, sembrando datos mínimos demo si la BD demo está vacía) y métricas locales de diagnóstico.
    - `SettingsView.vue`: secciones claras táctiles (`>= 48×48 px`, `tabular-nums`):
      - Umbral global de stock bajo
+     - **Apariencia / Tema (`Claro` predeterminado | `Oscuro` | `Sistema`):** selector táctil conectado a `useTheme.ts` (aplicación instantánea sin *jank* vía `.theme-switching`, persistido en `IPreferencesAdapter` y sincronizado con `StatusBar` nativo)
      - **Comisiones de pago (`RF-35`):** editor con ejemplos rápidos (*5 % plano*, *Clip Tap 2.99 % + $1 + IVA*, *Stripe 3.6 % + $3 + IVA*) y aviso de que solo aplica a ventas futuras
-     - **Datos y QR de Transferencia offline (`RF-36`):** banco, beneficiario, CLABE (validación 18 dígitos) y botón `"Seleccionar imagen QR"` + vista previa segura
+     - **Datos y QR de Transferencia offline (`RF-36`):** banco, beneficiario, CLABE (validación 18 dígitos) y botón `"Seleccionar imagen QR"` + vista previa segura **siempre sobre caja blanca fija (`bg-white p-4 rounded-xl`)** incluso en Modo Oscuro
      - **Respaldo y Restauración (`RF-24`, `RF-25`):** botón de 1 toque `"Crear respaldo ahora"` (`>= 56 px`) y `"Restaurar respaldo .db"` protegido con `ConfirmModal`
      - **Modo Demo (`RF-26`, `RC-07`):** switch accesible que activa inmediatamente el banner superior `"MODO DEMO — Datos ficticios"` en toda la app
      - **Diagnóstico local:** conteo de productos, variantes, tickets, sesiones y fecha del último respaldo (`last_backup_at`).
 3. **Router (`src/router/index.ts`) + `App.vue` + pruebas (`tests/unit/modules/`):**
    - Conectar `/csv-sync` y `/settings`, y enlazar `DemoBanner` de `AppShellLayout` / `App.vue` al estado reactivo de `settingsStore.isDemoMode` (combinado con `envConfig.forceDemoMode`).
-   - `syncStore.spec.ts`, `CsvImportDryRunPanel.spec.ts` (**`SEC-04`** verificando payload `<img src=x onerror=alert(1)>` renderizado como texto plano sin `v-html`), `settingsStore.spec.ts` (**`UT-UI-03`** Modo Demo, tarifas, CLABE, backup/restore rechazando corrupto `BACKUP_CORRUPTED`).
+   - `syncStore.spec.ts`, `CsvImportDryRunPanel.spec.ts` (**`SEC-04`** verificando payload `<img src=x onerror=alert(1)>` renderizado como texto plano sin `v-html`), `settingsStore.spec.ts` (**`UT-UI-03`** Modo Demo, tema Claro/Oscuro en `SettingsView`, tarifas, CLABE, QR en caja blanca, backup/restore rechazando corrupto `BACKUP_CORRUPTED`).
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel D Obligatorio)
 - **Web rápida + Android real obligatorio (`adb`):**
   1. Importar CSV `set` y CSV `delta` en Dry-Run, aplicar y exportar `P6.5-C` vía *Android Share*.
-  2. Configurar CLABE + imagen QR local usando **Android Photo Picker** (sin diálogo de permisos invasivos) y verificarla en `CheckoutSheet` → *Transferencia*.
+  2. Configurar CLABE + imagen QR local usando **Android Photo Picker** (sin diálogo de permisos invasivos), activar **Modo Oscuro** comprobando `StatusBar` nativo y verificar en `CheckoutSheet` → *Transferencia* que el QR se exhibe sobre caja blanca legible.
   3. Pulsar `"Crear respaldo ahora"` compartiendo `.db`, probar restaurar un archivo inválido verificando rechazo seguro, y conmutar Modo Demo comprobando que `lectorpobre_prod.db` queda intacta.
 
 #### Commits atómicos manuales, PR y DoD
@@ -709,6 +743,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
      - `UAT-06` / `UAT-09`: *Android Share* de CSV `P6.5-C` (abierto en hoja de cálculo), Ticket PDF, Nota `ENT-` y Remisión `REM-`.
      - `UAT-10`: fondo inicial, Pago Mixto, calculadora de cambio, QR offline de transferencia, `"Copiar monto"` hacia *Point Tap* / *Clip Tap* y retorno `singleTask` sin recarga WebView.
      - `UAT-07` / `UAT-08`: respaldo 1 toque `.db`, restauración validada, Modo Demo y actualización instalando nueva versión de `.apk` firmada con la **misma `.keystore`** conservando intacta la SQLite.
+     - **Apariencia e identidad en campo:** verificar legibilidad bajo luz solar directa en **Modo Claro (predeterminado)** y en ambiente oscuro/taller en **Modo Oscuro** (incluyendo `StatusBar` acorde y escaneo de QR de transferencia sobre caja blanca), así como el **icono adaptativo del launcher** y *splash screen* oficial de Lector Pobre en el `.apk` instalado.
 5. **Preparación de Release Oficial (`develop` → `main`):**
    - Actualizar `CHANGELOG.md` moviendo cambios de `[Unreleased]` a `## [0.1.0] - YYYY-MM-DD` (o `## [1.0.0] - YYYY-MM-DD` tras completar `ST-01..08` + `UAT-01..10`) con enlaces de comparación al pie.
    - Integrar rama `test/phase3-e2e-uat-release` vía **Squash** a `develop`.
@@ -760,12 +795,15 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 | **Descuadre de `auto_vacuum` o pérdida de datos al actualizar `.apk`** | Alto (`RNF-03`, `RNF-07`) | `PRAGMA auto_vacuum = INCREMENTAL` antes de `WAL` y fuera de transacción verificado en disco (`IT-DB-01`), migraciones *forward-only* y única `.keystore` externa (`UAT-07`). |
 | **Fugas de memoria en WebView Android con 2,000 ítems o miniaturas** | Medio (`RNF-02`) | `shallowRef` en `catalogStore`, paginación/límite visual en catálogo y Kardex, y `URL.revokeObjectURL` en `onBeforeUnmount` de `CachedThumbnail` (`3.6`, `3.7`). |
 | **Solapamientos en Android 15/16 (`targetSdk 36`) o teclado tapando botones de cobro** | Alto (`RC-01`) | `--app-safe-top/bottom` (`SystemBars`), `adjustResize` y validación temprana en `3.5`, `3.6`, `3.8` y `3.12` vía `phase-preview-qa`. |
+| **Deuda técnica en Modo Oscuro o QR ilegible en temas oscuros** | Medio/Alto (`RC-02`, `RF-36`) | Tokens RGB semánticos (`:root` + `html.dark`) desde `3.6`, prohibición de colores fijos en `.vue` y caja blanca obligatoria (`bg-white`) en contenedores de QR (`3.8`, `3.12`). |
+| **Deriva hacia diseño genérico de IA (*AI slop*) o incoherencia con `lectorPobre`** | Medio (`RC-06`, `RC-01`) | Chequeo previo obligatorio de `pos-ui-ux-quality` (**prioridad 1**) + auditoría *Polish / Redline* de `unslop` (**prioridad 2**) antes y después de cada subfase UI (`3.6`–`3.12`). |
 
 ---
 
 ## 7. Criterios Globales de Aceptación (Definition of Done de Fase 3)
 
 - [ ] Las **13 ramas** (`3.1` → `3.13`) fueron revisadas con `/check-pr`, validadas con `phase-preview-qa` e integradas vía **Squash and merge** en `develop`.
+- [ ] Todas las subfases SQL (`3.3`–`3.5`) fueron verificadas contra `Planificacion_BaseDatos_SQL_LectorPobre_POS.md`, y todas las subfases UI (`3.6`–`3.12`) pasaron el chequeo previo y auditoría de `pos-ui-ux-quality` + `unslop` con **Modo Claro (default) y Modo Oscuro** funcionales (QR siempre sobre fondo blanco) y logotipo/iconos oficiales de Lector Pobre aplicados en web y Android.
 - [ ] `pnpm run typecheck`, `pnpm lint`, `pnpm run test:coverage`, `pnpm run db:verify -- --strict`, `pnpm build` y `pnpm run test:e2e` (`360×800` y `1024×768`, `0` `waitForTimeout`) pasan en verde.
 - [ ] Cobertura verificada **`>= 90 %`** en todo archivo nuevo o modificado, **`0` tests en `src/`**, **`< 1 %` duplicación** y Quality Gate de **SonarCloud** en verde.
 - [ ] **100 % de `RF-01..RF-38`**, `RNF-01..RNF-10`, `RC-01..RC-07`, `UT-*`, `IT-DB-01..15`, `PT-01a..d`, `ST-01..08` y `SEC-01..07` verificados sin mocks sobre partes críticas.
