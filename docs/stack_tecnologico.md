@@ -68,11 +68,11 @@
 
 | Componente | Tecnología / Plugin | Rol específico en la app |
 | :--- | :--- | :--- |
-| **Runtime Nativo** | **Capacitor** (v6/v7 estable) | Compila la aplicación Vue en un proyecto Android nativo generador de `.apk` offline (compatible con celulares Android y XPPen Magic Drawing/Note Pad). |
+| **Runtime Nativo** | **Capacitor** (v8 estable) | Compila la aplicación Vue en un proyecto Android nativo generador de `.apk` offline (compatible con celulares Android y XPPen Magic Drawing/Note Pad). |
 | **Base de Datos Local** | **`@capacitor-community/sqlite`** | Motor SQLite nativo dentro del dispositivo con soporte para transacciones ACID (`BEGIN ... COMMIT / ROLLBACK`). |
 | **Sistema de Archivos** | **`@capacitor/filesystem`** | Lectura de CSV entrante, escritura de CSV de exportación y caché local opcional de miniaturas. |
 | **Exportación / Envío** | **`@capacitor/share`** | Invoca la hoja nativa *Compartir* de Android para enviar el archivo `stock_actualizado.csv` por WhatsApp, Telegram, Drive o correo en un toque. |
-| **Respuesta Táctil** | **`@capacitor/haptics`** | Retroalimentación vibratoria sutil al sumar piezas, confirmar una venta o alertar falta de stock (mejora drásticamente el uso sin mirar fijamente la pantalla). |
+| **Respuesta Táctil y Portapapeles** | **`@capacitor/haptics` y `@capacitor/clipboard`** | Retroalimentación vibratoria sutil al sumar piezas/alertar stock y copia nativa confiable al portapapeles (`RF-36` *"Copiar monto"* hacia apps NFC externas). |
 | **Preferencias Rápidas** | **`@capacitor/preferences`** | Persistencia ligera de ajustes de usuario (tema, último evento activo, bandera de Modo Demo). |
 | **Interfaz del Sistema** | **`@capacitor/status-bar`** y **`@capacitor/app`** | Control de barra superior, áreas seguras (*safe areas*) y manejo del botón físico/gesto *Atrás* de Android. |
 
@@ -156,7 +156,7 @@ Aunque la compilación de escritorio no forma parte de la Fase 1, el stack y la 
 Para desarrollar el proyecto y generar el instalador `.apk` firmado sin depender de programar en otro IDE:
 
 1. **Node.js (v20 LTS o superior)** y **npm** (o `pnpm`).
-2. **Java Development Kit (JDK 17 o 21)** para el motor de compilación Gradle de Android.
+2. **Java Development Kit (JDK 21 LTS)** para el motor de compilación Gradle 8.14 / Capacitor 8.
 3. **Android SDK** (vía *Android Command-Line Tools* o instalado mediante Android Studio) con `ANDROID_HOME` configurado en las variables de entorno.
 4. **Llave de firma local (`.keystore` / `.jks`)** generada una única vez y almacenada **fuera del repositorio** para permitir actualizaciones del `.apk` sobre instalaciones existentes sin borrar la base de datos SQLite.
 5. *(Opcional en Fase 2)* **Rust (`rustup`)** y **Build Tools de C++** únicamente cuando se decida habilitar la compilación `.exe` con Tauri.

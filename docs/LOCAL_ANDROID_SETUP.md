@@ -30,15 +30,17 @@ java -version
 
 Debes ver `java version "21..."` (u `openjdk version "21..."`). Este cambio vive **únicamente en la ventana actual de PowerShell** y no altera las variables del sistema.
 
-### 1.3 Fijar JDK 21 de forma permanente por proyecto (Fase 2, tras `cap add android`)
+### 1.3 Compilar con JDK 21 de forma automática sin romper CI Linux (`scripts/android-gradle.mjs`)
 
-En cuanto se genere la carpeta `android/` en Fase 2, agrega la siguiente línea en `android/gradle.properties` _(nota: usa `/` o doble barra `\\` porque Java `.properties` interpreta `\` simple como escape)_:
+> **Importante (Portabilidad CI):** **NO** agregues `org.gradle.java.home=C:/...` dentro de `android/gradle.properties`, ya que ese archivo se versiona en Git y rompería los workflows de GitHub Actions en `ubuntu-24.04`.
 
-```properties
-org.gradle.java.home=C:/Program Files/Java/jdk-21
+En su lugar, el repositorio incluye el wrapper seguro `scripts/android-gradle.mjs`:
+
+```powershell
+pnpm run android:apk:debug
 ```
 
-Con esto Gradle usará siempre **JDK 21** en `lectorpobre-pos` incluso si abres una terminal nueva con JDK 25 en el `PATH`.
+Este comando detecta automáticamente tu instalación local de **JDK 21 LTS** (`C:\Program Files\Java\jdk-21` o Adoptium) y la inyecta únicamente al proceso hijo de Gradle, manteniendo tu `JAVA_HOME` global en JDK 25 y el repositorio 100 % compatible con Linux.
 
 ---
 
@@ -82,13 +84,14 @@ Cierra y reabre tu terminal PowerShell para recargar el entorno.
 
 ### 2.2 Instalar paquetes SDK y aceptar licencias (Opción A o verificación general)
 
-En una sesión PowerShell con **JDK 21 activo** (paso 1.2), ejecuta:
+En las versiones recientes de **Android Command-Line Tools**, el binario moderno **`android.exe`** reemplaza a `sdkmanager.bat` (además, `cmd.exe` divide los argumentos con `;` como `"platforms;android-36"` al llamar `.bat` desde PowerShell). Con **JDK 21 activo** en sesión (paso 1.2), ejecuta:
 
 ```powershell
-sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-35" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0"
+android sdk install "platform-tools" "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0"
 adb version
 ```
+
+_(Si usas una versión antigua de Command-Line Tools sin `android.exe`, puedes usar `sdkmanager --licenses` y `sdkmanager` desde `cmd.exe` o pasando los argumentos entre comillas dobles escapadas).*
 
 ---
 
@@ -136,9 +139,9 @@ keytool -genkeypair -v `
 
 **Prohibido (`SEC-01`):** Nunca copies `.keystore`, `.jks` ni `keystore.properties` dentro de una carpeta versionable del proyecto ni los añadas con `git add -f`. El `.gitignore` raíz bloquea `*.keystore`, `*.jks` y `keystore.properties`, y CI ejecuta Gitleaks en cada push.
 
-### 4.2 Configurar `keystore.properties` para builds `release` locales (Fase 2+)
+### 4.2 Configurar `android/keystore.properties` para builds `release` locales (Fase 2+)
 
-Si compilas un `.apk` de producción localmente desde `android/`, crea el archivo ignorado `keystore.properties` en la raíz (o dentro de `android/keystore.properties` según tu `build.gradle`):
+Si deseas compilar un `.apk` de producción firmado localmente, crea el archivo ignorado **`android/keystore.properties`** (`android/app/build.gradle` lo detecta de forma condicional; cuando no existe —como en GitHub Actions `release.yml`— Gradle genera el APK sin firmar para firmarlo después con `apksigner` usando Encrypted Secrets):
 
 ```properties
 storeFile=C:/Users/<tu-usuario>/.android-keys/lectorpobre-pos.keystore
@@ -186,18 +189,16 @@ pnpm exec cap sync android
 ### 5.2 Flujo diario tras cambios en código web (`src/`)
 
 ```powershell
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21'; $env:Path = "$env:JAVA_HOME\bin;$env:Path"
-pnpm build; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-pnpm exec cap sync android; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-cd android; .\gradlew.bat assembleDebug
+pnpm run android:sync; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+pnpm run android:apk:debug
 ```
 
 - **Salida Debug:** `android\app\build\outputs\apk\debug\app-debug.apk`
-- **Salida Release (requiere `keystore.properties`):**
+- **Salida Release (firma localmente si existe `android/keystore.properties`):**
   ```powershell
-  cd android; .\gradlew.bat assembleRelease
+  pnpm run android:apk:release
   ```
-  Salida: `android\app\build\outputs\apk\release\app-release.apk`
+  Salida: `android\app\build\outputs\apk\release\app-release.apk` (o `app-release-unsigned.apk` si no existe `android/keystore.properties`).
 
 ---
 
@@ -243,7 +244,7 @@ adb install -r android\app\build\outputs\apk\debug\app-debug.apk
 
 | Síntoma / Error                                             | Causa                                                                        | Solución                                                                                                                                            |
 | ----------------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Unsupported class file major version 69` / fallo de Gradle | Se ejecutó `gradlew` con **JDK 25** global en lugar de JDK 21.               | Ejecuta el comando de sesión §1.2 o fija `org.gradle.java.home` en `android/gradle.properties` (§1.3).                                              |
+| `Unsupported class file major version 69` / fallo de Gradle | Se ejecutó `gradlew` directamente con **JDK 25** global en lugar de JDK 21.               | Compila con `pnpm run android:apk:debug` (`scripts/android-gradle.mjs`) o ejecuta el comando de sesión §1.2 (nunca agregues `org.gradle.java.home` en `android/gradle.properties`). |
 | `invalid source release: 21`                                | Se usó **JDK 17** o inferior.                                                | Cambia a **JDK 21 LTS** (§1).                                                                                                                       |
 | `SDK location not found`                                    | Falta `ANDROID_HOME` o `android/local.properties`.                           | Define `ANDROID_HOME` (§2.1) o crea `android/local.properties` con `sdk.dir=C:\\Users\\<usuario>\\AppData\\Local\\Android\\Sdk` (ignorado por Git). |
 | `INSTALL_FAILED_UPDATE_INCOMPATIBLE`                        | El `.apk` instalado tiene firma distinta (ej. `debug` vs `release`).         | Exporta backup desde Ajustes antes de desinstalar la versión previa e instala con la `.keystore` definitiva (§4.4).                                 |

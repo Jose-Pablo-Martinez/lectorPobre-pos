@@ -641,7 +641,7 @@ Implementa estos scripts ejecutables con `node` desde `package.json`:
 Crea o completa dentro del repositorio antes de programar lógica:
 - **`.env.example`:** variables de desarrollo no sensibles (`VITE_APP_ENV=development`, `VITE_FORCE_DEMO_MODE=false`, `VITE_LOW_STOCK_DEFAULT=3`).
 - **`CHANGELOG.md`:** encabezado Keep a Changelog + sección `## [Unreleased]` lista para registrar `v0.1.0`.
-- **`docs/LOCAL_ANDROID_SETUP.md`:** guía interna paso a paso en Windows documentando la decisión de mantener el `JAVA_HOME` global del equipo (p. ej. JDK 25) y activar **JDK 21 LTS** solo para este proyecto durante las pruebas de `android:doctor` y compilación Android (comando de sesión PowerShell + `org.gradle.java.home` en Fase 2), además de Android Command-Line Tools / SDK, creación de `.keystore` fuera del repo, compilación de `.apk` firmada sin perder datos de SQLite y depuración por USB/Wi-Fi con `adb`.
+- **`docs/LOCAL_ANDROID_SETUP.md`:** guía interna paso a paso en Windows documentando la decisión de mantener el `JAVA_HOME` global del equipo (p. ej. JDK 25) y activar **JDK 21 LTS** solo para este proyecto durante las pruebas de `android:doctor` y compilación Android (comando de sesión PowerShell y wrapper `scripts/android-gradle.mjs`, manteniendo `android/gradle.properties` portable sin `org.gradle.java.home`), además de Android Command-Line Tools / SDK (`android sdk install`), creación de `.keystore` fuera del repo, compilación de `.apk` firmada sin perder datos de SQLite y depuración por USB/Wi-Fi con `adb`.
 - **`.vscode/extensions.json`:** *(ya creado en Fase 0; verificar alineación con la sección 2.4 C)*.
 
 ---
@@ -667,15 +667,16 @@ Crea o completa dentro del repositorio antes de programar lógica:
    pnpm run setup
    pnpm run android:doctor
    ```
-4. **Completar Android SDK y fijar JDK 21 en Gradle (si `android:doctor` reporta faltantes):**
-   - Configurar `ANDROID_HOME` (`%LOCALAPPDATA%\Android\Sdk`) con `platform-tools` (`adb`) y `platforms;android-35` / `platforms;android-36` (acorde a Capacitor 8).
-   - Si en tu máquina coexiste JDK 25 global, tras crear `android/` en el paso siguiente añade `org.gradle.java.home=C:\\Program Files\\Java\\jdk-21` en `android/gradle.properties` (o asegúrate de ejecutar `.\gradlew.bat` en una sesión con el comando del paso 2).
-5. **Inicializar plataforma Android y probar el primer `.apk` base:**
+4. **Completar Android SDK (si `android:doctor` reporta faltantes):**
+   - Configurar `ANDROID_HOME` (`%LOCALAPPDATA%\Android\Sdk`) con `platform-tools` (`adb`), `platforms;android-36`, `build-tools;36.0.0` (y `platforms;android-35` / `build-tools;35.0.0`) usando `android sdk install`.
+   - Mantener `android/gradle.properties` libre de `org.gradle.java.home` para no romper CI en `ubuntu-24.04`; compilar siempre mediante `pnpm run android:apk:debug` (`scripts/android-gradle.mjs`), que inyecta JDK 21 solo al subproceso Gradle aunque el equipo tenga JDK 25 global.
+5. **Inicializar plataforma Android, endurecer configuración nativa y probar el primer `.apk` base:**
    ```powershell
    pnpm build; pnpm exec cap add android; pnpm exec cap sync android
-   cd android; .\gradlew.bat assembleDebug
+   pnpm run android:doctor -- --strict
+   pnpm run android:apk:debug
    ```
-   - Verificar con `adb devices` (celular Android o tableta conectada por USB con Depuración USB activa) que la app shell vacía instala y abre correctamente.
+   - Verificar con `adb devices` y `adb install -r` (celular Android o tableta conectada por USB con Depuración USB activa) que la app shell vacía instala, respeta *edge-to-edge* (`SystemBars`) y conserva el estado al volver de segundo plano (`singleTask`).
 
 ---
 
