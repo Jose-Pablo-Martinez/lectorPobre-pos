@@ -11,7 +11,7 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 - **Fuera de alcance (PROHIBIDO implementar o sugerir):**
   - Inicio de sesión, contraseñas, tokens o sistema de roles (`RF-27`).
   - Impresión física térmica / ESC-POS / Bluetooth (`RF-15`).
-  - Conexión a pasarelas bancarias o cobro electrónico real (los métodos de pago son solo contables).
+  - Conexión a pasarelas bancarias o cobro electrónico real (ni SDK *Tap to Pay* embebido; los métodos de pago son solo contables y el cobro NFC externo se apoya únicamente con botón *Copiar monto*).
   - Gestión de piezas defectuosas o campo `quality_grade` (no existen en el inventario).
   - Conexión directa desde el `.apk` al SDK de Sanity.io.
   - Barra de búsqueda libre dentro de la vista del ticket activo (`RF-07`: los artículos se añaden solo desde el selector visual con miniatura cacheada).
@@ -23,11 +23,11 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 
 | Si la tarea toca... | Documento fuente obligatorio |
 |---|---|
-| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.3) |
-| Tablas, vistas, triggers, migraciones, SQL o CSV `P6.5-C` | `docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (v2.3) |
-| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.3) |
-| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.3) |
-| Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.3) |
+| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.5) |
+| Tablas, vistas, triggers, migraciones, SQL o CSV `P6.5-C` | `docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (v2.5) |
+| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.5) |
+| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.5) |
+| Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.4) |
 | Diseño UI/UX Mobile-First, Tabletas XPPen, WCAG 2.2 AA y flujos POS | `.agents/skills/pos-ui-ux-quality/SKILL.md` |
 | Redacción de Pull Requests, limpieza de `develop` y activación de releases | `.agents/skills/pr-release-guide/SKILL.md` |
 | Control de versiones, historial de cambios y notas de release | `CHANGELOG.md` y `.github/release.yml` |
@@ -46,7 +46,7 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicamente en fronteras (`src/core/ports/`)**.
 
 1. **`src/core/`** (dominio puro): cero imports de `vue`, `pinia`, DOM, `@capacitor/*`, `@tauri-apps/*` o `src/database/`.
-2. **`src/modules/`, `src/shared/` y `src/database/`**: prohibido importar `@capacitor/*` o `@tauri-apps/*`. Todo acceso nativo entra por los 4 puertos: `IDatabaseAdapter`, `IFileTransferAdapter`, `IDeviceFeedbackAdapter` e `IPreferencesAdapter`.
+2. **`src/modules/`, `src/shared/` y `src/database/`**: prohibido importar `@capacitor/*` o `@tauri-apps/*`. Todo acceso nativo entra por los 4 puertos: `IDatabaseAdapter`, `IFileTransferAdapter` (incluye `pickImageFile` para QR local sin BLOBs), `IDeviceFeedbackAdapter` (incluye `copyText` para botón *Copiar monto*) e `IPreferencesAdapter`.
 3. **`src/platform/`**: única capa autorizada para importar plugins nativos (`capacitor/`, `web/`, y futuro `tauri/`).
 4. **Cero dependencias circulares** entre módulos de `src/modules/`; lo compartido vive en `src/shared/`.
 
@@ -68,17 +68,19 @@ Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicame
 
 ## 6. Invariantes Críticos de Dominio, Dinero y SQLite
 
-- **Dinero y comisiones (`RNF-06`):** todo importe en **centavos MXN (`INTEGER`)**; comisiones en **basis points (`bps`)**. Métodos de pago canónicos: `cash` (0 bps, caja física), `transfer` (0 bps, no caja física) y `terminal` (500 bps / 5 %, no caja física).
-- **Fórmulas exactas de corte (`RF-19`, `RF-20`):**
-  - `physical_cash_gross_cents` = suma de tickets confirmados solo con `cash`.
+- **Dinero y comisiones (`RNF-06`, `RF-35`, `RF-38`):** todo importe en **centavos MXN (`INTEGER`)**; comisiones configurables en `payment_methods` como **basis points (`bps`) + cuota fija opcional (`fixed_fee_cents`) + IVA opcional (`commission_tax_bps`)**, congeladas por cada tramo de pago en `ticket_payments` (`0` si `amount_cents = 0`). Métodos de pago canónicos: `cash` (0 bps, caja física), `transfer` (0 bps, no caja física) y `terminal` (`500 bps` / 5 % plano por defecto, `0` fija, `0` IVA, no caja física). Todo ticket confirmado soporta pago único (`1` tramo = `100 %`) o **Pago Mixto (*Split Payment*)** con `2`–`3` tramos únicos cumpliendo `SUM(amount_cents) = gross_total_cents`.
+- **Fórmulas exactas de corte (`RF-19`, `RF-20`, `RF-37`):**
+  - `physical_cash_gross_cents` = suma de tramos `cash` en `ticket_payments` de tickets confirmados (sin incluir `opening_cash_float_cents`).
+  - `expected_physical_cash_cents` = `opening_cash_float_cents + physical_cash_gross_cents` (con arqueo opcional `counted_physical_cash_cents` y `cash_discrepancy_cents`).
   - **Ingreso Bruto** = `total_all_methods_gross_cents`.
   - **Utilidad Bruta (antes de comisión)** = `Ingreso Bruto - total_production_cost_cents`.
-  - `total_commission_cents` = suma de comisiones ya redondeadas por ticket confirmado.
+  - `total_commission_cents` = suma de comisiones ya redondeadas por tramo/ticket confirmado.
   - **Ganancia Neta** (`net_profit_cents`) = `Ingreso Bruto - total_production_cost_cents - total_commission_cents`.
+- **Asistentes offline en caja (`RF-36`):** calculadora rápida de cambio en Efectivo (UI pura), tarjeta/QR offline de Transferencia (`app_settings` `transfer_*` + archivo local en filesystem) y botón *Copiar monto* en Terminal vía `IDeviceFeedbackAdapter.copyText`.
 - **SQLite 3FN (`RNF-03`, `RNF-07`):**
   - En BD nueva (`user_version === 0`), ejecutar `PRAGMA auto_vacuum = INCREMENTAL;` **antes** de `PRAGMA journal_mode = WAL;` y **fuera de transacción**.
   - En toda conexión: `PRAGMA foreign_keys = ON;`, `WAL`, `synchronous = NORMAL`, `busy_timeout = 5000`, consultas 100 % parametrizadas (`?`), transacciones `BEGIN IMMEDIATE ... COMMIT / ROLLBACK`.
-  - Esquema de **21 tablas** y **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`): `products` (entidad padre), `product_variants` (unidad vendible con `price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`) y `variant_attributes` (3FN). Todo producto simple genera 1 variante implícita (`is_default = 1`) para unificar tickets (`ticket_items.variant_id`, `UNIQUE (ticket_id, variant_id)`), reservas (`v_variant_available_stock`), Kardex (`inventory_movements.variant_id`, 10 `movement_type`) y CSV.
+  - Esquema de **25 tablas** y **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`): `products` (entidad padre), `product_variants` (unidad vendible con `price_cents`, `cost_cents`, `stock`, `sku`, `sanity_variant_key`, `is_default`), `variant_attributes` (3FN) y `ticket_payments` (`UNIQUE (ticket_id, payment_method_code)` para pago único y mixto). Todo producto simple genera 1 variante implícita (`is_default = 1`) para unificar tickets (`ticket_items.variant_id`, `UNIQUE (ticket_id, variant_id)`), reservas (`v_variant_available_stock`), Kardex (`inventory_movements.variant_id`, 10 `movement_type`) y CSV. Incluye motor local de promociones (`promotions`, `promotion_targets`, `ticket_discounts`) excluido de CSV `P6.5-C`.
   - **Entradas y puntos de venta terceros (`RF-28`..`RF-31`):** `partner_locations` (consignación, compra en firme o ambos), `inventory_notes` (`entry`, `partner_consignment_out`, `partner_consignment_return`, `partner_wholesale_out`), `inventory_note_items`, `partner_settlements` y `partner_settlement_items` operan en libro independiente totalmente aislado de `work_sessions` / `session_cuts` (nunca alteran `physical_cash_gross_cents` ni se borran al purgar sesiones archivadas de 60 días).
   - Alta manual nace como `product_scope = 'pos_only'` (`sanity_id IS NULL`); `'web_sync'` exige `sanity_id` no nulo. La web/Sanity sigue siendo la fuente de verdad comercial; el POS facilita ajustes rápidos y salidas a terceros para exportar `P6.5-C`.
   - **Importación CSV v2 (`RF-03`):** UTF-8 sin BOM, rechazo de archivos binarios (`\x00`), `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas; soporta modo `set` (altas `web_sync` + updates agrupando por `sanity_id`) y modo `delta` (`+N`/`-N` en plantilla ligera compatible con `web_sync` y `pos_only` por `sku`, validando `stock + delta >= 0`), con **Dry-Run** obligatorio antes de escribir en SQLite.
@@ -87,8 +89,8 @@ Patrón: **Modular por Dominio (`src/modules/`) + Puertos y Adaptadores únicame
   - Cero `BLOB`s en SQLite; miniaturas cacheadas `<= 240×240 px` en filesystem, reutilizando `products.local_image_path` cuando una variante hereda la imagen del padre (sin duplicar descargas).
   - Respaldo único `lectorpobre-pos-backup-YYYYMMDD-HHmm.db` tras `PRAGMA wal_checkpoint(TRUNCATE);`; restauración validada con `PRAGMA integrity_check` y `user_version`.
   - Modo Demo en archivo físico separado `lectorpobre_demo.db` con banner persistente `"MODO DEMO — Datos ficticios"` (`RC-07`).
-- **Códigos de error cerrados (`AppErrorCode` — 17 códigos en ERS §2.7.4):**
-  `INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `PARTNER_NOT_FOUND`, `INSUFFICIENT_CONSIGNMENT_STOCK`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `EMPTY_INVENTORY_NOTE`, `INVALID_AMOUNT`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`.
+- **Códigos de error cerrados (`AppErrorCode` — 19 códigos en ERS §2.7.4):**
+  `INSUFFICIENT_STOCK`, `PRODUCT_NOT_FOUND`, `VARIANT_NOT_FOUND`, `PARTNER_NOT_FOUND`, `INSUFFICIENT_CONSIGNMENT_STOCK`, `SUBCATEGORY_CATEGORY_MISMATCH`, `TICKET_NOT_EDITABLE`, `EMPTY_TICKET`, `EMPTY_INVENTORY_NOTE`, `INVALID_AMOUNT`, `PROMOTION_NOT_FOUND`, `INVALID_PROMOTION_RULE`, `SESSION_ALREADY_CLOSED`, `INVALID_CSV_FORMAT`, `INVALID_CSV_HEADER`, `CSV_LIMIT_EXCEEDED`, `BACKUP_CORRUPTED`, `MIGRATION_FAILED`, `FILE_TRANSFER_CANCELLED`.
 
 ---
 

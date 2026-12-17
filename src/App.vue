@@ -14,19 +14,19 @@ const config = computed<AppEnvConfig>(() => readEnvConfig(envSource));
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col bg-surface pb-safe-bottom text-ink">
+  <div class="pb-safe-viewport flex min-h-dvh flex-col bg-surface text-ink">
     <output
       v-if="config.forceDemoMode"
       aria-live="polite"
-      class="flex w-full items-center justify-center gap-2 bg-demo-bg px-4 py-2 pt-safe-top text-sm font-semibold text-demo-ink"
+      class="px-safe-viewport pt-safe-banner flex w-full items-center justify-center gap-2 bg-demo-bg py-2 text-sm font-semibold text-demo-ink"
     >
       <AlertTriangle class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>MODO DEMO — Datos ficticios</span>
     </output>
 
     <header
-      class="border-b border-border-subtle/30 bg-surface-elevated px-4 py-3"
-      :class="{ 'pt-safe-top': !config.forceDemoMode }"
+      class="px-safe-viewport border-b border-border-subtle/30 bg-surface-elevated py-3"
+      :class="{ 'pt-safe-header': !config.forceDemoMode }"
     >
       <div class="mx-auto flex max-w-5xl items-center justify-between gap-3">
         <div class="flex items-center gap-3">
@@ -50,7 +50,7 @@ const config = computed<AppEnvConfig>(() => readEnvConfig(envSource));
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
+    <main class="px-safe-viewport mx-auto w-full max-w-5xl flex-1 py-6">
       <RouterView />
     </main>
   </div>

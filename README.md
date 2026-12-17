@@ -46,7 +46,7 @@ While the online catalog remains the commercial source of truth for published pr
 | ![Capacitor](https://img.shields.io/badge/Capacitor-119EFF?style=flat&logo=capacitor&logoColor=white) | Compiles the Vue + Vite bundle into a native offline Android `.apk` (smartphones & XPPen tablets) |
 | **`@capacitor-community/sqlite`** | Embedded SQLite 3 engine with ACID transactions (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) |
 | **`@capacitor/filesystem` & `@capacitor/share`** | CSV import/export, local thumbnail caching (no SQLite BLOBs), and native Android Share sheet |
-| **`@capacitor/haptics`** | Tactile vibration feedback on item tap, sale confirmation, and low/insufficient stock alerts |
+| **`@capacitor/haptics` & `@capacitor/clipboard`** | Tactile vibration feedback and native clipboard copy (`RF-36` *"Copy amount"* for external NFC apps) |
 | **`@capacitor/preferences`, `app`, `status-bar`** | Lightweight settings (`demo_mode`), safe areas, and Android hardware back-button navigation |
 
 #### Local Business Logic & Persistence (Offline "Backend")
@@ -55,8 +55,8 @@ While the online catalog remains the commercial source of truth for published pr
 
 | Technology | Purpose |
 |---|---|
-| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Offline "backend" layer: MXN cent arithmetic, `terminal` 5% (`500 bps`) commissions, session cuts, partner consignment settlements, stock guards, CSV `P6.5-C` (`set`/`delta`) codec, PDF ticket & note builders, and parameterized SQL |
-| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Strict 3NF local DB (`21 tables`, `3 views`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` in Vitest / `sql.js` in browser) |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Offline "backend" layer: MXN cent arithmetic, split payments (`ticket_payments`), configurable payment fees (`bps` + fixed fee + IVA; `terminal` 5% default), local promotions/discounts, opening cash float & reconciliation, partner consignment settlements, stock guards, CSV `P6.5-C` (`set`/`delta`) codec, PDF builders, and parameterized SQL |
+| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Strict 3NF local DB (`25 tables`, `3 views`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` in Vitest / `sql.js` in browser) |
 | **PapaParse** | RFC 4180 UTF-8 CSV parser/serializer (BOM handling, `set` & `delta` modes, anti-CSV Formula Injection) |
 | **MXN Integer Cents** | All prices, discounts, totals, and net profits stored as `INTEGER` cents (zero float drift) |
 
@@ -113,10 +113,10 @@ All OS-dependent APIs stay isolated behind `IDatabaseAdapter`, `IFileTransferAda
 
 #### Prerequisites
 
-- **Node.js** 20+ LTS — [nodejs.org](https://nodejs.org)
-- **pnpm** 9.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
+- **Node.js** 22+ LTS — [nodejs.org](https://nodejs.org)
+- **pnpm** 12.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
 - **For Android `.apk` builds only:**
-  - **JDK** 17 or 21
+  - **JDK** 21 LTS (required by Capacitor 8 / Gradle 8.14)
   - **Android SDK** (Command-Line Tools or Android Studio) with `ANDROID_HOME` configured
   - A local signing `.keystore` stored **outside the repository** for release updates without losing SQLite data
 
@@ -183,20 +183,20 @@ lectorpobre-pos/
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # OS-specific adapter implementations
-│   │   ├── capacitor/               # Android / XPPen adapters (@capacitor-community/sqlite, filesystem, share, haptics)
+│   │   ├── capacitor/               # Android / XPPen adapters (@capacitor-community/sqlite, filesystem, share, haptics, clipboard)
 │   │   ├── web/                     # Browser / Demo (sql.js) & Vitest Node (better-sqlite3) adapters
 │   │   └── index.ts                 # Runtime platform adapter factory
 │   │
-│   ├── database/                    # SQLite 3NF persistence layer (21 tables, 3 views, 3 triggers)
+│   ├── database/                    # SQLite 3NF persistence layer (25 tables, 3 views, 3 triggers)
 │   │   ├── migrations/              # Forward-only SQL scripts (001_initial_schema.sql, PRAGMA user_version)
 │   │   ├── seeds/                   # Synthetic catalog & work sessions for Demo Mode (lectorpobre_demo.db)
 │   │   └── repositories/            # Parameterized SQL repositories (Product, Ticket, Inventory, InventoryNote, Partner, Session, Sync)
 │   │
 │   ├── modules/                     # Vertical feature slices (Vue 3 + Pinia stores)
-│   │   ├── pos/                     # Visual selector (with cached preview), multi-ticket tabs & Bottom Sheet / Split View
+│   │   ├── pos/                     # Visual selector (with cached preview), multi-ticket tabs, promos, split payments & offline checkout assistants
 │   │   ├── inventory/               # Search/AND filters, 1-by-1 creation, stock traffic-light, entry notes, web_sync/pos_only & Kardex
 │   │   ├── partners/                # Third-party stores (consignment/wholesale), dispatches, returns, settlements & PDFs
-│   │   ├── sessions/                # Active session history, cut (cash-only physical / transfer / terminal 5%), 2-month archive & PDF
+│   │   ├── sessions/                # Active session history, opening float & cut reconciliation, 2-month archive & PDF
 │   │   ├── csv-sync/                # CSV dry-run importer (set & delta) & filtered P6.5-C exporter
 │   │   └── settings/                # Isolated Demo Mode toggle, one-tap SQLite backup/restore & local diagnostics
 │   │
@@ -215,9 +215,10 @@ lectorpobre-pos/
 │   ├── e2e/                         # Playwright Chromium smoke tests (360x800 phone & 1024x768 XPPen)
 │   └── fixtures/                    # Sample CSVs & synthetic test datasets
 │
+├── scripts/                         # Setup, SQLite 3FN verifier, Android doctor & demo seed scripts
 ├── AGENTS.md                        # Mandatory AI coding agent operating rules
 ├── CHANGELOG.md                     # Semantic version history (Keep a Changelog)
-└── docs/                            # Project planning, SQL schema, architecture & V&V documentation
+└── docs/                            # Project planning, implementationPlans/, SQL schema, architecture & V&V documentation
 ```
 
 ---
@@ -251,8 +252,8 @@ Full planning and technical documentation is available in [`docs/`](docs/):
 | Document | Description |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Base technology stack, device matrix, and Phase 1/2 scope |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..31`, `RNF-01..10`, `RC-01..07`) |
-| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Step-by-step Sanity NoSQL → strict 3NF SQLite 3 schema (21 tables, 3 views, variants, partners), ACID flows & `P6.5-C` v2 CSV bridge |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..38`, `RNF-01..10`, `RC-01..07`) |
+| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Step-by-step Sanity NoSQL → strict 3NF SQLite 3 schema (25 tables, 3 views, variants, split payments, promos, partners), ACID flows & `P6.5-C` v2 CSV bridge |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Detailed modular + hexagonal architecture, port contracts, security & ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Pragmatic Verification & Validation (V&V) plan for solo developer & offline `.apk` |
 | [`DEVELOPMENT_GUIDELINES.md`](docs/DEVELOPMENT_GUIDELINES.md) | Code quality, Vue 3.5+, TypeScript 5, ESLint 9, SQLite & testing standards |
@@ -324,7 +325,7 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 | ![Capacitor](https://img.shields.io/badge/Capacitor-119EFF?style=flat&logo=capacitor&logoColor=white) | Compila la app Vue + Vite en un `.apk` Android nativo offline (smartphones y tabletas XPPen) |
 | **`@capacitor-community/sqlite`** | Motor SQLite 3 nativo en el dispositivo con transacciones ACID (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) |
 | **`@capacitor/filesystem` y `@capacitor/share`** | Lectura/escritura CSV, caché local de miniaturas (sin BLOBs) y hoja nativa *Compartir* de Android |
-| **`@capacitor/haptics`** | Vibración háptica al sumar piezas, confirmar ventas o alertar stock insuficiente |
+| **`@capacitor/haptics` y `@capacitor/clipboard`** | Vibración háptica y copia nativa al portapapeles (`RF-36` *"Copiar monto"* para apps NFC externas) |
 | **`@capacitor/preferences`, `app`, `status-bar`** | Ajustes ligeros (`demo_mode`), *safe areas* y manejo del botón físico *Atrás* de Android |
 
 #### Lógica de Negocio Local y Persistencia ("Backend" Offline)
@@ -333,8 +334,8 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 
 | Tecnología | Propósito |
 |---|---|
-| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Capa de "backend" offline: reglas en centavos MXN, comisiones (`terminal` `500 bps` / 5 % y aliados), cortes de caja, liquidaciones de consignación, stock disponible, codec CSV `P6.5-C` (`set`/`delta`), PDFs y consultas SQL parametrizadas |
-| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Base 3FN (`21 tablas`, `3 vistas`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` Vitest / `sql.js` web) |
+| ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=flat&logo=typescript&logoColor=white) **`src/core/` + `repositories/`** | Capa de "backend" offline: reglas en centavos MXN, pago mixto (`ticket_payments`), comisiones configurables (`bps` + cuota fija + IVA; `terminal` 5 % por defecto), promociones locales, fondo inicial y arqueo en cortes, liquidaciones de consignación, stock disponible, codec CSV `P6.5-C` (`set`/`delta`), PDFs y consultas SQL parametrizadas |
+| ![SQLite](https://img.shields.io/badge/SQLite_3-003B57?style=flat&logo=sqlite&logoColor=white) | Base 3FN (`25 tablas`, `3 vistas`, `PRAGMA auto_vacuum = INCREMENTAL` + `WAL`, `better-sqlite3` Vitest / `sql.js` web) |
 | **PapaParse** | Parseo y serialización CSV RFC 4180 UTF-8 (manejo BOM, modos `set` y `delta`, anti-*CSV Formula Injection*) |
 | **Centavos MXN (`INTEGER`)** | Precios, descuentos, totales, comisiones y ganancias netas guardados como enteros en centavos (cero errores flotantes) |
 
@@ -391,10 +392,10 @@ Todas las dependencias del sistema operativo se aíslan tras los puertos `IDatab
 
 #### Prerrequisitos
 
-- **Node.js** 20+ LTS — [nodejs.org](https://nodejs.org)
-- **pnpm** 9.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
+- **Node.js** 22+ LTS — [nodejs.org](https://nodejs.org)
+- **pnpm** 12.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
 - **Solo para compilar el `.apk` Android:**
-  - **JDK** 17 o 21
+  - **JDK** 21 LTS (requerido por Capacitor 8 / Gradle 8.14)
   - **Android SDK** (Command-Line Tools o Android Studio) con `ANDROID_HOME` configurado
   - Una llave de firma `.keystore` local almacenada **fuera del repositorio** para actualizar el `.apk` sin perder la BD SQLite
 
@@ -461,20 +462,20 @@ lectorpobre-pos/
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # Implementaciones de adaptadores por plataforma
-│   │   ├── capacitor/               # Adaptadores Android / XPPen (@capacitor-community/sqlite, filesystem, share, haptics)
+│   │   ├── capacitor/               # Adaptadores Android / XPPen (@capacitor-community/sqlite, filesystem, share, haptics, clipboard)
 │   │   ├── web/                     # Adaptadores Navegador/Demo (sql.js) y Vitest Node (better-sqlite3)
 │   │   └── index.ts                 # Factory que resuelve el adaptador en tiempo de ejecución
 │   │
-│   ├── database/                    # Capa de persistencia SQLite 3FN (21 tablas, 3 vistas, 3 triggers)
+│   ├── database/                    # Capa de persistencia SQLite 3FN (25 tablas, 3 vistas, 3 triggers)
 │   │   ├── migrations/              # Scripts SQL incrementales (001_initial_schema.sql, PRAGMA user_version)
 │   │   ├── seeds/                   # Catálogo y sesiones ficticias para Modo Demo (lectorpobre_demo.db)
 │   │   └── repositories/            # Repositorios SQL parametrizados (Product, Ticket, Inventory, InventoryNote, Partner, Session, Sync)
 │   │
 │   ├── modules/                     # Módulos funcionales (Vue 3 + Pinia stores)
-│   │   ├── pos/                     # Selector visual con preview, pestañas multi-ticket y Bottom Sheet / Split View
+│   │   ├── pos/                     # Selector visual con preview, pestañas multi-ticket, promociones, pago mixto y asistentes offline en caja
 │   │   ├── inventory/               # Buscador/filtros AND, alta manual 1 a 1, semáforo, notas de entrada, web_sync/pos_only y Kardex
 │   │   ├── partners/                # Puntos de venta terceros (consignación y compra en firme), remisiones, liquidaciones y PDFs
-│   │   ├── sessions/                # Historial activo, corte (efectivo físico / transferencia / terminal 5 %), memoria 2 meses y PDF
+│   │   ├── sessions/                # Historial activo, fondo inicial/arqueo y corte, memoria 2 meses y PDF
 │   │   ├── csv-sync/                # Importador Dry-Run (set y delta) y exportador filtrado P6.5-C
 │   │   └── settings/                # Conmutador de Modo Demo aislado, respaldo SQLite en 1 botón y diagnóstico local
 │   │
@@ -493,9 +494,10 @@ lectorpobre-pos/
 │   ├── e2e/                         # Smoke tests Playwright Chromium (360x800 celular y 1024x768 XPPen)
 │   └── fixtures/                    # CSVs de prueba y datasets sintéticos
 │
+├── scripts/                         # Scripts de entorno, verificador SQLite 3FN, doctor Android y semillas demo
 ├── AGENTS.md                        # Reglas operativas obligatorias para agentes IA
 ├── CHANGELOG.md                     # Historial de versiones semánticas (Keep a Changelog)
-└── docs/                            # Documentación técnica de planeación, BD SQL, arquitectura y V&V
+└── docs/                            # Documentación técnica, implementationPlans/, BD SQL, arquitectura y V&V
 ```
 
 ---
@@ -529,8 +531,8 @@ La documentación técnica completa se encuentra en [`docs/`](docs/):
 | Documento | Descripción |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Stack tecnológico base, matriz de dispositivos y alcance Fase 1/2 |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..31`, `RNF-01..10`, `RC-01..07`) |
-| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Guía paso a paso Sanity NoSQL → SQLite 3 en 3FN (21 tablas, 3 vistas, variantes, terceros), flujos ACID y puente CSV `P6.5-C` v2 |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..38`, `RNF-01..10`, `RC-01..07`) |
+| [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Guía paso a paso Sanity NoSQL → SQLite 3 en 3FN (25 tablas, 3 vistas, variantes, pago mixto, promos, terceros), flujos ACID y puente CSV `P6.5-C` v2 |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Arquitectura detallada modular + hexagonal, contratos de puertos, seguridad y ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Plan de Verificación y Validación (V&V) adaptado a 1 desarrollador y `.apk` offline |
 | [`DEVELOPMENT_GUIDELINES.md`](docs/DEVELOPMENT_GUIDELINES.md) | Estándares de código, Vue 3.5+, TypeScript 5, ESLint 9, SQLite y testing |

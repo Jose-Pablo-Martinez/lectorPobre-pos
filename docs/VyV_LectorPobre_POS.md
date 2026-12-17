@@ -1,6 +1,6 @@
 # Plan de Verificación y Validación (V&V) — `lectorpobre-pos`
 
-> **Versión:** 2.3 (Alineada con ERS v1.3, BD SQL 3FN v2.3 y Arquitectura v2.3)  
+> **Versión:** 2.5 (Alineada con ERS v1.5, BD SQL 3FN v2.5 y Arquitectura v2.5)  
 > **Proyecto:** `lectorpobre-pos` — App Offline-First de Punto de Venta e Inventario (`.apk` Android / XPPen) para **Lector Pobre**  
 > **Basado en:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · [`stack_tecnologico.md`](stack_tecnologico.md) · Referencia web: `docs/VyV_LectorPobre.md` en el repositorio `lectorpobre`  
 > **Estándar de referencia:** IEEE 829 (documentación de pruebas) · ISO/IEC 25010 (calidad de software)  
@@ -22,7 +22,7 @@
 10. [Criterios de Entrada/Salida y Cobertura Diferenciada](#10-criterios-de-entradasalida-y-cobertura-diferenciada)
 11. [Matriz de Riesgos](#11-matriz-de-riesgos)
 12. [Hoja de Ruta de V&V: MVP Rápido vs. Post-MVP](#12-hoja-de-ruta-de-vv-mvp-rápido-vs-post-mvp)
-13. [Matriz de Trazabilidad Completa (`ERS v1.3` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v13--pruebas)
+13. [Matriz de Trazabilidad Completa (`ERS v1.5` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v15--pruebas)
 
 ---
 
@@ -40,7 +40,7 @@ Este documento define qué se verifica y valida en `lectorpobre-pos`, con qué h
 | Capa | Tecnología | Niveles de prueba aplicables |
 |---|---|---|
 | Núcleo de dominio, CSV y PDF (`src/core/`) | TypeScript puro + PapaParse + constructor PDF | Unitarias (Vitest) + Contratos CSV `P6.5-C` |
-| Persistencia relacional 3FN (`src/database/`) | SQLite 3 (**21 tablas**, **3 vistas**, **3 triggers**) | Integración real en memoria (`better-sqlite3` en Vitest Node; `sql.js` en navegador/Playwright) + Benchmark |
+| Persistencia relacional 3FN (`src/database/`) | SQLite 3 (**25 tablas**, **3 vistas**, **3 triggers**) | Integración real en memoria (`better-sqlite3` en Vitest Node; `sql.js` en navegador/Playwright) + Benchmark |
 | Estado reactivo (`src/modules/*/store`) | Pinia | Unitarias + Integración ligera |
 | Interfaz Touch-First / IHC (`src/modules/`) | Vue 3 + Tailwind CSS | Smoke E2E (Playwright Chromium + `sql.js`) + UAT en Android/XPPen |
 | Empaquetado nativo (`android/`) | Capacitor + Gradle | Build CI + UAT en dispositivo físico (Share, Haptics, Respaldo `.db`, Update `.apk`) |
@@ -61,7 +61,7 @@ Para evitar sobreingeniería incompatible con **1 desarrollador**, **ejecución 
 | Herramienta / Práctica | Decisión para `lectorpobre-pos` | Justificación Técnica y Pragmática |
 |---|---|---|
 | **GitHub + GitHub Actions (CI)** | **OBLIGATORIO (Día 1)** | Automatiza lint, typecheck, tests, seguridad y build de `.apk` debug en cada PR/push sin consumir tiempo manual. |
-| **Vitest + `@vue/test-utils` + cobertura V8** | **ADOPTADA (Día 1)** | Corre en segundos en CI; cubre centavos MXN, comisiones `terminal` (Tarjeta · 5 %), corte físico vs. `transfer`/`terminal`, filtro `web_sync` vs. `pos_only` y CSV `P6.5-C`. |
+| **Vitest + `@vue/test-utils` + cobertura V8** | **ADOPTADA (Día 1)** | Corre en segundos en CI; cubre centavos MXN, promociones, comisiones configurables (`% + cuota fija + IVA`, `terminal` 5 % por defecto), corte físico + fondo/arqueo vs. `transfer`/`terminal`, filtro `web_sync` vs. `pos_only` y CSV `P6.5-C`. |
 | **SQLite real en Vitest (`better-sqlite3`) + Web (`sql.js`)** | **ADOPTADA (Día 1)** *(reemplaza Testcontainers)* | `better-sqlite3` ejecuta el DDL 3FN real (`001_initial_schema.sql`, `PRAGMA foreign_keys = ON`, vistas, 3 triggers y `ROLLBACK`) en milisegundos dentro de Node/Vitest; `sql.js` ejecuta el mismo SQL en navegador y Playwright. |
 | **ESLint + `vue-tsc` + `no-restricted-imports`** | **ADOPTADA (Día 1)** | Bloquea errores de tipos y garantiza que UI/Pinia/dominio nunca importen `@capacitor/*`. |
 | **`gitleaks` + `pnpm audit`** | **ADOPTADA (Día 1)** | Evita fugas de `.keystore`, `.db` reales o CSVs del negocio en GitHub público. |
@@ -80,18 +80,18 @@ Para evitar sobreingeniería incompatible con **1 desarrollador**, **ejecución 
               ┌───────────────────────────────────┐
               │   UAT Manual en Android / XPPen   │  ← Checklist pre-APK (hápticos, Share, PDFs, Backup 1-botón)
               ├───────────────────────────────────┤
-              │   Smoke E2E (Playwright + sql.js) │  ← 7 flujos críticos (celular 360x800 + XPPen 1024x768)
+              │   Smoke E2E (Playwright + sql.js) │  ← 8 flujos críticos (celular 360x800 + XPPen 1024x768)
               ├───────────────────────────────────┤
-              │   Integración SQLite (better-sqlite3) │ ← 21 tablas, FKs, 3 vistas, 3 triggers, multi-ticket, entradas, terceros
+              │   Integración SQLite (better-sqlite3) │ ← 25 tablas, FKs, 3 vistas, 3 triggers, multi-ticket, split, promos, terceros
               ├───────────────────────────────────┤
-              │   Unitarias + Contratos CSV/PDF   │  ← Centavos, bps, consignación, efectivo físico, PDFs y CSV set/delta
+              │   Unitarias + Contratos CSV/PDF   │  ← Centavos, bps+fija+IVA, promos, consignación, efectivo físico, PDFs y CSV set/delta
               └───────────────────────────────────┘
     Base continua (CI GitHub Actions): vue-tsc · ESLint · gitleaks · pnpm audit · SonarCloud
 ```
 
 ### 3.2 Principios Operativos
 
-1. **Probar donde duele perder dinero, stock o historial:** Prioridad absoluta a multi-tickets en borrador por variante (`v_variant_available_stock`), confirmación ACID, cancelación decidiendo devolución o no de stock, balance de corte (efectivo físico sin transferencia/terminal, comisión 5 % y utilidad neta con `cost_cents` por variante), filtrado `web_sync` vs. `pos_only` y respaldo `.db`.
+1. **Probar donde duele perder dinero, stock o historial:** Prioridad absoluta a multi-tickets en borrador por variante (`v_variant_available_stock`), motor de promociones y descuentos (`promotionEngine.ts`), confirmación ACID, cancelación decidiendo devolución o no de stock, balance de corte (efectivo físico sin transferencia/terminal ni fondo inicial, comisiones variables `% + fija + IVA`, arqueo opcional y utilidad neta con `cost_cents` por variante), filtrado `web_sync` vs. `pos_only` y respaldo `.db`.
 2. **Cero pruebas frágiles o redundantes:** No escribir unit tests para utilidades visuales de Tailwind ni mocks complejos cuando SQLite en memoria valida el SQL real.
 3. **Determinismo total:** Reloj inyectable para validar `created_at` y la retención mínima de **2 meses** (`closed_at + 60 días`), y semillas deterministas para Modo Demo.
 4. **Trazabilidad directa al ERS:** Cada prueba referencia los identificadores `RF-*`, `RNF-*` y `RC-*` definidos en [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md).
@@ -134,15 +134,13 @@ permissions:
 
 jobs:
   quality-and-tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6 # Lee packageManager desde package.json
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vue-tsc --noEmit
@@ -164,12 +162,10 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm audit --audit-level=high
@@ -196,12 +192,10 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          node-version: '22'
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Cache Playwright browsers
@@ -223,20 +217,18 @@ jobs:
   android-apk-build:
     needs: [quality-and-tests, security-scan]
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          version: 9
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
+          node-version: '22'
           cache: pnpm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 17
+          java-version: '21'
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm exec cap sync android
@@ -270,6 +262,8 @@ Ejecutadas con **Vitest + `@vue/test-utils`**, sin acceso a red ni a Capacitor n
 | `UT-DOM-08` | Generación de PDF sencillo de ticket con etiqueta de variante | Ticket con 1 producto simple y 1 variante (`Grande · Holográfico`), fecha/hora ISO local y método de pago | Devuelve bytes PDF válidos (`%PDF-`) con folio, fecha/hora, nombre + etiqueta de variante y total | `RF-16` |
 | `UT-DOM-09` | Cálculo contable de liquidación en consignación y compra en firme (`partnerCalculator.ts`) | 3 piezas vendidas a `$100.00`, costo `$35.00`, comisión aliado `20 %` (`2000 bps`) | Bruto `30000` ($300), comisión aliado `6000` ($60), pago neto `24000` ($240), costo `10500` ($105), ganancia neta `13500` ($135) | `RF-30` |
 | `UT-DOM-10` | Generación de PDFs sencillos de Nota de Entrada, Remisión/Consignación y Liquidación (`inventoryNotePdfBuilder.ts`) | Notas con folio (`ENT-`/`REM-`/`LIQ-`), fecha/hora, aliado (*Casa Esmeralda*), variantes y montos | Devuelve bytes PDF válidos (`%PDF-`) con encabezado del documento, detalle congelado, estado/comisión y leyenda sin validez fiscal | `RF-28`, `RF-29`, `RF-30` |
+| `UT-DOM-11` | Cálculo de comisiones variables (`% + cuota fija + IVA`), validación de Pago Mixto y cambio en efectivo (`money.ts` / `cutCalculator.ts`) | Ticket `$0.00` (cortesía) vs `$500.00` con `299 bps + $1.00 + 16 % IVA` (`1850` centavos); Pago Mixto `$180.00` (`$100` `cash` + `$80` `terminal 5 %` → comisión `$4.00`, 1 ticket en corte); cambio sobre `$135.00` pagando con `$200.00` vs `$100.00` | `$0.00` retorna comisión `0`; `$500.00` retorna `1850`; Pago Mixto rechaza suma distinta de `$180.00` o método duplicado y solo cobra comisión sobre `$80.00`; cambio `$65.00` o faltante `-$35.00` | `RF-35`, `RF-36`, `RF-38`, `RNF-06` |
+| `UT-PROMO-01`..`UT-PROMO-06` | Motor puro de promociones y descuentos (`promotionEngine.ts`) | `bundle_price` (`3x$50`), `buy_x_get_y` (`3x2` bonificando menor precio), `percent_off`, `fixed_amount_off`, `combo` mixto, `priority`/`is_stackable`, cortesía `100 %` y exceso `SUM(discount) > subtotal` | Cálculo determinista `< 100 ms`, rechazo `INVALID_PROMOTION_RULE` e `INVALID_AMOUNT` si supera subtotal | `RF-32`, `RF-33` |
 
 ### 5.2 Contrato CSV `P6.5-C` v2 (`tests/unit/csv/`)
 
@@ -290,6 +284,7 @@ Ejecutadas con **Vitest + `@vue/test-utils`**, sin acceso a red ni a Capacitor n
 | `UT-UI-01` | `ticketsStore` agrega, edita, elimina 1 ítem y vacía ticket borrador | Agregar 2 ítems, eliminar 1, vaciar completo | Recalcula `totalCents` con precios del catálogo y bloquea edición si `status !== 'draft'` | `RF-10`, `RF-11`, `RF-12` |
 | `UT-UI-02` | Selector visual con preview y **sin buscador dentro del ticket** | Render de `PosView` / `ActiveTicketPane` + tarjeta stock `0` | Renderiza miniatura en selector; **0 inputs de búsqueda dentro del ticket**; badge `"Agotado"` visible y botón deshabilitado | `RF-05`, `RF-07`, `RC-02` |
 | `UT-UI-03` | `settingsStore` muestra banner persistente en Modo Demo | `demoMode = true` | Bandera activa y banner `"MODO DEMO — Datos ficticios"` visible | `RF-26`, `RC-07` |
+| `UT-UI-04` | Asistentes offline y Pago Mixto en `CheckoutSheet` (`cash`, `transfer`, `terminal`) | Elegir `Efectivo` y tocar `$200`; elegir `Transferencia` y abrir tarjeta/QR offline; elegir `Terminal` y pulsar `"Copiar monto"`; activar `"Dividir pago"` (`$100` `cash` + `$80` `terminal`) | Cambio calculado en `tabular-nums`, modal con banco/CLABE/QR local sin `v-html`, `copyText("80.00")` en tramo parcial con aviso `"Monto copiado"`, y restante `$0.00` habilitando confirmar | `RF-36`, `RF-38`, `RNF-05`, `RC-01` |
 
 ---
 
@@ -299,10 +294,10 @@ Ejecutadas en Vitest usando **SQLite real en memoria vía `better-sqlite3`** (No
 
 | ID | Caso de Prueba | Flujo SQL Real | Resultado Esperado | Req. ERS |
 |---|---|---|---|---|
-| `IT-DB-01` | Migración inicial 3FN en BD real en disco y `auto_vacuum` | Ejecutar `open()` (`auto_vacuum = INCREMENTAL` antes de `WAL` si `user_version = 0`) + `001_initial_schema.sql` | `PRAGMA auto_vacuum = 2` (`INCREMENTAL`) verificado en disco, **21 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers**, contadores monotónicos (`last_ticket_seq`, `last_inventory_note_seq`, `last_settlement_seq` = `'0'`) y semilla `payment_methods`; `user_version = 1` | `RNF-03`, `RNF-07` |
+| `IT-DB-01` | Migración inicial 3FN en BD real en disco y `auto_vacuum` | Ejecutar `open()` (`auto_vacuum = INCREMENTAL` antes de `WAL` si `user_version = 0`) + `001_initial_schema.sql` | `PRAGMA auto_vacuum = 2` (`INCREMENTAL`) verificado en disco, **25 tablas**, **3 vistas** (`v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock`), **3 triggers**, contadores monotónicos (`last_ticket_seq`, `last_inventory_note_seq`, `last_settlement_seq` = `'0'`) y semilla `payment_methods` / `app_settings`; `user_version = 1` | `RNF-03`, `RNF-07` |
 | `IT-DB-02` | Migración incremental sin pérdida de datos | Insertar ticket y sesión en v1 → ejecutar migración v2 simulada | Tickets, sesiones y kardex previos intactos, `user_version = 2` | `RNF-07` |
-| `IT-DB-03` | `PRAGMA foreign_keys = ON`, 3 triggers y restricciones `CHECK`/`UNIQUE` | Insertar `ticket_items` huérfano; duplicar `(ticket_id, variant_id)` vs permitir 2 `variant_id` del mismo `product_id`; intentar 2 filas `is_default = 1` para el mismo `product_id`; INSERT `confirmed` con `payment_method_code = NULL`; INSERT/UPDATE subcategoría ajena; cambiar `products.category_id`; `web_sync` sin `sanity_id` | Rechaza FK huérfana, `UNIQUE constraint failed` (incl. `idx_unique_default_variant`), `CHECK constraint failed` y `SUBCATEGORY_CATEGORY_MISMATCH`; permite 2 variantes distintas del mismo diseño en un ticket y limpia subcategorías incompatibles al cambiar categoría padre | `RF-01`, `RF-02`, `RNF-06`, `RNF-07` |
-| `IT-DB-04` | Multi-ticket `'draft'`, precios en vivo y confirmación ACID | Crear Ticket 1 y Ticket 2 en `'draft'` verificando folio monotónico y `v_ticket_totals` tras cambio de precio de variante; validar `EMPTY_TICKET` / `INVALID_AMOUNT`; reabrir BD y confirmar Ticket 1 con `'terminal'` | Borradores persisten en SQLite tras cierre; en `'draft'` lee precio vigente de `product_variants` y rechaza descuento > subtotal; al confirmar: `status='confirmed'`, `applied_commission_bps=500`, `ticket_items` congelado (incl. `variant_label_snapshot`), `product_variants.stock` descontado, `inventory_movements` `'ticket_sale'` por `variant_id` | `RF-08`, `RF-09`, `RF-12`, `RF-13`, `RNF-06`, `RNF-09` |
+| `IT-DB-03` | `PRAGMA foreign_keys = ON`, 3 triggers y restricciones `CHECK`/`UNIQUE` | Insertar `ticket_items` huérfano; duplicar `(ticket_id, variant_id)` vs permitir 2 `variant_id` del mismo `product_id`; duplicar `(ticket_id, payment_method_code)` en `ticket_payments`; intentar 2 filas `is_default = 1` para el mismo `product_id`; INSERT `ticket_payments` con `amount_cents < 0`; INSERT/UPDATE subcategoría ajena; cambiar `products.category_id`; `web_sync` sin `sanity_id` | Rechaza FK huérfana, `UNIQUE constraint failed` (incl. `idx_unique_default_variant` y `ticket_payments`), `CHECK constraint failed` y `SUBCATEGORY_CATEGORY_MISMATCH`; permite 2 variantes distintas del mismo diseño en un ticket y limpia subcategorías incompatibles al cambiar categoría padre | `RF-01`, `RF-02`, `RF-38`, `RNF-06`, `RNF-07` |
+| `IT-DB-04` | Multi-ticket `'draft'`, precios en vivo y confirmación ACID | Crear Ticket 1 y Ticket 2 en `'draft'` verificando folio monotónico y `v_ticket_totals` tras cambio de precio de variante; validar `EMPTY_TICKET` / `INVALID_AMOUNT`; reabrir BD y confirmar Ticket 1 con `'terminal'` en `ticket_payments` | Borradores persisten en SQLite tras cierre; en `'draft'` lee precio vigente de `product_variants` y rechaza descuento > subtotal; al confirmar: `status='confirmed'`, `ticket_payments` con `applied_commission_bps=500`, `ticket_items` congelado (incl. `variant_label_snapshot`), `product_variants.stock` descontado, `inventory_movements` `'ticket_sale'` por `variant_id` | `RF-08`, `RF-09`, `RF-12`, `RF-13`, `RNF-06`, `RNF-09` |
 | `IT-DB-05` | Rollback total ante stock insuficiente en 2.º ítem | Ítem 1 tiene stock; Ítem 2 pide más de su stock | `INSUFFICIENT_STOCK`; **Ítem 1 conserva su stock intacto**, ticket sigue en `'draft'`, 0 kardex | `RF-13`, `RNF-06` |
 | `IT-DB-06` | Cancelación de ticket con decisión de recuperar o no stock | Cancelar Ticket A con `restoreStock = true`; cancelar Ticket B con `restoreStock = false` | A restaura `product_variants.stock` + kardex `ticket_cancel_restore`; B mantiene stock reducido + kardex `ticket_cancel_no_restore` (auditoría sin modificar stock) | `RF-14` |
 | `IT-DB-07` | Alta manual (simple y con variantes, `pos_only` por defecto) y ajuste con Kardex | Crear producto simple (verifica `is_default = 1`) y producto con 2 variantes verificando `pos_only`, registrar `restock (+10)` y `manual_adjust (-2)` en una variante | Stock actualizado en `product_variants` y trazabilidad exacta por `variant_id` (`stock_before` → `stock_after`) en `inventory_movements` | `RF-01`, `RF-02` |
@@ -312,6 +307,8 @@ Ejecutadas en Vitest usando **SQLite real en memoria vía `better-sqlite3`** (No
 | `IT-DB-11` | Respaldo con checkpoint WAL y restauración validada | Confirmar ticket, ejecutar `checkpointWalTruncate` + export `.db`, probar restaurar archivo válido vs archivo corrupto | Copia exportada supera `PRAGMA integrity_check`; archivo corrupto es rechazado (`BACKUP_CORRUPTED`) sin tocar BD productiva | `RF-24`, `RF-25`, `RNF-03` |
 | `IT-DB-12` | Notas de entrada cronológicas y aplicación CSV modo `delta` (`+N`/`-N`) | Importar CSV `delta` (`+5` en `web_sync`, `-2` en `pos_only` por `sku`, intento que deje `< 0`) generando Nota de Entrada `ENT-` + entrada manual de 2 variantes | `sync_logs.mode = 'delta'`, rollback/error `INSUFFICIENT_STOCK` si `stock + delta < 0`, `inventory_notes` con `source = 'csv_delta'`, `restock` en Kardex y cero impacto en `session_cuts` | `RF-03`, `RF-28`, `RF-31`, `RNF-06` |
 | `IT-DB-13` | Flujo completo de terceros: Consignación (*Casa Esmeralda*), Compra en firme, Saldo vivo, Liquidación y aislamiento de cortes | Alta *Casa Esmeralda* (`consignment`, `2000 bps`); enviar `6` de stock `10`; devolver `2`; liquidar `3` (intentando devolver `2` tras liquidar → error); registrar compra en firme (`pending` → `paid`); exportar CSV `P6.5-C` y purgar sesión cerrada | Stock local refleja `6` y luego `6` tras liquidar (export `P6.5-C` coincide), `v_partner_consignment_stock` = `1`, `INSUFFICIENT_CONSIGNMENT_STOCK` al exceder saldo, `session_cuts` intactos y purga de sesión no borra notas ni liquidaciones | `RF-29`, `RF-30`, `RF-31`, `RF-04`, `RF-23` |
+| `IT-DB-14` | Promociones locales, descuentos de la casa y cortesías sin producto cartesiano en `v_ticket_totals` | Crear promo `bundle_price` y `combo`; confirmar ticket con promo + descuento manual de la casa; editar/eliminar promoción en `promotions`; ejecutar corte | `v_ticket_totals` calcula subtotal/descuentos exactos; confirmación congela `ticket_discounts`; editar/eliminar promoción mantiene intacto el historial, PDF y `session_cuts.total_discount_cents`; `P6.5-C` las excluye | `RF-32`, `RF-33`, `RF-34`, `RNF-07` |
+| `IT-DB-15` | Comisiones variables congeladas (`% + fija + IVA`), Pago Mixto (`ticket_payments`), fondo inicial de caja y arqueo al corte | Configurar `terminal` a `299 bps + 100 cents + 1600 bps`; abrir sesión con `opening_cash_float_cents = 50000`; confirmar venta `$500` `terminal` y venta mixta `$180` (`$100` `cash` + `$80` `terminal` al `5 %` tras restaurar `500 bps` / `0` / `0`, o validar suma != total → rollback); cerrar corte con conteo físico `59000` | Ticket previo conserva `commission_cents = 1850`; ticket mixto calcula `$4.00` solo sobre `$80.00` y cuenta como `1` ticket (`confirmed_tickets_count = 2`); `physical_cash_gross_cents = 10000`, `expected_physical_cash_cents = 60000`, `cash_discrepancy_cents = -1000` y `CHECK` rechaza discrepancias inconsistentes | `RF-13`, `RF-18`..`RF-20`, `RF-35`, `RF-37`, `RF-38` |
 
 ---
 
@@ -330,6 +327,7 @@ Se ejecutan en viewport móvil **`360×800`** (smartphone) y **`1024×768`** (ta
 | `ST-05` | Cancelación con decisión de stock + corte físico vs terminal + banner Modo Demo | `360×800` | Cancelar ticket decidiendo devolver stock; cerrar sesión verificando efectivo físico excluyendo terminal 5 %; banner `MODO DEMO` visible en todas las rutas | `RF-14`, `RF-17`..`RF-20`, `RF-26`, `RC-07` |
 | `ST-06` | Consulta de memoria de sesiones (2 meses) + descarga PDF de ticket | `1024×768` | Ver detalle de ticket en sesión cerrada, generar PDF sencillo y purgar manualmente sesión archivada | `RF-16`, `RF-21`..`RF-23` |
 | `ST-07` | Notas de entrada, envío/liquidación a tercero (*Casa Esmeralda*) y reporte cronológico + PDFs | `1024×768` | Crear nota de entrada, enviar stock en consignación a aliado, liquidar piezas vendidas, filtrar reporte cronológico por fecha/aliado y generar PDFs sin alterar cortes de caja | `RF-28`..`RF-31` |
+| `ST-08` | Promoción automática (`3x$50` / `2x1`), descuento de la casa / cortesía, Pago Mixto y asistentes en caja | `360×800` | Aplicar promo automática + descuento manual, usar Pago Mixto (`Efectivo` + `Transferencia`) y calculadora de cambio, y verificar PDF y corte exacto | `RF-32`..`RF-34`, `RF-36`, `RF-38` |
 
 ### 7.2 Benchmark de Rendimiento Local (`PT-01`)
 
@@ -373,6 +371,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | `UAT-07` | **Actualización de `.apk` sin pérdida de datos** | Instalar `v0.2.0.apk` firmado con la misma `.keystore` sobre `v0.1.0.apk` | Tickets, sesiones archivadas (2 meses) y stock permanecen intactos | `RNF-07` |
 | `UAT-08` | Respaldo con **1 botón**, restauración y Modo Demo | Smartphone Android | Tocar "Hacer respaldo" genera `.db` válido en 1 paso; restaurar archivo funciona; Modo Demo limpio para portafolio | `RF-24`..`RF-26` |
 | `UAT-09` | Compartir Nota de Remisión / Entrada PDF y probar CSV `delta` en Android real | Smartphone y XPPen | Enviar PDF de Nota de Remisión (*Casa Esmeralda*) vía Android Share e importar CSV `delta` de reposición verificando actualización rápida y exportación `P6.5-C` | `RF-03`, `RF-28`..`RF-30` |
+| `UAT-10` | Operación real de cobro con Pago Mixto, asistentes offline, comisiones variables y fondo inicial / arqueo | Smartphone Android + app externa (*Point Tap* / *Clip Tap*) | Capturar fondo inicial al abrir sesión, cobrar un ticket con Pago Mixto (`Efectivo` + `Terminal`), usar calculadora de cambio, exhibir QR/CLABE offline en Transferencia, copiar monto exacto del tramo Terminal hacia app externa y verificar arqueo al corte | `RF-35`..`RF-38` |
 
 ---
 
@@ -383,8 +382,8 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | Hito | Criterios Obligatorios para Liberar |
 |---|---|
 | **Cada PR / Commit a `main`** | `vue-tsc --noEmit` = 0 errores · `eslint` = 0 errores · `vitest` 100 % verde · `gitleaks` = 0 hallazgos · `pnpm build` exitoso |
-| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-*`, `UT-CSV-*`, `IT-DB-01..13`, `PT-01` y `SEC-*` en verde + `UAT-01..09` verificados en físico |
-| **Versión Consolidada (`v1.0.0`)** | Todo lo anterior + `ST-01..07` (Playwright) en verde + Quality Gate de SonarCloud en verde |
+| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-01..11`, `UT-PROMO-01..06`, `UT-CSV-*`, `IT-DB-01..15`, `PT-01` y `SEC-*` en verde + `UAT-01..10` verificados en físico |
+| **Versión Consolidada (`v1.0.0`)** | Todo lo anterior + `ST-01..08` (Playwright) en verde + Quality Gate de SonarCloud en verde |
 
 ### 10.2 Cobertura Diferenciada Realista (1 Desarrollador)
 
@@ -406,7 +405,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 |---|---|---|---|:-:|:-:|
 | `R-POS-01` | Descuento parcial de stock o sobreventa entre múltiples tickets en borrador | 3 | 5 | **15** | `v_variant_available_stock` + `BEGIN IMMEDIATE` + `WHERE stock >= ?`; `UT-DOM-04`, `IT-DB-04`, `IT-DB-05` |
 | `R-POS-02` | Enviar piezas exclusivas de bazar (`pos_only`) al catálogo web en el CSV | 3 | 5 | **15** | Filtro invariante `product_scope === 'web_sync' && sanity_id !== null`; `UT-DOM-06`, `IT-DB-09` |
-| `R-POS-03` | Descuadre del conteo de efectivo físico por incluir pagos con Transferencia o Terminal (Tarjeta · 5 %) | 4 | 5 | **20** | Campo separado `physical_cash_gross_cents` (solo `cash`) + comisión `500 bps`; `UT-DOM-02`, `UT-DOM-03`, `IT-DB-08` |
+| `R-POS-03` | Descuadre del conteo de efectivo físico por incluir pagos con Transferencia, Terminal o fondo inicial de caja | 4 | 5 | **20** | Campo separado `physical_cash_gross_cents` (solo ventas `cash`) + `opening_cash_float_cents` / `expected_physical_cash_cents` / arqueo + tarifas congeladas (`bps + fija + IVA`); `UT-DOM-02`, `UT-DOM-03`, `UT-DOM-11`, `IT-DB-08`, `IT-DB-15` |
 | `R-POS-04` | Archivo CSV rechazado por el Panel Web (`P6.5-C`) o roto por BOM/acentos en Excel | 4 | 4 | **16** | PapaParse UTF-8 + manejo BOM + sanitización fórmulas; `UT-CSV-01..06` |
 | `R-POS-05` | Corrupción o pérdida de base de datos al actualizar el `.apk` o respaldar con WAL abierto | 2 | 5 | **10** | Misma `.keystore` + `user_version` + `PRAGMA wal_checkpoint(TRUNCATE)` + `integrity_check`; `IT-DB-02`, `IT-DB-11`, `UAT-07`, `UAT-08` |
 | `R-POS-06` | Subir `.keystore`, `.db` real o datos reales a GitHub público | 2 | 5 | **10** | `.gitignore` blindado + `gitleaks` en CI + Modo Demo aislado; `SEC-01`, `IT-DB-10` |
@@ -421,17 +420,17 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ### Fase A — En paralelo con el MVP (Obligatorio desde Semana 1)
 1. Configurar `.gitignore` blindado, `eslint` (`no-restricted-imports`), `vue-tsc` y **`.github/workflows/ci.yml`** (`quality-and-tests` + `security-scan`).
-2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..10`, `UT-CSV-01..07`) y las de **integración SQLite 3FN real** (`IT-DB-01..13`) conforme construyes `core/` y `database/`.
-3. Ejecutar **UAT-01..09** en smartphone Android y tableta XPPen antes del primer bazar real.
+2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..11`, `UT-PROMO-01..06`, `UT-CSV-01..07`) y las de **integración SQLite 3FN real** (`IT-DB-01..15`) conforme construyes `core/` y `database/`.
+3. Ejecutar **UAT-01..10** en smartphone Android y tableta XPPen antes del primer bazar real.
 
 ### Fase B — Consolidación Post-MVP (Semana de pulido / Portafolio)
-1. Agregar los 7 **Smoke E2E de Playwright** (`ST-01..07`) y `PT-01` (benchmark 2,000 productos).
+1. Agregar los 8 **Smoke E2E de Playwright** (`ST-01..08`) y `PT-01` (benchmark 2,000 productos).
 2. Conectar **SonarCloud** al repositorio público para mostrar badge de Quality Gate en verde.
 3. Activar el job **`android-apk-build`** en GitHub Actions para generar `.apk` de prueba automáticamente en cada release tag.
 
 ---
 
-## 13. Matriz de Trazabilidad Completa (`ERS v1.3` → Pruebas)
+## 13. Matriz de Trazabilidad Completa (`ERS v1.5` → Pruebas)
 
 | Req. ERS | Descripción Corta | Unitarias (`UT-*`) | Integración (`IT-DB-*`) | E2E / Perf (`ST-*` / `PT-*`) | Seg. / UAT / Inspección |
 |---|---|---|---|---|---|
@@ -447,14 +446,14 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 | `RF-10` | Añadir artículos (1 o varios) vs stock | `UT-DOM-04`, `UT-UI-01` | `IT-DB-04` | `ST-01` | — |
 | `RF-11` | Quitar artículo / vaciar ticket no confirmado | `UT-UI-01` | — | `ST-01` | — |
 | `RF-12` | Rescate de precios web, cálculo y snapshot | `UT-UI-01` | `IT-DB-04` | — | — |
-| `RF-13` | Confirmar ticket con método de pago | `UT-DOM-02` | `IT-DB-04`, `IT-DB-05` | `PT-01c` | `UAT-01` |
+| `RF-13` | Confirmar ticket con método de pago y tarifa congelada | `UT-DOM-02`, `UT-DOM-11` | `IT-DB-04`, `IT-DB-05`, `IT-DB-15` | `PT-01c` | `UAT-01` |
 | `RF-14` | Cancelar decidiendo recuperar o no stock | — | `IT-DB-06` | `ST-05` | — |
 | `RF-15` | Exclusión de impresión física | — | — | — | Revisión arquitectura/deps |
 | `RF-16` | Exportar ticket a PDF sencillo con fecha/hora | `UT-DOM-08` | — | `ST-06` | `UAT-06` |
 | `RF-17` | Historial de tickets de sesión activa | — | `IT-DB-08` | `ST-05` | — |
-| `RF-18` | Corte y cambio de sesión (limpieza activa) | — | `IT-DB-08` | `ST-05` | — |
-| `RF-19` | Balance por método (efectivo físico sin transferencia/terminal) | `UT-DOM-03` | `IT-DB-08` | `ST-05` | — |
-| `RF-20` | Ingreso bruto, utilidad bruta y ganancia neta (costo + 5 %) | `UT-DOM-02`, `UT-DOM-03` | `IT-DB-08` | `ST-05` | — |
+| `RF-18` | Corte y cambio de sesión (limpieza activa + arqueo) | — | `IT-DB-08`, `IT-DB-15` | `ST-05` | — |
+| `RF-19` | Balance por método (efectivo físico sin transferencia/terminal/fondo) | `UT-DOM-03` | `IT-DB-08`, `IT-DB-15` | `ST-05` | — |
+| `RF-20` | Ingreso bruto, utilidad bruta y ganancia neta (costo + comisiones) | `UT-DOM-02`, `UT-DOM-03`, `UT-DOM-11` | `IT-DB-08`, `IT-DB-15` | `ST-05` | — |
 | `RF-21` | Salvaguarda de sesiones ≥ 2 meses (`60 días`) | — | `IT-DB-08` | `ST-06` | `UAT-07` |
 | `RF-22` | Detalle de tickets de sesiones anteriores | — | `IT-DB-08` | `ST-06` | — |
 | `RF-23` | Borrado manual de sesiones archivadas (doble confirmación < 60 días) | — | `IT-DB-08` | `ST-06` | — |
@@ -466,6 +465,13 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 | `RF-29` | Terceros, envíos/devoluciones y remisión PDF | `UT-DOM-10` | `IT-DB-13` | `ST-07` | `UAT-09` |
 | `RF-30` | Saldo en consignación, liquidación y pago firme | `UT-DOM-09`, `UT-DOM-10` | `IT-DB-13` | `ST-07` | — |
 | `RF-31` | Reporte cronológico independiente de entradas/terceros | — | `IT-DB-12`, `IT-DB-13` | `ST-07` | — |
+| `RF-32` | Catálogo local de promociones y ofertas configurables | `UT-PROMO-01`..`UT-PROMO-06` | `IT-DB-14` | `ST-08` | — |
+| `RF-33` | Evaluación automática de ofertas y descuentos de la casa/cortesías | `UT-PROMO-01`..`UT-PROMO-06` | `IT-DB-14` | `ST-08` | — |
+| `RF-34` | Trazabilidad congelada de descuentos en ticket, PDF y corte | `UT-DOM-08` | `IT-DB-14` | `ST-08` | — |
+| `RF-35` | Configuración variable de comisiones (`% + cuota fija + IVA`) | `UT-DOM-11` | `IT-DB-15` | — | `UAT-10` |
+| `RF-36` | Asistentes offline en caja (cambio, QR transferencia, copiar monto) | `UT-DOM-11`, `UT-UI-04` | — | `ST-08` | `UAT-10` |
+| `RF-37` | Fondo inicial de caja (`opening_cash_float_cents`) y arqueo al corte | — | `IT-DB-15` | — | `UAT-10` |
+| `RF-38` | Pago mixto (*Split Payment*) por tramos en `ticket_payments` | `UT-DOM-11`, `UT-UI-04` | `IT-DB-03`, `IT-DB-15` | `ST-08` | `UAT-10` |
 | `RNF-01` | Operación 100 % Offline-First | — | `IT-DB-01`..`IT-DB-11` | — | `UAT-03` |
 | `RNF-02` | Optimización de memoria RAM (`<= 150 MB`) | — | — | — | Perfilado `2,000` prod. + `UAT-03` |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum`, sin BLOBs) | — | `IT-DB-01`, `IT-DB-08`, `IT-DB-11` | — | Revisión DDL + `UAT-03` |
@@ -486,4 +492,4 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ---
 
-*Última actualización: Diciembre 2026 · Plan de V&V v2.3 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, variantes, CSV `set`/`delta`, entradas y terceros).*
+*Última actualización: Diciembre 2026 · Plan de V&V v2.5 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, variantes, promociones, comisiones configurables, pago mixto, asistentes offline en caja, fondo/arqueo, CSV `set`/`delta`, entradas y terceros).*

@@ -1,6 +1,16 @@
 {
-    "sonarlint.connectedMode.project": {
-        "connectionId": "jose-pablo",
-        "projectKey": "Jose-Pablo-Martinez_lectorPobre-pos"
-    }
+  "sonarlint.connectedMode.project": {
+    "connectionId": "jose-pablo",
+    "projectKey": "Jose-Pablo-Martinez_lectorPobre-pos"
+  },
+  "sonarlint.analysisExcludesStandalone": "android/**",
+  "java.import.gradle.enabled": false,
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/archetype-resources/**",
+    "**/META-INF/maven/**",
+    "**/android/**"
+  ],
+  "java.errors.incompleteClasspath.severity": "ignore"
 }

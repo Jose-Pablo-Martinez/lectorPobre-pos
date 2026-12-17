@@ -23,11 +23,15 @@
     "setup": "node scripts/setup-env.mjs",
     "db:verify": "node scripts/verify-sqlite-schema.mjs",
     "android:doctor": "node scripts/android-doctor.mjs",
+    "android:sync": "pnpm build && pnpm exec cap sync android",
+    "android:apk:debug": "node scripts/android-gradle.mjs assembleDebug",
+    "android:apk:release": "node scripts/android-gradle.mjs assembleRelease",
     "seed:demo": "node scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/app": "^8.1.2",
+    "@capacitor/clipboard": "8.0.0",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",

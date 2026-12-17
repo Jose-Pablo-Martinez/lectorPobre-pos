@@ -42,6 +42,7 @@ describe('App.vue — shell mínimo compilable', () => {
     expect(wrapper.text()).toContain('LectorPobre POS');
     expect(wrapper.text()).toContain('Base técnica lista');
     expect(wrapper.text()).not.toContain('MODO DEMO — Datos ficticios');
+    expect(wrapper.get('header').classes()).toContain('pt-safe-header');
   });
 
   it('muestra banner fijo de Modo Demo cuando VITE_FORCE_DEMO_MODE está activo', async () => {
@@ -68,6 +69,8 @@ describe('App.vue — shell mínimo compilable', () => {
     // Assert
     const demoBanner = wrapper.get('output');
     expect(demoBanner.text()).toBe('MODO DEMO — Datos ficticios');
+    expect(demoBanner.classes()).toContain('pt-safe-banner');
+    expect(wrapper.get('header').classes()).not.toContain('pt-safe-header');
     expect(wrapper.text()).toContain('Entorno: demo');
     expect(wrapper.text()).toContain('Stock mínimo: 5');
   });
