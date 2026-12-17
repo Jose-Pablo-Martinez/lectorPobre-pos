@@ -46,7 +46,7 @@ While the online catalog remains the commercial source of truth for published pr
 | ![Capacitor](https://img.shields.io/badge/Capacitor-119EFF?style=flat&logo=capacitor&logoColor=white) | Compiles the Vue + Vite bundle into a native offline Android `.apk` (smartphones & XPPen tablets) |
 | **`@capacitor-community/sqlite`** | Embedded SQLite 3 engine with ACID transactions (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) |
 | **`@capacitor/filesystem` & `@capacitor/share`** | CSV import/export, local thumbnail caching (no SQLite BLOBs), and native Android Share sheet |
-| **`@capacitor/haptics`** | Tactile vibration feedback on item tap, sale confirmation, and low/insufficient stock alerts |
+| **`@capacitor/haptics` & `@capacitor/clipboard`** | Tactile vibration feedback and native clipboard copy (`RF-36` *"Copy amount"* for external NFC apps) |
 | **`@capacitor/preferences`, `app`, `status-bar`** | Lightweight settings (`demo_mode`), safe areas, and Android hardware back-button navigation |
 
 #### Local Business Logic & Persistence (Offline "Backend")
@@ -113,10 +113,10 @@ All OS-dependent APIs stay isolated behind `IDatabaseAdapter`, `IFileTransferAda
 
 #### Prerequisites
 
-- **Node.js** 20+ LTS — [nodejs.org](https://nodejs.org)
-- **pnpm** 9.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
+- **Node.js** 22+ LTS — [nodejs.org](https://nodejs.org)
+- **pnpm** 12.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
 - **For Android `.apk` builds only:**
-  - **JDK** 17 or 21
+  - **JDK** 21 LTS (required by Capacitor 8 / Gradle 8.14)
   - **Android SDK** (Command-Line Tools or Android Studio) with `ANDROID_HOME` configured
   - A local signing `.keystore` stored **outside the repository** for release updates without losing SQLite data
 
@@ -183,7 +183,7 @@ lectorpobre-pos/
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # OS-specific adapter implementations
-│   │   ├── capacitor/               # Android / XPPen adapters (@capacitor-community/sqlite, filesystem, share, haptics)
+│   │   ├── capacitor/               # Android / XPPen adapters (@capacitor-community/sqlite, filesystem, share, haptics, clipboard)
 │   │   ├── web/                     # Browser / Demo (sql.js) & Vitest Node (better-sqlite3) adapters
 │   │   └── index.ts                 # Runtime platform adapter factory
 │   │
@@ -215,9 +215,10 @@ lectorpobre-pos/
 │   ├── e2e/                         # Playwright Chromium smoke tests (360x800 phone & 1024x768 XPPen)
 │   └── fixtures/                    # Sample CSVs & synthetic test datasets
 │
+├── scripts/                         # Setup, SQLite 3FN verifier, Android doctor & demo seed scripts
 ├── AGENTS.md                        # Mandatory AI coding agent operating rules
 ├── CHANGELOG.md                     # Semantic version history (Keep a Changelog)
-└── docs/                            # Project planning, SQL schema, architecture & V&V documentation
+└── docs/                            # Project planning, implementationPlans/, SQL schema, architecture & V&V documentation
 ```
 
 ---
@@ -324,7 +325,7 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 | ![Capacitor](https://img.shields.io/badge/Capacitor-119EFF?style=flat&logo=capacitor&logoColor=white) | Compila la app Vue + Vite en un `.apk` Android nativo offline (smartphones y tabletas XPPen) |
 | **`@capacitor-community/sqlite`** | Motor SQLite 3 nativo en el dispositivo con transacciones ACID (`BEGIN IMMEDIATE ... COMMIT / ROLLBACK`) |
 | **`@capacitor/filesystem` y `@capacitor/share`** | Lectura/escritura CSV, caché local de miniaturas (sin BLOBs) y hoja nativa *Compartir* de Android |
-| **`@capacitor/haptics`** | Vibración háptica al sumar piezas, confirmar ventas o alertar stock insuficiente |
+| **`@capacitor/haptics` y `@capacitor/clipboard`** | Vibración háptica y copia nativa al portapapeles (`RF-36` *"Copiar monto"* para apps NFC externas) |
 | **`@capacitor/preferences`, `app`, `status-bar`** | Ajustes ligeros (`demo_mode`), *safe areas* y manejo del botón físico *Atrás* de Android |
 
 #### Lógica de Negocio Local y Persistencia ("Backend" Offline)
@@ -391,10 +392,10 @@ Todas las dependencias del sistema operativo se aíslan tras los puertos `IDatab
 
 #### Prerrequisitos
 
-- **Node.js** 20+ LTS — [nodejs.org](https://nodejs.org)
-- **pnpm** 9.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
+- **Node.js** 22+ LTS — [nodejs.org](https://nodejs.org)
+- **pnpm** 12.x+ — Windows: `iwr https://get.pnpm.io/install.ps1 -useb | iex` / macOS: `brew install pnpm`
 - **Solo para compilar el `.apk` Android:**
-  - **JDK** 17 o 21
+  - **JDK** 21 LTS (requerido por Capacitor 8 / Gradle 8.14)
   - **Android SDK** (Command-Line Tools o Android Studio) con `ANDROID_HOME` configurado
   - Una llave de firma `.keystore` local almacenada **fuera del repositorio** para actualizar el `.apk` sin perder la BD SQLite
 
@@ -461,7 +462,7 @@ lectorpobre-pos/
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # Implementaciones de adaptadores por plataforma
-│   │   ├── capacitor/               # Adaptadores Android / XPPen (@capacitor-community/sqlite, filesystem, share, haptics)
+│   │   ├── capacitor/               # Adaptadores Android / XPPen (@capacitor-community/sqlite, filesystem, share, haptics, clipboard)
 │   │   ├── web/                     # Adaptadores Navegador/Demo (sql.js) y Vitest Node (better-sqlite3)
 │   │   └── index.ts                 # Factory que resuelve el adaptador en tiempo de ejecución
 │   │
@@ -493,9 +494,10 @@ lectorpobre-pos/
 │   ├── e2e/                         # Smoke tests Playwright Chromium (360x800 celular y 1024x768 XPPen)
 │   └── fixtures/                    # CSVs de prueba y datasets sintéticos
 │
+├── scripts/                         # Scripts de entorno, verificador SQLite 3FN, doctor Android y semillas demo
 ├── AGENTS.md                        # Reglas operativas obligatorias para agentes IA
 ├── CHANGELOG.md                     # Historial de versiones semánticas (Keep a Changelog)
-└── docs/                            # Documentación técnica de planeación, BD SQL, arquitectura y V&V
+└── docs/                            # Documentación técnica, implementationPlans/, BD SQL, arquitectura y V&V
 ```
 
 ---
