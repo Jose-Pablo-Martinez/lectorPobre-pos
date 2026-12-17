@@ -46,6 +46,7 @@ Usa este flujo para validar rápidamente en navegador sobre `WebSqlJsDatabaseAda
    - **Simulación Offline:** pestaña **Network → Throttling → Offline** para confirmar que no aparecen spinners eternos, peticiones externas ni bloqueos.
 3. **Verificaciones rápidas en navegador:**
    - **Console:** `0` errores JS, `0` warnings de hidratación/Vue y `0` peticiones de red fallidas (sin CDN externo de fuentes).
+   - **Apariencia Claro / Oscuro (desde Subfase `3.6`):** verificar contraste legible tanto en **Modo Claro (predeterminado)** como en **Modo Oscuro** (`html.dark`), comprobando en `3.8`/`3.12` que el QR de transferencia mantenga caja blanca fija.
    - **Persistencia (`RNF-09`):** realizar una acción (ej. crear borrador `'draft'` o registrar producto), presionar **`F5`** y confirmar que el estado sobrevive en SQLite web / IndexedDB.
    - **Accesibilidad básica:** navegar con `Tab` / `Shift+Tab` / `Escape` en modales y *Bottom Sheets* comprobando foco visible no obstruido (`WCAG 2.2 2.4.11`).
 
@@ -74,8 +75,9 @@ Usa este flujo cuando la subfase marque nivel **C (Recomendado)** o **D (Obligat
      ```powershell
      adb logcat -c; adb logcat | Select-String "Capacitor|LectorPobre|SQLite|chromium|FATAL"
      ```
-4. **Reglas de seguridad de datos y `SEC-01` en pruebas físicas:**
+4. **Reglas de seguridad de datos, tema y `SEC-01` en pruebas físicas:**
    - Usa siempre `adb install -r` para conservar `lectorpobre_prod.db` / `lectorpobre_demo.db` entre builds `debug` con la misma firma; si vas a cambiar de firma (`debug` → `release` con `.keystore`), **exporta primero un respaldo `.db`** desde *Ajustes*.
+   - Desde Subfase `3.6` en adelante, verifica ambos temas (**Claro** y **Oscuro**): la barra de estado (`StatusBar`) debe acompañar al tema activo y el QR de transferencia (`3.8`/`3.12`) debe mantenerse siempre sobre caja blanca.
    - Activa el **Modo Avión real** en pruebas `UAT-01..UAT-10` para verificar operación 100 % offline.
    - **Nunca** captures ni subas al repositorio archivos `.db`, `.keystore` o `.csv` con datos reales del taller (`SEC-01`).
 
