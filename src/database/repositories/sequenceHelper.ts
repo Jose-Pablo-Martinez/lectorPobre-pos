@@ -6,6 +6,7 @@
  */
 import { AppError, type MovementType } from '@/core/domain';
 import type { IDatabaseTransaction } from '@/core/ports';
+import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
 
 /** Claves oficiales de secuencias monotónicas en `app_settings`. */
 export const FOLIO_SETTING_KEYS = {
@@ -31,6 +32,21 @@ export interface AppendInventoryMovementInput {
   readonly referenceId: string | null;
   readonly reason: string | null;
   readonly createdAt: string;
+}
+
+/**
+ * Verifica que el stock resultante no supere el límite máximo permitido (`MAX_VARIANT_STOCK`).
+ *
+ * @param stockAfter - Existencia proyectada tras el movimiento.
+ * @throws {AppError} `INVALID_AMOUNT` si excede el tope máximo del sistema.
+ */
+export function assertStockWithinMax(stockAfter: number): void {
+  if (stockAfter > MAX_VARIANT_STOCK) {
+    throw new AppError(
+      'INVALID_AMOUNT',
+      `El stock resultante (${stockAfter}) supera el límite de ${MAX_VARIANT_STOCK}.`,
+    );
+  }
 }
 
 /**

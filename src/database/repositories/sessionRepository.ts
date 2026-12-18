@@ -17,8 +17,8 @@ import type {
   WorkSessionType,
 } from '@/core/domain';
 import type { IClock, IDatabaseAdapter } from '@/core/ports';
-import { assertNonNegativeInt, validatePaymentFeeConfig } from '@/core/services/money';
-import { type PaymentMethodDbRow, mapPaymentMethodRow } from './promotionRowMappers';
+import { assertNonNegativeInt } from '@/core/services/money';
+import { queryPaymentMethods, savePaymentMethodFees } from './paymentMethodOps';
 import { generateEntityId } from './sequenceHelper';
 import { executeCloseSessionWithCut } from './sessionCutExecutor';
 import {
@@ -120,29 +120,15 @@ export function createSessionRepository(db: IDatabaseAdapter, clock: IClock) {
     return mapWorkSessionRow(rows[0]!);
   }
 
-  async function listPaymentMethods(): Promise<readonly PaymentMethod[]> {
-    const rows = await db.query<PaymentMethodDbRow>(
-      'SELECT * FROM payment_methods ORDER BY code ASC',
-    );
-    return rows.map(mapPaymentMethodRow);
+  function listPaymentMethods(): Promise<readonly PaymentMethod[]> {
+    return queryPaymentMethods(db);
   }
 
-  async function updatePaymentMethodFees(
+  function updatePaymentMethodFees(
     code: PaymentMethodCode,
     feeConfig: PaymentFeeConfig,
   ): Promise<PaymentMethod> {
-    validatePaymentFeeConfig(feeConfig);
-    await db.execute(
-      `UPDATE payment_methods
-       SET commission_bps = ?, fixed_fee_cents = ?, commission_tax_bps = ?
-       WHERE code = ?`,
-      [feeConfig.commissionBps, feeConfig.fixedFeeCents, feeConfig.commissionTaxBps, code],
-    );
-    const rows = await db.query<PaymentMethodDbRow>(
-      'SELECT * FROM payment_methods WHERE code = ?',
-      [code],
-    );
-    return mapPaymentMethodRow(rows[0]!);
+    return savePaymentMethodFees(db, code, feeConfig);
   }
 
   async function closeSessionWithCut(input: CloseSessionInput): Promise<CloseSessionResult> {
