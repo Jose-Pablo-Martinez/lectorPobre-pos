@@ -7,7 +7,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  buildCatalogSearchIndex,
   buildProductSearchTokens,
+  filterCatalogProducts,
   levenshteinDistance,
   matchesCatalogFilters,
   matchesSearchTokens,
@@ -103,5 +105,11 @@ describe('textNormalizer — búsqueda difusa y filtros combinados AND [UT-DOM-0
     expect(
       matchesCatalogFilters(inactiveProduct, { query: 'llavero', includeInactive: true }),
     ).toBe(true);
+
+    const searchIndex = buildCatalogSearchIndex([product, inactiveProduct]);
+    expect(
+      filterCatalogProducts([product, inactiveProduct], { query: 'dragon' }, searchIndex),
+    ).toEqual([product]);
+    expect(filterCatalogProducts([product, inactiveProduct], { query: '' })).toEqual([product]);
   });
 });

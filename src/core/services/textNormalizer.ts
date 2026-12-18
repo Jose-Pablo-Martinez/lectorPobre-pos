@@ -200,6 +200,67 @@ export function buildProductSearchTokens(product: ProductWithVariants): readonly
   return Array.from(tokens);
 }
 
+function matchesMetadataFilters(product: ProductWithVariants, filter: CatalogFilterInput): boolean {
+  if (!filter.includeInactive && !product.isActive) {
+    return false;
+  }
+  if (filter.categoryId && product.categoryId !== filter.categoryId) {
+    return false;
+  }
+  for (const subId of filter.subcategoryIds ?? []) {
+    if (!product.subcategoryIds.includes(subId)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Construye en una sola pasada el índice en memoria `product.id -> tokens` para búsquedas `< 100 ms`
+ * sobre catálogos de `2,000+` variantes (`RF-06`, `RNF-04`).
+ *
+ * @param products - Catálogo enriquecido cargado desde SQLite.
+ * @returns Mapa inmutable de tokens normalizados por producto.
+ * @satisfies RF-06, RNF-04
+ */
+export function buildCatalogSearchIndex(
+  products: readonly ProductWithVariants[],
+): ReadonlyMap<string, readonly string[]> {
+  const index = new Map<string, readonly string[]>();
+  for (const product of products) {
+    index.set(product.id, buildProductSearchTokens(product));
+  }
+  return index;
+}
+
+/**
+ * Filtra un arreglo completo de productos en una sola tokenización de consulta, reutilizando
+ * opcionalmente un índice precomputado con `buildCatalogSearchIndex` (`RF-06`, `RNF-04`).
+ *
+ * @param products - Catálogo de productos padre con variantes.
+ * @param filter - Filtros de estado, categoría, subcategorías `AND` y texto difuso.
+ * @param searchIndex - Índice opcional precomputado al cargar el catálogo.
+ * @returns Productos que satisfacen todos los filtros combinados.
+ * @satisfies RF-06, RNF-04
+ */
+export function filterCatalogProducts(
+  products: readonly ProductWithVariants[],
+  filter: CatalogFilterInput,
+  searchIndex?: ReadonlyMap<string, readonly string[]>,
+): readonly ProductWithVariants[] {
+  const queryTokens = tokenizeQuery(filter.query);
+  return products.filter((product) => {
+    if (!matchesMetadataFilters(product, filter)) {
+      return false;
+    }
+    if (queryTokens.length === 0) {
+      return true;
+    }
+    const tokens = searchIndex?.get(product.id) ?? buildProductSearchTokens(product);
+    return matchesSearchTokens(tokens, queryTokens);
+  });
+}
+
 /**
  * Evalúa si un producto satisface simultáneamente visibilidad, categoría, todas las
  * subcategorías seleccionadas (`AND`) y la consulta difusa (`RF-06`).
@@ -213,16 +274,8 @@ export function matchesCatalogFilters(
   product: ProductWithVariants,
   filter: CatalogFilterInput,
 ): boolean {
-  if (!filter.includeInactive && !product.isActive) {
+  if (!matchesMetadataFilters(product, filter)) {
     return false;
-  }
-  if (filter.categoryId && product.categoryId !== filter.categoryId) {
-    return false;
-  }
-  for (const subId of filter.subcategoryIds ?? []) {
-    if (!product.subcategoryIds.includes(subId)) {
-      return false;
-    }
   }
   const queryTokens = tokenizeQuery(filter.query);
   if (queryTokens.length === 0) {
