@@ -1,6 +1,6 @@
 # Stack Tecnológico y Arquitectura Base
 
-> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.5 / BD SQL 3FN v2.5 / Arquitectura v2.5)*  
+> **Proyecto:** `lectorpobre-pos` — App Interna de Control de Ventas e Inventario Offline para **Lector Pobre** *(Versión alineada con ERS v1.6 / BD SQL 3FN v2.5 / Arquitectura v2.6)*  
 > **Enfoque Fase 1 (Prioridad):** Mobile-First & Touch-First (Android Smartphones + XPPen Magic Drawing Pad / Magic Note Pad)  
 > **Enfoque Fase 2 (Escalabilidad preparada):** Escritorio PC (Windows / macOS / Linux) sin reescritura de dominio ni UI  
 > **Distribución:** Instalador nativo `.apk` firmado localmente (sin Google Play Store)  

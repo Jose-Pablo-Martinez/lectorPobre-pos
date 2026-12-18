@@ -5,9 +5,9 @@
 |---|---|
 | **Estándar de Referencia** | IEEE Std 830-1998 / ISO/IEC/IEEE 29148:2018 |
 | **Sistema** | Aplicación Offline de Control de Inventario y Punto de Venta (`lectorpobre-pos`) |
-| **Versión** | 1.5 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, Motor de Promociones/Ofertas y Descuentos en Caja, Comisiones Configurables, Pago Mixto, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `delta`/`set`, Entradas y Puntos de Venta de Terceros) |
-| **Fecha** | 15 de diciembre de 2026 |
-| **Ámbito** | Gestión offline de catálogo local, motor local de promociones/ofertas y descuentos de la casa/cortesías al cobrar, comisiones variables por método de pago (`bps + cuota fija + IVA`), pago mixto (*Split Payment*) en un mismo ticket, asistentes offline de cobro en caja, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con fondo inicial, arqueo y balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
+| **Versión** | 1.6 (Línea base consolidada Fase 1 — Mobile-First `.apk` Android / XPPen, con Productos Simples/Variantes, Motor de Promociones/Ofertas y Descuentos en Caja, Comisiones Configurables, Pago Mixto, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `delta`/`set`, Entradas, Puntos de Venta de Terceros y Reporte PDF de Inventario Completo `RF-39`) |
+| **Fecha** | 18 de diciembre de 2026 |
+| **Ámbito** | Gestión offline de catálogo local, reporte PDF interno de existencias completas (`web_sync` + `pos_only`), motor local de promociones/ofertas y descuentos de la casa/cortesías al cobrar, comisiones variables por método de pago (`bps + cuota fija + IVA`), pago mixto (*Split Payment*) en un mismo ticket, asistentes offline de cobro en caja, control de entradas de mercancía, envíos/liquidaciones a puntos de venta terceros (consignación y compra en firme), operación multi-ticket, cortes de sesión con fondo inicial, arqueo y balance físico/neto, respaldo en un toque y puente CSV hacia el catálogo web de Lector Pobre |
 
 ---
 
@@ -36,6 +36,7 @@
    - 3.6 Control de Entradas de Mercancía y Puntos de Venta de Terceros (`RF-28` a `RF-31`)
    - 3.7 Motor de Promociones, Ofertas y Descuentos en Caja (`RF-32` a `RF-34`)
    - 3.8 Comisiones Configurables, Asistentes Offline en Caja, Arqueo y Pago Mixto (`RF-35` a `RF-38`)
+   - 3.9 Reporte PDF de Inventario Completo para Consulta Interna (`RF-39`)
 4. [Requisitos No Funcionales (RNF)](#4-requisitos-no-funcionales-rnf) (`RNF-01` a `RNF-10`)
 5. [Requisitos de Atributos de Calidad (RC — ISO/IEC 25010 & IHC)](#5-requisitos-de-atributos-de-calidad-rc--isoiec-25010--ihc) (`RC-01` a `RC-07`)
 6. [Matriz de Trazabilidad de Requisitos (1 a 1)](#6-matriz-de-trazabilidad-de-requisitos-1-a-1)
@@ -751,6 +752,23 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 
 ---
 
+### 3.9 Reporte PDF de Inventario Completo para Consulta Interna
+
+#### `RF-39` — Exportación de reporte PDF del inventario completo actual para consulta interna (`web_sync` + `pos_only`)
+| Atributo | Especificación |
+|---|---|
+| **ID** | `RF-39` |
+| **Nombre** | Exportación de reporte PDF del inventario completo actual para consulta interna (`web_sync` + `pos_only`) |
+| **Categoría** | Catálogo e Inventario |
+| **Prioridad** | Deseable |
+| **Actor / Fuente** | Operador Único Local (Catálogo e Inventario) |
+| **Especificación** | Desde la vista de Inventario, el sistema deberá permitir generar y compartir/guardar en `1` toque un documento **PDF sencillo 100 % offline** (`%PDF-1.4` puro sin impresión térmica ni dependencias DOM, reutilizando `pdfPrimitives.ts` y `pdfDocumentLayout.ts`) con el estado vigente del **inventario completo** —incluyendo tanto productos `web_sync` como exclusivos locales `pos_only`— sin modificar ni contaminar el contrato CSV `P6.5-C` (`RF-04`). El operador podrá exportar todo el catálogo activo o respetar los filtros activos en pantalla (categoría, subcategorías, semáforo de stock y origen) y activar opcionalmente un conmutador privado para incluir costos de producción. Cada renglón deberá mostrar nombre legible del producto padre, etiqueta de variante (si aplica), categoría, SKU (si existe), origen (`Web` / `Solo POS`), existencias actuales, estado del semáforo (`Disponible` / `Stock bajo` / `Agotado`) y precio unitario `$ MXN` (más costo unitario solo si se solicita), acompañado de encabezado *Lector Pobre*, fecha/hora ISO-8601 UTC legible (`DD/MM/YYYY HH:MM UTC`), resumen final (total de variantes, piezas totales, conteo de agotadas/bajo stock y valorizado referencial en centavos MXN) y leyenda `"Comprobante informativo sin validez fiscal"`. Si el conjunto filtrado está vacío, informará claramente sin fallar ni generar un PDF corrupto. |
+| **Precondiciones** | Existen productos/variantes en la base SQLite local (o filtro activo evaluado en `catalogStore`). |
+| **Postcondiciones** | Se emite un archivo `inventario-stock-YYYYMMDD-HHmm.pdf` válido (`%PDF-1.4` con tabla `xref` y paginación automática) entregado mediante `IFileTransferAdapter.saveAndShareBinary` sin escribir ni alterar tablas SQLite. |
+| **Criterio de Verificación** | Sembrar al menos 1 producto `web_sync` con 2 variantes y 1 producto `pos_only` simple (uno con stock `0` y otro con stock bajo), generar el PDF con y sin costos de producción, y verificar `%PDF-1.4`, inclusión de ambos orígenes (`Web` y `Solo POS`), etiquetas legibles, semáforos y totales exactos en centavos (`UT-DOM-12`). |
+
+---
+
 ## 4. Requisitos No Funcionales (RNF)
 
 #### `RNF-01` — Operación 100 % Offline-First Real
@@ -954,6 +972,7 @@ Generador local offline en formato A4/carta o nota ligera para tres familias doc
 | `RF-36` | Asistentes offline de cobro en caja (cambio, QR transferencia y copiar monto) | Operación Bazar | Operador Único | Esencial | Prueba unitaria/UI y UAT (`UT-DOM-11`, `UT-UI-04`, `UAT-10`) |
 | `RF-37` | Fondo inicial de caja (`opening_cash_float_cents`) y arqueo al corte | Control Financiero | Operador Único | Esencial | Prueba integración y UAT (`IT-DB-15`, `UAT-10`) |
 | `RF-38` | Pago mixto (*Split Payment*) por tramos en `ticket_payments` | Operación Bazar | Operador Único | Esencial | Prueba unitaria/integración/E2E (`UT-DOM-11`, `UT-UI-04`, `IT-DB-15`, `ST-08`, `UAT-10`) |
+| `RF-39` | Exportación de reporte PDF de inventario completo (`web_sync` + `pos_only`) | Catálogo e Inventario | Operador Único | Deseable | Prueba unitaria PDF (`UT-DOM-12`), UI Inventario y UAT (`ST-07`, `UAT-09`) |
 | `RNF-01` | Operación 100 % Offline-First real | Resiliencia Offline | Sistema | Esencial | Prueba UAT en Modo Avión real (`UAT-03`) |
 | `RNF-02` | Optimización de consumo de memoria RAM (`<= 150 MB`) | Desempeño y Recursos | Sistema | Esencial | Perfilado de memoria con `2,000` productos |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum` incremental, sin BLOBs) | Desempeño y Recursos | Sistema | Esencial | Inspección DDL 3FN, tamaño miniaturas (`< 30 KB`) y liberación tras purga |

@@ -1,6 +1,6 @@
 # `lectorpobre-pos` — Guía de Buenas Prácticas de Desarrollo
 
-> **Versión:** 1.4 (Actualizada a estándares 2026 · Alineada con ERS v1.5, BD SQL 3FN v2.5, Arquitectura v2.5 y Plan V&V v2.5)  
+> **Versión:** 1.4 (Actualizada a estándares 2026 · Alineada con ERS v1.6, BD SQL 3FN v2.5, Arquitectura v2.6 y Plan V&V v2.6)  
 > **Stack:** Vue 3.5+ · TypeScript 5 (estricto) · Vite 6 · Tailwind CSS 3 · Pinia · Capacitor (Android / XPPen) · SQLite 3 · PapaParse · ESLint 9 (Flat Config) · Vitest · Playwright  
 > **Estándares:** Clean Code · The Pragmatic Programmer · ISO/IEC 25010 · WCAG 2.2 AA · Conventional Commits · JSDoc  
 > **Audiencia:** Desarrolladores humanos y agentes de codificación IA que trabajen en este repositorio.
@@ -68,7 +68,7 @@ Este documento es la **fuente única de verdad** para escribir, revisar y manten
 
 ### 2.4 Trazabilidad Directa al ERS
 
-Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.5 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
+Todo archivo de dominio, repositorio, store o componente crítico debe referenciar los requisitos del ERS v1.6 que satisface (`@satisfies RF-XX, RNF-XX, RC-XX`).
 
 ---
 
@@ -452,4 +452,4 @@ Reglas obligatorias para cualquier agente de codificación IA que contribuya a `
 
 ---
 
-*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.5 / BD SQL 3FN v2.5 / Arquitectura v2.5).*
+*Última actualización: Diciembre 2026 · Aplica a `lectorpobre-pos` (ERS v1.6 / BD SQL 3FN v2.5 / Arquitectura v2.6).*

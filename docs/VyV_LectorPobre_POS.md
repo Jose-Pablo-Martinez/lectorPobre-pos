@@ -1,6 +1,6 @@
 # Plan de Verificación y Validación (V&V) — `lectorpobre-pos`
 
-> **Versión:** 2.5 (Alineada con ERS v1.5, BD SQL 3FN v2.5 y Arquitectura v2.5)  
+> **Versión:** 2.6 (Alineada con ERS v1.6, BD SQL 3FN v2.5 y Arquitectura v2.6)  
 > **Proyecto:** `lectorpobre-pos` — App Offline-First de Punto de Venta e Inventario (`.apk` Android / XPPen) para **Lector Pobre**  
 > **Basado en:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · [`stack_tecnologico.md`](stack_tecnologico.md) · Referencia web: `docs/VyV_LectorPobre.md` en el repositorio `lectorpobre`  
 > **Estándar de referencia:** IEEE 829 (documentación de pruebas) · ISO/IEC 25010 (calidad de software)  
@@ -22,7 +22,7 @@
 10. [Criterios de Entrada/Salida y Cobertura Diferenciada](#10-criterios-de-entradasalida-y-cobertura-diferenciada)
 11. [Matriz de Riesgos](#11-matriz-de-riesgos)
 12. [Hoja de Ruta de V&V: MVP Rápido vs. Post-MVP](#12-hoja-de-ruta-de-vv-mvp-rápido-vs-post-mvp)
-13. [Matriz de Trazabilidad Completa (`ERS v1.5` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v15--pruebas)
+13. [Matriz de Trazabilidad Completa (`ERS v1.6` → Pruebas)](#13-matriz-de-trazabilidad-completa-ers-v16--pruebas)
 
 ---
 
@@ -263,6 +263,7 @@ Ejecutadas con **Vitest + `@vue/test-utils`**, sin acceso a red ni a Capacitor n
 | `UT-DOM-09` | Cálculo contable de liquidación en consignación y compra en firme (`partnerCalculator.ts`) | 3 piezas vendidas a `$100.00`, costo `$35.00`, comisión aliado `20 %` (`2000 bps`) | Bruto `30000` ($300), comisión aliado `6000` ($60), pago neto `24000` ($240), costo `10500` ($105), ganancia neta `13500` ($135) | `RF-30` |
 | `UT-DOM-10` | Generación de PDFs sencillos de Nota de Entrada, Remisión/Consignación y Liquidación (`inventoryNotePdfBuilder.ts`) | Notas con folio (`ENT-`/`REM-`/`LIQ-`), fecha/hora, aliado (*Casa Esmeralda*), variantes y montos | Devuelve bytes PDF válidos (`%PDF-`) con encabezado del documento, detalle congelado, estado/comisión y leyenda sin validez fiscal | `RF-28`, `RF-29`, `RF-30` |
 | `UT-DOM-11` | Cálculo de comisiones variables (`% + cuota fija + IVA`), validación de Pago Mixto y cambio en efectivo (`money.ts` / `cutCalculator.ts`) | Ticket `$0.00` (cortesía) vs `$500.00` con `299 bps + $1.00 + 16 % IVA` (`1850` centavos); Pago Mixto `$180.00` (`$100` `cash` + `$80` `terminal 5 %` → comisión `$4.00`, 1 ticket en corte); cambio sobre `$135.00` pagando con `$200.00` vs `$100.00` | `$0.00` retorna comisión `0`; `$500.00` retorna `1850`; Pago Mixto rechaza suma distinta de `$180.00` o método duplicado y solo cobra comisión sobre `$80.00`; cambio `$65.00` o faltante `-$35.00` | `RF-35`, `RF-36`, `RF-38`, `RNF-06` |
+| `UT-DOM-12` | Generación de PDF sencillo de inventario completo actual (`inventoryStockPdfBuilder.ts`) | Mezcla de variantes `web_sync` y `pos_only` (incl. agotado y stock bajo), filtros aplicados y conmutador de costos activado/desactivado | Devuelve bytes PDF válidos (`%PDF-1.4`) con nombres legibles, variantes, origen (`Web`/`Solo POS`), semáforo, resumen exacto en centavos y costos solo cuando se solicitan | `RF-39` |
 | `UT-PROMO-01`..`UT-PROMO-06` | Motor puro de promociones y descuentos (`promotionEngine.ts`) | `bundle_price` (`3x$50`), `buy_x_get_y` (`3x2` bonificando menor precio), `percent_off`, `fixed_amount_off`, `combo` mixto, `priority`/`is_stackable`, cortesía `100 %` y exceso `SUM(discount) > subtotal` | Cálculo determinista `< 100 ms`, rechazo `INVALID_PROMOTION_RULE` e `INVALID_AMOUNT` si supera subtotal | `RF-32`, `RF-33` |
 
 ### 5.2 Contrato CSV `P6.5-C` v2 (`tests/unit/csv/`)
@@ -326,7 +327,7 @@ Se ejecutan en viewport móvil **`360×800`** (smartphone) y **`1024×768`** (ta
 | `ST-04` | Importación CSV v2 Dry-Run (alta nueva + variantes + update) y Exportación `P6.5-C` v2 | `1024×768` | Cargar fixture CSV v2 → ver preview agrupado por producto y variante → confirmar → exportar CSV solo `web_sync` | `RF-03`, `RF-04` |
 | `ST-05` | Cancelación con decisión de stock + corte físico vs terminal + banner Modo Demo | `360×800` | Cancelar ticket decidiendo devolver stock; cerrar sesión verificando efectivo físico excluyendo terminal 5 %; banner `MODO DEMO` visible en todas las rutas | `RF-14`, `RF-17`..`RF-20`, `RF-26`, `RC-07` |
 | `ST-06` | Consulta de memoria de sesiones (2 meses) + descarga PDF de ticket | `1024×768` | Ver detalle de ticket en sesión cerrada, generar PDF sencillo y purgar manualmente sesión archivada | `RF-16`, `RF-21`..`RF-23` |
-| `ST-07` | Notas de entrada, envío/liquidación a tercero (*Casa Esmeralda*) y reporte cronológico + PDFs | `1024×768` | Crear nota de entrada, enviar stock en consignación a aliado, liquidar piezas vendidas, filtrar reporte cronológico por fecha/aliado y generar PDFs sin alterar cortes de caja | `RF-28`..`RF-31` |
+| `ST-07` | Notas de entrada, envío/liquidación a tercero (*Casa Esmeralda*), reporte cronológico y PDF de stock completo | `1024×768` | Crear nota de entrada, exportar PDF de inventario completo actual (`web_sync + pos_only`), enviar stock en consignación a aliado, liquidar piezas vendidas y generar PDFs sin alterar cortes de caja | `RF-28`..`RF-31`, `RF-39` |
 | `ST-08` | Promoción automática (`3x$50` / `2x1`), descuento de la casa / cortesía, Pago Mixto y asistentes en caja | `360×800` | Aplicar promo automática + descuento manual, usar Pago Mixto (`Efectivo` + `Transferencia`) y calculadora de cambio, y verificar PDF y corte exacto | `RF-32`..`RF-34`, `RF-36`, `RF-38` |
 
 ### 7.2 Benchmark de Rendimiento Local (`PT-01`)
@@ -370,7 +371,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | `UAT-06` | Compartir CSV `P6.5-C` y Ticket PDF sencillo | Smartphone Android | Hoja nativa Share envía `stock_actualizado.csv` legible en Excel y PDF sencillo con fecha/hora legible por el cliente | `RF-04`, `RF-16` |
 | `UAT-07` | **Actualización de `.apk` sin pérdida de datos** | Instalar `v0.2.0.apk` firmado con la misma `.keystore` sobre `v0.1.0.apk` | Tickets, sesiones archivadas (2 meses) y stock permanecen intactos | `RNF-07` |
 | `UAT-08` | Respaldo con **1 botón**, restauración y Modo Demo | Smartphone Android | Tocar "Hacer respaldo" genera `.db` válido en 1 paso; restaurar archivo funciona; Modo Demo limpio para portafolio | `RF-24`..`RF-26` |
-| `UAT-09` | Compartir Nota de Remisión / Entrada PDF y probar CSV `delta` en Android real | Smartphone y XPPen | Enviar PDF de Nota de Remisión (*Casa Esmeralda*) vía Android Share e importar CSV `delta` de reposición verificando actualización rápida y exportación `P6.5-C` | `RF-03`, `RF-28`..`RF-30` |
+| `UAT-09` | Compartir Nota de Remisión / Entrada / Stock PDF y probar CSV `delta` en Android real | Smartphone y XPPen | Enviar PDF de Nota de Remisión (*Casa Esmeralda*) y reporte de stock completo (`RF-39`) vía Android Share, e importar CSV `delta` verificando actualización rápida y exportación `P6.5-C` | `RF-03`, `RF-28`..`RF-30`, `RF-39` |
 | `UAT-10` | Operación real de cobro con Pago Mixto, asistentes offline, comisiones variables y fondo inicial / arqueo | Smartphone Android + app externa (*Point Tap* / *Clip Tap*) | Capturar fondo inicial al abrir sesión, cobrar un ticket con Pago Mixto (`Efectivo` + `Terminal`), usar calculadora de cambio, exhibir QR/CLABE offline en Transferencia, copiar monto exacto del tramo Terminal hacia app externa y verificar arqueo al corte | `RF-35`..`RF-38` |
 
 ---
@@ -382,7 +383,7 @@ Se ejecutan manualmente antes de etiquetar una versión `.apk` para bazares o fu
 | Hito | Criterios Obligatorios para Liberar |
 |---|---|
 | **Cada PR / Commit a `main`** | `vue-tsc --noEmit` = 0 errores · `eslint` = 0 errores · `vitest` 100 % verde · `gitleaks` = 0 hallazgos · `pnpm build` exitoso |
-| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-01..11`, `UT-PROMO-01..06`, `UT-CSV-*`, `IT-DB-01..15`, `PT-01` y `SEC-*` en verde + `UAT-01..10` verificados en físico |
+| **MVP Funcional (`v0.1.0`)** | 100 % de `UT-DOM-01..12`, `UT-PROMO-01..06`, `UT-CSV-*`, `IT-DB-01..15`, `PT-01` y `SEC-*` en verde + `UAT-01..10` verificados en físico |
 | **Versión Consolidada (`v1.0.0`)** | Todo lo anterior + `ST-01..08` (Playwright) en verde + Quality Gate de SonarCloud en verde |
 
 ### 10.2 Cobertura Diferenciada Realista (1 Desarrollador)
@@ -420,7 +421,7 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ### Fase A — En paralelo con el MVP (Obligatorio desde Semana 1)
 1. Configurar `.gitignore` blindado, `eslint` (`no-restricted-imports`), `vue-tsc` y **`.github/workflows/ci.yml`** (`quality-and-tests` + `security-scan`).
-2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..11`, `UT-PROMO-01..06`, `UT-CSV-01..07`) y las de **integración SQLite 3FN real** (`IT-DB-01..15`) conforme construyes `core/` y `database/`.
+2. Escribir las pruebas **unitarias críticas** (`UT-DOM-01..12`, `UT-PROMO-01..06`, `UT-CSV-01..07`) y las de **integración SQLite 3FN real** (`IT-DB-01..15`) conforme construyes `core/` y `database/`.
 3. Ejecutar **UAT-01..10** en smartphone Android y tableta XPPen antes del primer bazar real.
 
 ### Fase B — Consolidación Post-MVP (Semana de pulido / Portafolio)
@@ -430,7 +431,7 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ---
 
-## 13. Matriz de Trazabilidad Completa (`ERS v1.5` → Pruebas)
+## 13. Matriz de Trazabilidad Completa (`ERS v1.6` → Pruebas)
 
 | Req. ERS | Descripción Corta | Unitarias (`UT-*`) | Integración (`IT-DB-*`) | E2E / Perf (`ST-*` / `PT-*`) | Seg. / UAT / Inspección |
 |---|---|---|---|---|---|
@@ -472,6 +473,7 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 | `RF-36` | Asistentes offline en caja (cambio, QR transferencia, copiar monto) | `UT-DOM-11`, `UT-UI-04` | — | `ST-08` | `UAT-10` |
 | `RF-37` | Fondo inicial de caja (`opening_cash_float_cents`) y arqueo al corte | — | `IT-DB-15` | — | `UAT-10` |
 | `RF-38` | Pago mixto (*Split Payment*) por tramos en `ticket_payments` | `UT-DOM-11`, `UT-UI-04` | `IT-DB-03`, `IT-DB-15` | `ST-08` | `UAT-10` |
+| `RF-39` | Reporte PDF de inventario completo actual (`web_sync` + `pos_only`) | `UT-DOM-12` | — | `ST-07` | `UAT-09` |
 | `RNF-01` | Operación 100 % Offline-First | — | `IT-DB-01`..`IT-DB-11` | — | `UAT-03` |
 | `RNF-02` | Optimización de memoria RAM (`<= 150 MB`) | — | — | — | Perfilado `2,000` prod. + `UAT-03` |
 | `RNF-03` | Optimización de almacenamiento (`auto_vacuum`, sin BLOBs) | — | `IT-DB-01`, `IT-DB-08`, `IT-DB-11` | — | Revisión DDL + `UAT-03` |
@@ -492,4 +494,4 @@ Para que V&V **acelere** la entrega en lugar de frenarla:
 
 ---
 
-*Última actualización: Diciembre 2026 · Plan de V&V v2.5 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, variantes, promociones, comisiones configurables, pago mixto, asistentes offline en caja, fondo/arqueo, CSV `set`/`delta`, entradas y terceros).*
+*Última actualización: Diciembre 2026 · Plan de V&V v2.6 para `lectorpobre-pos` (1 desarrollador, offline Android `.apk`, variantes, promociones, comisiones configurables, pago mixto, asistentes offline en caja, fondo/arqueo, CSV `set`/`delta`, entradas, terceros y reporte PDF de stock completo).*
