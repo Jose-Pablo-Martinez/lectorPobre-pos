@@ -12,7 +12,10 @@ Aplica estas reglas en cualquier creación, edición o refactorización de códi
 - **Calidad cero tolerancia (`RC-04`):** `0` Bugs, `0` Vulnerabilidades, `0` Security Hotspots sin justificación, `0` Code Smells y `< 1 %` de duplicación en código nuevo.
 - **Complejidad cognitiva `<= 15` por función:** usa *guard clauses* con retorno temprano, mantén anidamiento máximo de `2–3` niveles y funciones cortas (`<= 25` líneas en `src/core/`, `<= 45` líneas en stores/repositorios, máximo `3` parámetros o DTO tipado).
 - **DRY en lógica y UI:** nunca copies ni pegues bloques de lógica, validadores CSV o transformaciones; extrae helpers puros en `src/core/services/`. Si una combinación de clases Tailwind se repite en **`>= 3` lugares**, extráela a un componente reutilizable en `src/shared/components/`.
-- **Prevención explícita de reglas frecuentes de SonarCloud:**
+- **Prevención explícita de reglas frecuentes de SonarCloud / SonarLint:**
+  - `S3776` (Complejidad cognitiva `<= 15`) y **anti-archivos/clases Dios**: divide por SRP en módulos cohesivos y sustituye cadenas largas de `if/else` por mapas de estrategias tipados (`Readonly<Record<Tipo, fn>>`).
+  - `S4043` (Inmutabilidad de arreglos): usa `.toReversed()` y `.toSorted(...)` (ES2023) en lugar de mutar arreglos in-place con `.reverse()` o `.sort(...)`.
+  - `S7763` (Re-exportaciones directas): usa `export { symbol } from './modulo'` cuando el archivo actual no consume internamente el símbolo re-exportado.
   - `S5852` (ReDoS): prohibidos cuantificadores anidados o regexes con backtracking superlineal (especialmente en validación de SKU, slugs y parseo CSV); usa regexes lineales o operaciones simples de cadena.
   - `S6819` (HTML semántico): usa `<button>`, `<nav>`, `<main>`, `<fieldset>`/`<legend>` en lugar de `<div>` o `<span>` clickables con `role`.
   - Cero variables, parámetros, tipos o imports sin usar; cero promesas sin manejar (`void`/await + manejo explícito); cero `console.log` residuales; cero `catch {}` vacíos; cero supresiones (`NOSONAR`, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`) sin justificación técnica documentada.

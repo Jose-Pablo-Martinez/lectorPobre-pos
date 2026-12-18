@@ -15,11 +15,20 @@ description: >-
 
 Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (`src/modules/`), componentes compartidos (`src/shared/components/`), layouts adaptativos o estilos (`tailwind.config.*`, `src/assets/css/`).
 
+> **Jerarquía de skills UI (Precedencia absoluta):** Esta skill (`pos-ui-ux-quality`) y la identidad oficial de `lectorPobre` tienen **prioridad total** sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md). Usa `unslop` únicamente como pasada complementaria *Polish / Redline* (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno y cero decoración gratuita) sin relajar jamás objetivos `>= 48×48 px` (`56 px` CTA), contraste exterior `>= 4.5:1` / bordes `>= 3:1` ni los layouts MD3 del POS.
+
 ---
 
 ## 1. Identidad Visual, Tipografía Numérica y Tokens (`RC-02`, `RC-06`)
 
-- **Dominio:** punto de venta e inventario offline-first para **Lector Pobre**, estudio independiente de arte y manualidades (llaveros, prints, stickers, pines y accesorios; **NO es una librería**). Identidad *Taller Urbano Neo-Pop* coherente con el catálogo web.
+- **Dominio:** punto de venta e inventario offline-first para **Lector Pobre**, estudio independiente de arte y manualidades (llaveros, prints, stickers, pines y accesorios; **NO es una librería**).
+- **Adaptación del ADN de `lectorPobre` (web callejero → POS operativo/empresarial):** tomar como base la limpieza de `variante-moderno` (*Neo-Pop Limpio y Amigable*) con *quiet chrome*, utilizando la paleta oficial de la artista dosificada para operación prolongada bajo luz exterior:
+  - **Superficie base clara:** tinte suave inspirado en Verde Pastel Mérida (`#edf8f1` / `#f4faf6`), tarjetas y paneles en blanco (`#ffffff`) con bordes nítidos (`>= 3:1`) y texto principal en Tinta (`#18181b`).
+  - **Acción operativa / navegación / foco:** **Azul Maya** (`#0073a8`, contraste `5.29:1` con texto blanco).
+  - **CTA protagonista de cobro y acento de marca (*one bright element*):** **Rosa Mexicano** (`#e4007c` en botón sólido con texto blanco bold; usar variante oscurecida `#c4006a` cuando actúe como texto sobre fondo claro para asegurar `>= 4.5:1`).
+  - **Modo Demo (`RC-07`) y alertas de atención:** **Amarillo Cempasúchil** (`#ffd000`) con texto en Tinta (`#18181b`, contraste `12.5:1`).
+  - **Detalle firma sutil:** micro-sombra táctil `2px 2px 0px #18181b` (`shadow-hard-sm`) aplicada con moderación únicamente en el CTA principal o elemento activo, evitando la densidad visual pesada de `variante-clasico`.
+  - **Referencia Dark Mode oficial de `lectorPobre` (si se habilita):** escala de elevación sin negros puros (`#0f1217` L0 → `#181e26` L1 → `#222a36` L2 → `#2d3746` L3, bordes `#2d3542` / `#475569`, texto `#f1f5f9`), conservando el **QR de transferencia siempre sobre fondo blanco** y manteniendo el Modo Claro como predeterminado.
 - **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `@lucide/vue`.
 - **Tipografía optimizada para escaneo rápido en caja:**
   - `Outfit` para títulos y totales destacados; `Inter` para etiquetas y datos operativos.
