@@ -1,0 +1,2 @@
+sanity_id,variant_key,sku,slug,nombre,variante,stock,precio,activo,motivo
+san-sec-01,vk-1,=CMD('calc'),+slug-inseguro,@SUM(A1:A2),Holográfico,5,40.00,true,-ajuste-peligroso

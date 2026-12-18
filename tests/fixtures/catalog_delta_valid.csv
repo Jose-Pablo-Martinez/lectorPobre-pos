@@ -1,0 +1,5 @@
+sku,delta,motivo
+LP-STK-GAT,+10,Reposición de taller
+LP-POS-EXL,-2,Salida para muestra en bazar
+LP-STK-GAT,0,Delta cero inválido
+LP-POS-EXL,-999,Excede inventario actual

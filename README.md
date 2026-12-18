@@ -179,7 +179,7 @@ lectorpobre-pos/
 ├── src/
 │   ├── core/                        # Framework-agnostic pure TypeScript domain
 │   │   ├── domain/                  # Product, ProductVariant, WorkSession, Ticket, Partner, InventoryNote, AppErrorCode
-│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts
+│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts, inventoryStockPdfBuilder.ts
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # OS-specific adapter implementations
@@ -194,7 +194,7 @@ lectorpobre-pos/
 │   │
 │   ├── modules/                     # Vertical feature slices (Vue 3 + Pinia stores)
 │   │   ├── pos/                     # Visual selector (with cached preview), multi-ticket tabs, promos, split payments & offline checkout assistants
-│   │   ├── inventory/               # Search/AND filters, 1-by-1 creation, stock traffic-light, entry notes, web_sync/pos_only & Kardex
+│   │   ├── inventory/               # Search/AND filters, 1-by-1 creation, stock traffic-light, entry notes, full-stock PDF report, web_sync/pos_only & Kardex
 │   │   ├── partners/                # Third-party stores (consignment/wholesale), dispatches, returns, settlements & PDFs
 │   │   ├── sessions/                # Active session history, opening float & cut reconciliation, 2-month archive & PDF
 │   │   ├── csv-sync/                # CSV dry-run importer (set & delta) & filtered P6.5-C exporter
@@ -252,7 +252,7 @@ Full planning and technical documentation is available in [`docs/`](docs/):
 | Document | Description |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Base technology stack, device matrix, and Phase 1/2 scope |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..38`, `RNF-01..10`, `RC-01..07`) |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Formal IEEE 830 / 29148 & ISO 25010 Software Requirements Specification (`RF-01..39`, `RNF-01..10`, `RC-01..07`) |
 | [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Step-by-step Sanity NoSQL → strict 3NF SQLite 3 schema (25 tables, 3 views, variants, split payments, promos, partners), ACID flows & `P6.5-C` v2 CSV bridge |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Detailed modular + hexagonal architecture, port contracts, security & ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Pragmatic Verification & Validation (V&V) plan for solo developer & offline `.apk` |
@@ -458,7 +458,7 @@ lectorpobre-pos/
 ├── src/
 │   ├── core/                        # Dominio puro independiente de framework
 │   │   ├── domain/                  # Product, ProductVariant, WorkSession, Ticket, Partner, InventoryNote, AppErrorCode
-│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts
+│   │   ├── services/                # money.ts, cutCalculator.ts, partnerCalculator.ts, csvCodec.ts, ticketPdfBuilder.ts, inventoryNotePdfBuilder.ts, inventoryStockPdfBuilder.ts
 │   │   └── ports/                   # IDatabaseAdapter, IFileTransferAdapter, IDeviceFeedbackAdapter, IPreferencesAdapter
 │   │
 │   ├── platform/                    # Implementaciones de adaptadores por plataforma
@@ -473,7 +473,7 @@ lectorpobre-pos/
 │   │
 │   ├── modules/                     # Módulos funcionales (Vue 3 + Pinia stores)
 │   │   ├── pos/                     # Selector visual con preview, pestañas multi-ticket, promociones, pago mixto y asistentes offline en caja
-│   │   ├── inventory/               # Buscador/filtros AND, alta manual 1 a 1, semáforo, notas de entrada, web_sync/pos_only y Kardex
+│   │   ├── inventory/               # Buscador/filtros AND, alta manual 1 a 1, semáforo, notas de entrada, reporte PDF de stock, web_sync/pos_only y Kardex
 │   │   ├── partners/                # Puntos de venta terceros (consignación y compra en firme), remisiones, liquidaciones y PDFs
 │   │   ├── sessions/                # Historial activo, fondo inicial/arqueo y corte, memoria 2 meses y PDF
 │   │   ├── csv-sync/                # Importador Dry-Run (set y delta) y exportador filtrado P6.5-C
@@ -531,7 +531,7 @@ La documentación técnica completa se encuentra en [`docs/`](docs/):
 | Documento | Descripción |
 |---|---|
 | [`stack_tecnologico.md`](docs/stack_tecnologico.md) | Stack tecnológico base, matriz de dispositivos y alcance Fase 1/2 |
-| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..38`, `RNF-01..10`, `RC-01..07`) |
+| [`ERS_LectorPobre_POS.md`](docs/ERS_LectorPobre_POS.md) ([PDF](docs/ERS_LectorPobre_POS.pdf)) | Especificación formal IEEE 830 / 29148 e ISO 25010 (`RF-01..39`, `RNF-01..10`, `RC-01..07`) |
 | [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md) | Guía paso a paso Sanity NoSQL → SQLite 3 en 3FN (25 tablas, 3 vistas, variantes, pago mixto, promos, terceros), flujos ACID y puente CSV `P6.5-C` v2 |
 | [`Arquitectura_Detallada_LectorPobre_POS.md`](docs/Arquitectura_Detallada_LectorPobre_POS.md) | Arquitectura detallada modular + hexagonal, contratos de puertos, seguridad y ADRs |
 | [`VyV_LectorPobre_POS.md`](docs/VyV_LectorPobre_POS.md) | Plan de Verificación y Validación (V&V) adaptado a 1 desarrollador y `.apk` offline |
