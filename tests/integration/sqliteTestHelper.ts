@@ -9,10 +9,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach } from 'vitest';
 import { runDatabaseMigrations } from '@/database/migrationRunner';
+import { createInventoryNoteRepository } from '@/database/repositories/inventoryNoteRepository';
 import { createInventoryRepository } from '@/database/repositories/inventoryRepository';
+import { createPartnerRepository } from '@/database/repositories/partnerRepository';
 import { createProductRepository } from '@/database/repositories/productRepository';
 import { createPromotionRepository } from '@/database/repositories/promotionRepository';
 import { createSessionRepository } from '@/database/repositories/sessionRepository';
+import { createSettingsRepository } from '@/database/repositories/settingsRepository';
+import { createSyncRepository } from '@/database/repositories/syncRepository';
 import { createTicketRepository } from '@/database/repositories/ticketRepository';
 import { NodeSqliteAdapter } from '@/platform/web/nodeSqliteAdapter';
 import { FakeClock } from '../factories/fakeClock';
@@ -24,9 +28,13 @@ export interface SqliteTestContext {
   readonly dbPath: string;
   readonly products: ReturnType<typeof createProductRepository>;
   readonly inventory: ReturnType<typeof createInventoryRepository>;
+  readonly inventoryNotes: ReturnType<typeof createInventoryNoteRepository>;
+  readonly partners: ReturnType<typeof createPartnerRepository>;
   readonly promotions: ReturnType<typeof createPromotionRepository>;
   readonly tickets: ReturnType<typeof createTicketRepository>;
   readonly sessions: ReturnType<typeof createSessionRepository>;
+  readonly settings: ReturnType<typeof createSettingsRepository>;
+  readonly sync: ReturnType<typeof createSyncRepository>;
   cleanup: () => Promise<void>;
 }
 
@@ -52,9 +60,13 @@ export async function createSqliteTestContext(options?: {
     dbPath,
     products: createProductRepository(db, clock),
     inventory: createInventoryRepository(db, clock),
+    inventoryNotes: createInventoryNoteRepository(db, clock),
+    partners: createPartnerRepository(db, clock),
     promotions: createPromotionRepository(db, clock),
     tickets: createTicketRepository(db, clock),
     sessions: createSessionRepository(db, clock),
+    settings: createSettingsRepository(db, clock),
+    sync: createSyncRepository(db, clock),
     cleanup: async () => {
       await db.close();
       if (tempDir) {
