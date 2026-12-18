@@ -1,0 +1,242 @@
+/**
+ * @file productRepository.ts
+ * @description Repositorio 3FN parametrizado de catálogo: categorías, subcategorías, alta
+ * manual (`pos_only` por defecto con variante implícita `is_default = 1` o multi-variante),
+ * edición con limpieza automática por triggers y vista `v_variant_available_stock`.
+ * @satisfies RF-01, RF-02, RF-05, RNF-03, RNF-05, RNF-07
+ */
+import { AppError } from '@/core/domain';
+import type { ProductScope, ProductVariant, ProductWithVariants } from '@/core/domain';
+import type { IClock, IDatabaseAdapter } from '@/core/ports';
+import {
+  type ProductDbRow,
+  type ProductVariantDbRow,
+  type VariantAttributeDbRow,
+  mapProductVariantRow,
+  mapVariantAttributeRow,
+} from './catalogRowMappers';
+import { createCatalogTaxonomyOps } from './catalogTaxonomyOps';
+import type {
+  CreateProductInput,
+  CreateProductVariantInput,
+  UpdateProductInput,
+  UpdateVariantInput,
+} from './catalogTypes';
+import {
+  hydrateProductsFromRows,
+  insertProductVariantRow,
+  replaceProductKeywords,
+  replaceProductSubcategories,
+  replaceVariantAttributes,
+} from './productHydrator';
+import { generateEntityId } from './sequenceHelper';
+
+export type {
+  CreateCategoryInput,
+  CreateProductInput,
+  CreateProductVariantInput,
+  CreateSubcategoryInput,
+  UpdateProductInput,
+  UpdateVariantInput,
+  VariantAttributeInput,
+} from './catalogTypes';
+
+function resolvePatchValue<T>(next: T | undefined, current: T): T {
+  return next === undefined ? current : next;
+}
+
+function resolveActiveFlag(next: boolean | undefined, current: number): number {
+  if (next === undefined) {
+    return current;
+  }
+  return next ? 1 : 0;
+}
+
+function buildInitialVariants(input: CreateProductInput): readonly CreateProductVariantInput[] {
+  if (input.variants && input.variants.length > 0) {
+    return input.variants;
+  }
+  return [
+    {
+      label: 'Estándar',
+      isDefault: true,
+      sku: input.sku ?? null,
+      stock: input.stock ?? 0,
+      priceCents: input.priceCents ?? 0,
+      costCents: input.costCents ?? 0,
+      isActive: input.isActive ?? true,
+    },
+  ];
+}
+
+/**
+ * Crea el repositorio parametrizado de catálogo (`categories`, `subcategories`, `products`, `product_variants`).
+ *
+ * @param db - Adaptador SQLite activo (`IDatabaseAdapter`).
+ * @param clock - Reloj UTC inyectable para trazabilidad determinista.
+ * @returns API del repositorio de productos y variantes.
+ * @satisfies RF-01, RF-02, RF-05, RNF-05, RNF-07
+ */
+export function createProductRepository(db: IDatabaseAdapter, clock: IClock) {
+  const taxonomy = createCatalogTaxonomyOps(db, clock);
+
+  async function getProductById(productId: string): Promise<ProductWithVariants | null> {
+    const rows = await db.query<ProductDbRow>('SELECT * FROM products WHERE id = ?', [productId]);
+    const hydrated = await hydrateProductsFromRows(db, rows, false);
+    return hydrated[0] ?? null;
+  }
+
+  async function listProductsWithVariants(
+    includeInactive = false,
+  ): Promise<readonly ProductWithVariants[]> {
+    const sql = includeInactive
+      ? 'SELECT * FROM products ORDER BY name ASC'
+      : 'SELECT * FROM products WHERE is_active = 1 ORDER BY name ASC';
+    const rows = await db.query<ProductDbRow>(sql);
+    return hydrateProductsFromRows(db, rows, !includeInactive);
+  }
+
+  async function createProduct(input: CreateProductInput): Promise<ProductWithVariants> {
+    const productId = input.id ?? generateEntityId();
+    const scope: ProductScope = input.productScope ?? 'pos_only';
+    const sanityId = scope === 'web_sync' ? (input.sanityId?.trim() ?? null) : null;
+    const nowIso = clock.nowIso();
+    const variantsToCreate = buildInitialVariants(input);
+
+    await db.runTransaction(async (tx) => {
+      await tx.execute(
+        `INSERT INTO products (
+          id, sanity_id, name, slug, description, category_id, is_active,
+          product_scope, remote_image_url, local_image_path, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          productId,
+          sanityId,
+          input.name.trim(),
+          input.slug ?? null,
+          input.description ?? null,
+          input.categoryId,
+          input.isActive === false ? 0 : 1,
+          scope,
+          input.remoteImageUrl ?? null,
+          input.localImagePath ?? null,
+          nowIso,
+          nowIso,
+        ],
+      );
+      if (input.subcategoryIds && input.subcategoryIds.length > 0) {
+        await replaceProductSubcategories(tx, productId, input.subcategoryIds);
+      }
+      if (input.keywords && input.keywords.length > 0) {
+        await replaceProductKeywords(tx, productId, input.keywords);
+      }
+      for (const variant of variantsToCreate) {
+        await insertProductVariantRow(tx, productId, variant, nowIso);
+      }
+    });
+
+    const created = await getProductById(productId);
+    return created!;
+  }
+
+  async function updateProduct(
+    productId: string,
+    patch: UpdateProductInput,
+  ): Promise<ProductWithVariants> {
+    const nowIso = clock.nowIso();
+    await db.runTransaction(async (tx) => {
+      const existingRows = await tx.query<ProductDbRow>('SELECT * FROM products WHERE id = ?', [
+        productId,
+      ]);
+      const current = existingRows[0];
+      if (!current) {
+        throw new AppError('PRODUCT_NOT_FOUND', `No existe el producto "${productId}".`);
+      }
+      await tx.execute(
+        `UPDATE products
+         SET name = ?, slug = ?, description = ?, category_id = ?, is_active = ?,
+             remote_image_url = ?, local_image_path = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          patch.name !== undefined ? patch.name.trim() : current.name,
+          resolvePatchValue(patch.slug, current.slug),
+          resolvePatchValue(patch.description, current.description),
+          patch.categoryId ?? current.category_id,
+          resolveActiveFlag(patch.isActive, current.is_active),
+          resolvePatchValue(patch.remoteImageUrl, current.remote_image_url),
+          resolvePatchValue(patch.localImagePath, current.local_image_path),
+          nowIso,
+          productId,
+        ],
+      );
+      if (patch.subcategoryIds !== undefined) {
+        await replaceProductSubcategories(tx, productId, patch.subcategoryIds);
+      }
+      if (patch.keywords !== undefined) {
+        await replaceProductKeywords(tx, productId, patch.keywords);
+      }
+    });
+
+    const updated = await getProductById(productId);
+    return updated!;
+  }
+
+  async function updateVariant(
+    variantId: string,
+    patch: UpdateVariantInput,
+  ): Promise<ProductVariant> {
+    const nowIso = clock.nowIso();
+    await db.runTransaction(async (tx) => {
+      const rows = await tx.query<ProductVariantDbRow>(
+        'SELECT * FROM product_variants WHERE id = ?',
+        [variantId],
+      );
+      const current = rows[0];
+      if (!current) {
+        throw new AppError('VARIANT_NOT_FOUND', `No existe la variante "${variantId}".`);
+      }
+      await tx.execute(
+        `UPDATE product_variants
+         SET label = ?, sku = ?, price_cents = ?, cost_cents = ?, is_active = ?,
+             low_stock_threshold = ?, remote_image_url = ?, local_image_path = ?,
+             sort_order = ?, updated_at = ?
+         WHERE id = ?`,
+        [
+          patch.label !== undefined ? patch.label.trim() : current.label,
+          resolvePatchValue(patch.sku, current.sku),
+          patch.priceCents ?? current.price_cents,
+          patch.costCents ?? current.cost_cents,
+          resolveActiveFlag(patch.isActive, current.is_active),
+          resolvePatchValue(patch.lowStockThreshold, current.low_stock_threshold),
+          resolvePatchValue(patch.remoteImageUrl, current.remote_image_url),
+          resolvePatchValue(patch.localImagePath, current.local_image_path),
+          patch.sortOrder ?? current.sort_order,
+          nowIso,
+          variantId,
+        ],
+      );
+      if (patch.attributes !== undefined) {
+        await replaceVariantAttributes(tx, variantId, patch.attributes);
+      }
+    });
+
+    const rows = await db.query<ProductVariantDbRow>(
+      'SELECT * FROM product_variants WHERE id = ?',
+      [variantId],
+    );
+    const attrs = await db.query<VariantAttributeDbRow>(
+      'SELECT variant_id, attr_name, attr_value FROM variant_attributes WHERE variant_id = ?',
+      [variantId],
+    );
+    return mapProductVariantRow(rows[0]!, attrs.map(mapVariantAttributeRow));
+  }
+
+  return {
+    ...taxonomy,
+    createProduct,
+    updateProduct,
+    updateVariant,
+    getProductById,
+    listProductsWithVariants,
+  };
+}
