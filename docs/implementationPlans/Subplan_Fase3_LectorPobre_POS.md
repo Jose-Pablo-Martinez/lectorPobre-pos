@@ -420,6 +420,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 2. **Utilidades y composables (`src/shared/utils/`, `src/shared/composables/`):**
    - `utils/formatMoney.ts`: wrapper limpio sobre `formatMxnCents` y formateo de `bps` (ej. `500` → `"5 %"` o `"2.99 %"`).
    - `utils/formatDate.ts`: formateo determinista de ISO-8601 UTC a fecha/hora local legible en español (`dd/mm/yyyy HH:mm`) para tickets, notas y sesiones.
+   - `utils/errorMessages.ts`: catálogo centralizado de mensajes UI para el operador mediante `APP_ERROR_UI_MESSAGES satisfies Record<AppErrorCode, string>` (cobertura obligatoria en compilación de los 19 códigos) + helper puro `getUserErrorMessage(error: unknown): string` (usa mensaje contextual seguro de `AppError` o texto canónico en español sin filtrar errores técnicos crudos de SQLite a la UI).
    - `composables/useTheme.ts`: gestión de tema `'light' | 'dark' | 'system'` (default `'light'`), persistencia vía `IPreferencesAdapter` (`theme_mode`), aplicación de `html.dark` + `.theme-switching`, sincronización con `IAppLifecycleAdapter.setStatusBarTheme` y limpieza del listener `matchMedia` en `onScopeDispose`.
    - `composables/useFocusTrap.ts`: manejo de foco inicial, `Tab`/`Shift+Tab` circular, cierre por `Escape` y restauración exacta del foco al elemento disparador al cerrar.
    - `composables/useToast.ts`: cola ligera reactiva de notificaciones accesibles (`aria-live="polite"`) con limpieza de `setTimeout` en `onScopeDispose`.
@@ -441,7 +442,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
    - Rutas: `/pos` (default `/`), `/inventory`, `/partners`, `/sessions`, `/csv-sync`, `/settings` con vistas placeholder limpias mientras llegan `3.7`–`3.12`.
    - Integración del botón físico/gesto *Atrás* de Android vía `IAppLifecycleAdapter` (cierra primero el `BottomSheet`/`ConfirmModal` activo antes de navegar atrás o salir).
 5. **Pruebas unitarias (`tests/unit/shared/`):**
-   - Specs con `@vue/test-utils` (`mount` real + `wrapper.unmount()`) para `formatMoney`, `formatDate`, `useTheme` (default `'light'`, conmutación `'dark'`/`'system'`, persistencia en preferencias y limpieza de listener), `useFocusTrap`, `AppShellLayout`, `BottomSheet`, `ConfirmModal`, `QuantityStepper`, `StockBadge`, `CachedThumbnail`, `ProductSelectorCard`, `VariantQuickPickerModal` y `VisualCatalogPicker`.
+   - Specs con `@vue/test-utils` (`mount` real + `wrapper.unmount()`) para `formatMoney`, `formatDate`, `errorMessages` (`APP_ERROR_UI_MESSAGES` exhaustivo + `getUserErrorMessage`), `useTheme` (default `'light'`, conmutación `'dark'`/`'system'`, persistencia en preferencias y limpieza de listener), `useFocusTrap`, `AppShellLayout`, `BottomSheet`, `ConfirmModal`, `QuantityStepper`, `StockBadge`, `CachedThumbnail`, `ProductSelectorCard`, `VariantQuickPickerModal` y `VisualCatalogPicker`.
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio / Nivel C Recomendado)
 - **Web rápida obligatoria:** `pnpm dev` → verificar en DevTools `360×800 px` (Bottom Tab Bar 5 tabs en pulgar, `0` scroll horizontal, logotipo y favicon propios, `DemoBanner` visible al simular `VITE_FORCE_DEMO_MODE=true`) y `1024×768 px` (Navigation Rail de 6 destinos), probando la visualización tanto en **Modo Claro** como activando `html.dark` (**Modo Oscuro**).
