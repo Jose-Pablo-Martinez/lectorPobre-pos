@@ -6,6 +6,17 @@
  */
 import { defineComponent, h } from 'vue';
 import { type RouteRecordRaw, createRouter, createWebHistory } from 'vue-router';
+import { NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
+
+const MODULE_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  '/pos': 'Selector visual y multi-ticket listos para conectarse en la siguiente subfase.',
+  '/inventory': 'Gestión de inventario, variantes, entradas y existencias locales.',
+  '/partners': 'Remisiones en consignación, compras en firme y liquidaciones independientes.',
+  '/sessions': 'Apertura de bazar, cortes de caja, arqueo y archivo histórico de 60 días.',
+  '/csv-sync':
+    'Importa listas de productos y exporta existencias para la tienda web o PDF sin internet.',
+  '/settings': 'Comisiones de pago, datos de transferencia, respaldo local y Modo Demo.',
+};
 
 function createModulePlaceholder(title: string, description: string) {
   return defineComponent({
@@ -27,66 +38,17 @@ function createModulePlaceholder(title: string, description: string) {
   });
 }
 
-export const routes: RouteRecordRaw[] = [
-  {
-    path: '/',
-    redirect: '/pos',
-  },
-  {
-    path: '/pos',
-    name: 'pos',
-    component: createModulePlaceholder(
-      'Punto de venta',
-      'Selector visual y multi-ticket listos para conectarse en la siguiente subfase.',
-    ),
-    meta: { title: 'Punto de venta' },
-  },
-  {
-    path: '/inventory',
-    name: 'inventory',
-    component: createModulePlaceholder(
-      'Catálogo',
-      'Gestión de inventario, variantes, entradas y existencias locales.',
-    ),
-    meta: { title: 'Catálogo' },
-  },
-  {
-    path: '/partners',
-    name: 'partners',
-    component: createModulePlaceholder(
-      'Aliados',
-      'Remisiones en consignación, compras en firme y liquidaciones independientes.',
-    ),
-    meta: { title: 'Aliados' },
-  },
-  {
-    path: '/sessions',
-    name: 'sessions',
-    component: createModulePlaceholder(
-      'Sesiones',
-      'Apertura de bazar, cortes de caja, arqueo y archivo histórico de 60 días.',
-    ),
-    meta: { title: 'Sesiones' },
-  },
-  {
-    path: '/csv-sync',
-    name: 'csv-sync',
-    component: createModulePlaceholder(
-      'Importar y exportar',
-      'Importa listas de productos y exporta existencias para la tienda web o PDF sin internet.',
-    ),
-    meta: { title: 'Importar y exportar' },
-  },
-  {
-    path: '/settings',
-    name: 'settings',
-    component: createModulePlaceholder(
-      'Ajustes',
-      'Comisiones de pago, datos de transferencia, respaldo local y Modo Demo.',
-    ),
-    meta: { title: 'Ajustes' },
-  },
-];
+const moduleRoutes: RouteRecordRaw[] = NAV_DESTINATIONS.map((destination) => ({
+  path: destination.to,
+  name: destination.to.slice(1),
+  component: createModulePlaceholder(
+    destination.label,
+    MODULE_DESCRIPTIONS[destination.to] ?? destination.label,
+  ),
+  meta: { title: destination.label },
+}));
+
+export const routes: RouteRecordRaw[] = [{ path: '/', redirect: '/pos' }, ...moduleRoutes];
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
