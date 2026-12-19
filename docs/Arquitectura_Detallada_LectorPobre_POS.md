@@ -1,6 +1,6 @@
 # Arquitectura Técnica Detallada — `lectorpobre-pos`
 
-> **Versión:** 2.5 (Alineada con BD SQL 3FN v2.5 y ERS v1.5 — Productos Simples/Variantes, Motor de Promociones/Descuentos, Comisiones Configurables, Pago Mixto `ticket_payments`, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `set`/`delta`, Entradas y Puntos de Venta de Terceros)  
+> **Versión:** 2.6 (Alineada con BD SQL 3FN v2.5 y ERS v1.6 — Productos Simples/Variantes, Motor de Promociones/Descuentos, Comisiones Configurables, Pago Mixto `ticket_payments`, Asistentes Offline en Caja, Fondo Inicial/Arqueo, CSV `set`/`delta`, Entradas, Puntos de Venta de Terceros y Reporte PDF de Inventario Completo `RF-39`)  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Patrón arquitectónico:** Arquitectura Modular por Dominio (*Vertical Slices*) + Hexagonal Pragmática (*Ports & Adapters* en fronteras de plataforma)  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) · Contrato web `docs/panelControlImplementacion.md` (`P6.5-C`) en el repositorio `lectorpobre`
@@ -13,7 +13,7 @@
 2. [Patrón Arquitectónico y Regla de Dependencia](#2-patrón-arquitectónico-y-regla-de-dependencia)
 3. [Diagramas de Arquitectura](#3-diagramas-de-arquitectura)
 4. [Componentes del Sistema y Contratos de Puertos](#4-componentes-del-sistema-y-contratos-de-puertos)
-5. [Trazabilidad con el ERS (`RF-01..38`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0138-rnf-0110-rc-0107)
+5. [Trazabilidad con el ERS (`RF-01..39`, `RNF-01..10`, `RC-01..07`)](#5-trazabilidad-con-el-ers-rf-0139-rnf-0110-rc-0107)
 6. [Flujos de Datos Críticos](#6-flujos-de-datos-críticos)
 7. [Seguridad Local, Privacidad en Portafolio Público y Distribución `.apk`](#7-seguridad-local-privacidad-en-portafolio-público-y-distribución-apk)
 8. [Manejo de Errores, Resiliencia y Observabilidad Local](#8-manejo-de-errores-resiliencia-y-observabilidad-local)
@@ -41,7 +41,7 @@
 - **Puente CSV bidireccional (`P6.5-C` v2, modos `set` y `delta`):**
   - **Importación CSV:** Soporta modo `set` (alta automática de productos/variantes `'web_sync'` agrupadas bajo `sanity_id` y actualización de catálogo/stock) y modo `delta` (`+N`/`-N` en plantilla ligera para entradas rápidas o salidas externas, compatible también con `pos_only` por `sku`, con opción de generar Nota de Entrada).
   - **Exportación CSV (`P6.5-C` v2):** Exporta a nivel de variante/unidad vendible en modo `set` **únicamente** registros cuyo producto padre tenga `product_scope = 'web_sync'` y `sanity_id IS NOT NULL`, reflejando los descuentos por envíos a terceros y evitando contaminar el catálogo web con artículos `'pos_only'`.
-- **Entradas cronológicas y Puntos de Venta Terceros (Consignación y Compra en Firme):** Registro independiente de entradas (`inventory_notes` `'entry'`), catálogo de aliados (`partner_locations`, ej. *Casa Esmeralda*), envíos/devoluciones de consignación (`v_partner_consignment_stock`), ventas en firme (`pending` → `paid`), liquidaciones con comisión pactada en `bps`, comprobantes PDF sencillos (`inventoryNotePdfBuilder.ts`) y reporte cronológico fuera de `work_sessions` / `session_cuts`.
+- **Entradas cronológicas, Puntos de Venta Terceros y Reporte PDF de Stock Completo (`RF-28`–`RF-31`, `RF-39`):** Registro independiente de entradas (`inventory_notes` `'entry'`), catálogo de aliados (`partner_locations`, ej. *Casa Esmeralda*), envíos/devoluciones de consignación (`v_partner_consignment_stock`), ventas en firme (`pending` → `paid`), liquidaciones con comisión pactada en `bps`, comprobantes PDF sencillos (`inventoryNotePdfBuilder.ts`), reporte cronológico fuera de `work_sessions` / `session_cuts` y exportación PDF offline de consulta interna con el inventario completo vigente (`web_sync` + `pos_only`, `inventoryStockPdfBuilder.ts`) sin alterar el CSV `P6.5-C`.
 - **Multi-ticket, Pago Mixto, comisiones configurables, asistentes offline de caja, fondo inicial y retención de 2 meses:** Soporta múltiples tickets simultáneos en `'draft'`, cobro contable único o **Pago Mixto (*Split Payment* en `ticket_payments`)** combinando `'cash'` (*Efectivo*), `'transfer'` (*Transferencia*) y `'terminal'` (*Terminal (Tarjeta)*, configurable en `payment_methods` como `% bps + cuota fija + IVA`, con **5 % / 500 bps** plano por defecto y snapshots congelados por tramo), asistentes táctiles offline en cobro (calculadora de cambio, tarjeta/QR offline de transferencia y copiar monto para apps externas sin pasarela ni PCI), **fondo inicial de caja y arqueo opcional** al corte (`opening_cash_float_cents`, `expected_physical_cash_cents`, `counted_physical_cash_cents`, `cash_discrepancy_cents`) manteniendo `physical_cash_gross_cents` estrictamente para tramos de ventas en efectivo, cálculo de **Ingreso Bruto**, **Utilidad Bruta antes de comisión** *(opcional)* y **Ganancia Neta** (`net_profit_cents` usando `unit_cost_cents_snapshot`), retención histórica mínima de **2 meses** (`60 días`) y exportación de **ticket PDF sencillo** (sin impresión térmica).
 - **Operación local sin roles ni login:** No existe autenticación ni control de roles; el respaldo de BD se ejecuta con **un solo botón**.
 
@@ -72,7 +72,7 @@ Se adopta una arquitectura **Modular por Dominio (*Vertical Slices*)** combinada
 flowchart TB
     subgraph UI["Capa de Presentacion (Vue 3 + Tailwind CSS — Touch-First / IHC)"]
         M1["pos (Multi-ticket, selector visual, promos y asistentes de cobro)"]
-        M2["inventory (Alta manual, Promos, Entradas, Kardex y Stock disponible)"]
+        M2["inventory (Alta manual, Promos, Entradas, Kardex, Stock disponible y PDF de stock)"]
         M3["partners (Aliados: Consignacion, Compra en firme, Liquidaciones y PDFs)"]
         M4["sessions (Sesiones, Fondo inicial/Arqueo, Corte y Memoria 2 meses)"]
         M5["csv-sync (Importacion set/delta + Export P6.5-C)"]
@@ -161,8 +161,10 @@ flowchart LR
   - `cutCalculator.ts`: Agrega tramos de `ticket_payments` de tickets `'confirmed'` por método de pago (`COUNT(DISTINCT ticket_id)` sin duplicar tickets mixtos) calculando `physical_cash_gross_cents` (solo tramos `'cash'`, excluyendo `'transfer'`, `'terminal'` y fondo inicial), `expected_physical_cash_cents` (`opening_cash_float_cents + physical_cash_gross_cents`), `cash_discrepancy_cents`, `total_all_methods_gross_cents` (**Ingreso Bruto**), `total_discount_cents`, `gross_profit_before_fees_cents` (**Utilidad Bruta**, opcional), `total_commission_cents` (suma de comisiones redondeadas por tramo/ticket confirmado), `net_after_commission_cents` y `net_profit_cents` (**Ganancia Neta**).
   - `partnerCalculator.ts`: Calcula en centavos MXN el resumen de liquidaciones de consignación (`gross_sales_cents`, `partner_commission_cents` en `bps`, `net_payout_cents`, `total_production_cost_cents`, `net_profit_cents`), totales de compra en firme y validación de saldo restante (`current_consignment_stock`).
   - `csvCodec.ts`: Parser y serializador RFC 4180 sobre **PapaParse** con remoción de UTF-8 BOM (`\xEF\xBB\xBF`), soporte `,`/`;`, sanitización anti-*CSV Formula Injection*, detección de altas automáticas (`web_sync` en modo `set`) + modo `delta` (`+N`/`-N` en plantilla ligera) y validación de límites `P6.5-C` v2 (`<= 1 MB`, `<= 2,000` filas, `<= 15` columnas).
+  - `pdfPrimitives.ts` + `pdfDocumentLayout.ts`: Primitivas puras `%PDF-1.4` y maquetación común compartidas por todos los generadores PDF (`< 1 %` CPD).
   - `ticketPdfBuilder.ts`: Constructor puro de documento **PDF sencillo** para tickets de venta (folio, fecha/hora ISO local, ítems, desglose de promociones/descuentos, total y método de pago) sin depender del DOM ni de impresión térmica.
-  - `inventoryNotePdfBuilder.ts`: Constructor puro de documento **PDF sencillo** offline para Notas de Entrada (`ENT-`), Remisión/Consignación (`REM-`), Compra en Firme, Devolución de Tercero y Comprobante de Liquidación (`LIQ-`), compartiendo primitivas PDF con `ticketPdfBuilder.ts` para evitar duplicación.
+  - `inventoryNotePdfBuilder.ts`: Constructor puro de documento **PDF sencillo** offline para Notas de Entrada (`ENT-`), Remisión/Consignación (`REM-`), Compra en Firme, Devolución de Tercero y Comprobante de Liquidación (`LIQ-`), reutilizando `pdfPrimitives.ts` y `pdfDocumentLayout.ts`.
+  - `inventoryStockPdfBuilder.ts`: Constructor puro de **PDF sencillo** offline del inventario completo actual (`web_sync` + `pos_only`, con nombres legibles, variantes, categoría, SKU, semáforo de stock, totales y costos opcionales — `RF-39`), reutilizando `pdfPrimitives.ts` y `pdfDocumentLayout.ts` sin alterar `P6.5-C`.
 
 ### 4.4 Contratos Exactos de Puertos (`src/core/ports/`)
 
@@ -250,13 +252,14 @@ export interface IPreferencesAdapter {
 
 ---
 
-## 5. Trazabilidad con el ERS (`RF-01..38`, `RNF-01..10`, `RC-01..07`)
+## 5. Trazabilidad con el ERS (`RF-01..39`, `RNF-01..10`, `RC-01..07`)
 
 La especificación formal y criterios de aceptación de cada identificador residen en [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (y su edición PDF [`ERS_LectorPobre_POS.pdf`](ERS_LectorPobre_POS.pdf)). Esta tabla vincula cada grupo de requisitos con los componentes arquitectónicos que lo implementan:
 
 | Rango ERS | Dominio Funcional / Técnico | Componentes / Tablas / Servicios Responsables |
 |---|---|---|
 | `RF-01` – `RF-02`, `RF-05` | Alta manual 1 a 1 (`pos_only` por defecto, simple o con variantes), edición con limpieza automática de subcategorías (3 triggers), ajuste kardex por variante, imagen optimizada con herencia y semáforo de stock | `inventory`, `ProductRepository`, `InventoryRepository`, `products`, `product_variants`, `variant_attributes`, `inventory_movements`, `stockRules.ts` |
+| `RF-39` | Reporte PDF offline de inventario completo actual (`web_sync` + `pos_only`) para consulta interna con filtros activos y costos opcionales | `inventory`, `catalogStore`, `inventoryStockPdfBuilder.ts`, `pdfPrimitives.ts`, `pdfDocumentLayout.ts`, `IFileTransferAdapter` |
 | `RF-03` – `RF-04` | Importación CSV v2 (`set` web y ajuste rápido `delta`) y exportación CSV `P6.5-C` v2 exclusiva de productos web | `csv-sync`, `SyncRepository`, `csvCodec.ts`, `products`, `product_variants`, `sync_logs` |
 | `RF-28` – `RF-31` | Notas cronológicas de entrada, catálogo de terceros (consignación y compra en firme), saldo vivo, liquidaciones con comisión, PDFs y reporte independiente | `inventory`, `partners`, `partnersStore`, `InventoryNoteRepository`, `PartnerRepository`, `partnerCalculator.ts`, `inventoryNotePdfBuilder.ts`, `partner_locations`, `inventory_notes`, `partner_settlements`, `v_partner_consignment_stock` |
 | `RF-32` – `RF-34` | Motor local de promociones/ofertas (`bundle_price`, `buy_x_get_y`, `percent_off`, `fixed_amount_off`, `combo`), descuentos de la casa y cortesías `100 %` congelados en ticket, PDF y corte | `pos`, `promotionsStore`, `promotionEngine.ts`, `PromotionRepository`, `promotions`, `promotion_targets`, `ticket_discounts` |
@@ -489,4 +492,4 @@ El paso futuro a aplicación de escritorio (Windows/macOS/Linux) **no requiere r
 
 ---
 
-*Última actualización: Diciembre 2026 · Arquitectura Detallada v2.5 para `lectorpobre-pos` (alineada con BD 3FN v2.5 y ERS v1.5).*
+*Última actualización: Diciembre 2026 · Arquitectura Detallada v2.6 para `lectorpobre-pos` (alineada con BD 3FN v2.5 y ERS v1.6).*

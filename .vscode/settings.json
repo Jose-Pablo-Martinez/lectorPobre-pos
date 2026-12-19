@@ -12,5 +12,9 @@
     "**/META-INF/maven/**",
     "**/android/**"
   ],
-  "java.errors.incompleteClasspath.severity": "ignore"
+  "java.errors.incompleteClasspath.severity": "ignore",
+  "gradle.autoDetect": "off",
+  "gradle.nestedProjects": false,
+  "java.gradle.buildServer.enabled": "off",
+  "java.gradle.buildServer.openBuildOutput": "neverOpen"
 }

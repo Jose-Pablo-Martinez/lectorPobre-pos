@@ -1,7 +1,7 @@
 # Plan de Implementación Paso a Paso — `lectorpobre-pos` (v1.5)
 
 > **Versión:** 1.5 · **Fecha:** 2026-12-15  
-> **Alineado con:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (`v1.5`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) (`v2.5`) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) (`v2.5`) · [`DEVELOPMENT_GUIDELINES.md`](DEVELOPMENT_GUIDELINES.md) (`v1.4`) · `.agents/`  
+> **Alineado con:** [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) (`v1.6`) · [`Planificacion_BaseDatos_SQL_LectorPobre_POS.md`](Planificacion_BaseDatos_SQL_LectorPobre_POS.md) (`v2.5`) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) (`v2.6`) · [`VyV_LectorPobre_POS.md`](VyV_LectorPobre_POS.md) (`v2.6`) · [`DEVELOPMENT_GUIDELINES.md`](DEVELOPMENT_GUIDELINES.md) (`v1.4`) · `.agents/`  
 > **Audiencia:** Desarrollador principal y agentes de codificación IA (Hydrogen, Neon, etc.).  
 > **Principio rector:** **Infraestructura GitHub/CI/Releases/SonarCloud primero → scaffolding, scripts automáticos y docs → entorno Android `.apk` → desarrollo POS Mobile-First + Tableta hasta `.apk` productivo → Modo Demo Web y hosting al final.**
 
@@ -696,7 +696,7 @@ Crea o completa dentro del repositorio antes de programar lógica:
 ### 3.1 Núcleo de Dominio Puro, Contratos de Puertos y Fábricas de Pruebas (`src/core/`, `tests/factories/`)
 
 - **Rama sugerida:** `feat/core-domain-ports`
-- **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-13`, `RF-16`, `RF-19`, `RF-20`, `RF-28`, `RF-29`, `RF-30`, `RF-32`, `RF-33`, `RF-34`, `RF-35`, `RF-36`, `RF-37`, `RF-38`, `RNF-05`, `RNF-06`, `RNF-08`, `RNF-10`
+- **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-05`, `RF-06`, `RF-13`, `RF-16`, `RF-19`, `RF-20`, `RF-28`, `RF-29`, `RF-30`, `RF-32`, `RF-33`, `RF-34`, `RF-35`, `RF-36`, `RF-37`, `RF-38`, `RF-39`, `RNF-05`, `RNF-06`, `RNF-08`, `RNF-10`
 
 #### Archivos a crear
 1. **Modelos y errores en `src/core/domain/`:**
@@ -723,10 +723,10 @@ Crea o completa dentro del repositorio antes de programar lógica:
    - `partnerCalculator.ts`: cálculo de liquidaciones de consignación en centavos MXN (`gross_sales_cents`, `partner_commission_cents` en `bps`, `net_payout_cents`, `total_production_cost_cents`, `net_profit_cents`) y totales referenciales de remisión/compra en firme.
    - `textNormalizer.ts`: normalización sin acentos + tokenización conjuntiva compartida para catálogo y búsqueda (`normalizeText`, `matchesSearchTokens`), sin regexes ReDoS (`S5852`).
    - `csvCodec.ts`: parser/serializador RFC 4180 sobre `PapaParse`: remoción BOM (`\xEF\xBB\xBF`), rechazo binario `\x00`, límites `<= 1 MB`, `<= 2,000` filas, `<= 15` columnas, cabeceras `P6.5-C` v2 (`sanity_id,variant_key,sku,slug,stock,precio,activo,updated_at,motivo`), modo `set` (agrupación de variantes nuevas bajo `sanity_id` padre) + modo `delta` (plantilla ligera `(sku | sanity_id + variant_key),delta,motivo` para `web_sync` y `pos_only`), y saneamiento ante `=`, `+`, `-`, `@`, `\t`, `\r` prefijando `'` (anti-*CSV Formula Injection*).
-   - `pdfPrimitives.ts` + `ticketPdfBuilder.ts` + `inventoryNotePdfBuilder.ts`: constructor puro de PDFs sencillos (`%PDF-`) compartiendo primitivas comunes (`< 1 %` CPD) para **tickets de venta** (incluyendo desglose de promociones, descuentos de la casa y cortesías), **Notas de Entrada (`ENT-`)**, **Remisiones/Consignación/Compra en Firme/Devolución (`REM-`)** y **Liquidaciones (`LIQ-`)** sin depender del DOM ni impresión térmica.
+   - `pdfPrimitives.ts` + `pdfDocumentLayout.ts` + `ticketPdfBuilder.ts` + `inventoryNotePdfBuilder.ts` + `inventoryStockPdfBuilder.ts` *(el reporte de stock completo `RF-39` se integra en la subfase `3.5` de Inventario)*: constructor puro de PDFs sencillos (`%PDF-`) compartiendo primitivas comunes (`< 1 %` CPD) para **tickets de venta** (incluyendo desglose de promociones, descuentos de la casa y cortesías), **Notas de Entrada (`ENT-`)**, **Remisiones/Consignación/Compra en Firme/Devolución (`REM-`)**, **Liquidaciones (`LIQ-`)** y **Reporte de Inventario Completo (`RF-39`)** sin depender del DOM ni impresión térmica.
 4. **Fábricas tipadas en `tests/factories/` y pruebas unitarias:**
    - `ticketFactory.ts` (`makeTicket`, `makeTicketItem`, `makeTicketPayment`, `makeTicketDiscount`), `promotionFactory.ts` (`makePromotion`, `makePromotionTarget`), `sessionFactory.ts` (`makeWorkSession`), `partnerFactory.ts` (`makePartnerLocation`, `makeInventoryNote`, `makePartnerSettlement`).
-   - `tests/unit/core/`: `money.spec.ts`, `cutCalculator.spec.ts`, `promotionEngine.spec.ts` (**`UT-PROMO-01`..`UT-PROMO-06`**), `partnerCalculator.spec.ts`, `stockRules.spec.ts`, `textNormalizer.spec.ts`, `ticketPdfBuilder.spec.ts`, `inventoryNotePdfBuilder.spec.ts` cubriendo **`UT-DOM-01`..`UT-DOM-11`**.
+   - `tests/unit/core/`: `money.spec.ts`, `cutCalculator.spec.ts`, `promotionEngine.spec.ts` (**`UT-PROMO-01`..`UT-PROMO-06`**), `partnerCalculator.spec.ts`, `stockRules.spec.ts`, `textNormalizer.spec.ts`, `ticketPdfBuilder.spec.ts`, `inventoryNotePdfBuilder.spec.ts`, `inventoryStockPdfBuilder.spec.ts` cubriendo **`UT-DOM-01`..`UT-DOM-12`**.
    - `tests/unit/csv/`: `csvCodec.spec.ts` cubriendo **`UT-CSV-01`..`UT-CSV-07`** y **`SEC-05`**.
 
 #### Definition of Done (`3.1`)
@@ -790,7 +790,7 @@ Crea o completa dentro del repositorio antes de programar lógica:
 2. **Router (`src/router/index.ts`):** rutas `/pos`, `/inventory`, `/partners`, `/sessions`, `/csv-sync`, `/settings` y manejador del botón físico/gesto *Atrás* de Android vía `@capacitor/app` (en `src/platform/capacitor/`).
 3. **Utilidades (`src/shared/utils/`):** `formatMoney.ts`, `formatDate.ts`.
 4. **Componentes reutilizables en `src/shared/components/` (Vue 3.5 nativo: *Reactive Props Destructure*, `defineModel`, `useTemplateRef`, `useId`, cero `v-html`, cero emojis, solo `@lucide/vue`):**
-   - `AppShellLayout.vue`: layout adaptativo Material Design 3 — *Bottom Tab Bar* con 5 destinos principales (`< 768 px`, Zona del Pulgar: `POS`, `Inventario` [con sub-tabs *Catálogo* | *Promos* | *Entradas* | *Aliados*], `Sesiones`, `CSV`, `Ajustes`) ↔ *Navigation Rail* lateral (`768–1279 px` tableta con acceso directo a `/partners`), integrando `DemoBanner.vue` arriba con `env(safe-area-inset-top)`.
+   - `AppShellLayout.vue`: layout adaptativo Material Design 3 por ancho **y** alto (`useViewportLayout`, sin bloquear orientación según `WCAG 2.2 AA 1.3.4`) — *Bottom Tab Bar* fija con 5 destinos principales en celular vertical (Zona del Pulgar, no ocultable: `POS`, `Inventario` [con sub-tabs *Catálogo* | *Promos* | *Entradas* | *Aliados*], `Sesiones`, `CSV`, `Ajustes`), menú colapsable `AppNavDrawer.vue` con scroll interno en celular horizontal (`height <= 500 px`), y *Navigation Rail* lateral colapsable opcional en tableta XPPen (`768–1279 px`, acceso directo a `/partners`), integrando `DemoBanner.vue` arriba con `env(safe-area-inset-top)` y micro-interacciones rápidas POS (`100–220 ms`, `prefers-reduced-motion`, cero skeletons sobre SQLite local).
    - `TouchButton.vue`: mínimo **`48×48 px`** (`min-h-12 min-w-12`) y variante `cta` **`>= 56 px`** (`min-h-14`).
    - `BottomSheet.vue`: `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, *focus trap*, cierre con `Escape`, retorno de foco y botón explícito de cierre (`WCAG 2.2 2.5.7`).
    - `ConfirmModal.vue`: modal reutilizable para acciones destructivas (`RC-03`) con confirmación simple o doble confirmación explícita.
@@ -831,20 +831,21 @@ Crea o completa dentro del repositorio antes de programar lógica:
 
 ---
 
-### 3.5 Módulo Inventario, Variantes y Notas de Entrada (`src/modules/inventory/`)
+### 3.5 Módulo Inventario, Variantes, Notas de Entrada y Reporte PDF de Stock (`src/modules/inventory/`)
 
 - **Rama sugerida:** `feat/inventory-variants`
-- **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`, `RF-06`, `RF-28`, `RNF-02`, `RNF-03`
+- **Requisitos cubiertos:** `RF-01`, `RF-02`, `RF-05`, `RF-06`, `RF-28`, `RF-39`, `RNF-02`, `RNF-03`
 
 #### Archivos a crear
-- `InventoryView.vue` (con navegación interna en móvil a *Catálogo* | *Promos* | *Entradas* | *Aliados*) y `InventoryFiltersBar.vue`: búsqueda difusa local (nombre padre, etiqueta/atributos de variante, SKU, palabras clave) + filtros `AND` por categoría/subcategorías y estado de stock.
+- `src/core/services/inventoryStockPdfBuilder.ts` (reutilizando `pdfPrimitives.ts` y `pdfDocumentLayout.ts` con `< 1 %` CPD) + `tests/unit/core/inventoryStockPdfBuilder.spec.ts` (**`UT-DOM-12`**): genera el PDF offline de consulta interna con el inventario completo vigente (`web_sync` + `pos_only`), filtros aplicados, semáforo, totales y conmutador opcional de costos, sin alterar `P6.5-C` (`RF-04`).
+- `InventoryView.vue` (con navegación interna en móvil a *Catálogo* | *Promos* | *Entradas* | *Aliados*, más botón táctil `"Exportar stock PDF"` para descargar/compartir el listado completo o filtrado vía `inventoryStockPdfBuilder.ts` + `IFileTransferAdapter.saveAndShareBinary`) y `InventoryFiltersBar.vue`: búsqueda difusa local (nombre padre, etiqueta/atributos de variante, SKU, palabras clave) + filtros `AND` por categoría/subcategorías y estado de stock.
 - `ProductFormSheet.vue`: formulario Touch-First para **alta manual 1 a 1 (`pos_only` por defecto)** y edición; conmutador *Producto simple* (crea/edita variante implícita `is_default = 1`) vs *Producto con variantes* (`product_variants` + `variant_attributes`, precio, `cost_cents`, SKU opcional y miniatura propia o heredada del padre); limpia subcategorías si cambia `category_id` (coherente con trigger SQLite).
 - `StockAdjustModal.vue`: ajustes positivos/negativos (`restock` vs `manual_adjust`) por `variant_id` con motivo obligatorio.
 - `KardexHistoryDrawer.vue`: historial cronológico de `inventory_movements` por variante (`stock_before` → `stock_after`, `movement_type`, fecha ISO local).
 - `InventoryEntrySheet.vue` e `InventoryNotesReportView.vue`: captura agrupada de **Notas de Entrada** (`ENT-`, fecha/hora exacta, selector visual táctil multi-variante), consulta cronológica filtrable por fechas y generación/compartición de **PDF sencillo de Nota de Entrada** vía `inventoryNotePdfBuilder.ts`.
 
 #### Pruebas y DoD (`3.5`)
-- Verificar `IT-DB-07` y `IT-DB-12` integrados con UI/store: alta `pos_only`, creación implícita `is_default = 1`, ajuste con Kardex, nota agrupada `ENT-` con PDF válido y no duplicación de archivo cuando variante hereda miniatura padre (`RNF-03`).
+- Verificar `UT-DOM-12` (`RF-39`), `IT-DB-07` y `IT-DB-12` integrados con UI/store: alta `pos_only`, creación implícita `is_default = 1`, ajuste con Kardex, nota agrupada `ENT-` con PDF válido, reporte PDF completo de stock (`web_sync + pos_only`) y no duplicación de archivo cuando variante hereda miniatura padre (`RNF-03`).
 
 ---
 
@@ -916,11 +917,11 @@ Crea o completa dentro del repositorio antes de programar lógica:
      - `ST-04`: importación CSV v2 *Dry-Run* (`set` + `delta`) y exportación `P6.5-C` v2 (`1024×768`).
      - `ST-05`: cancelación devolviendo stock + corte físico vs terminal 5 % + verificación de `DemoBanner` (`360×800`).
      - `ST-06`: historial de sesiones (retención 60 días) + generación PDF + purga manual (`1024×768`).
-     - `ST-07`: nota de entrada, envío a tercero (*Casa Esmeralda*), liquidación, reporte cronológico y PDF (`1024×768`).
+     - `ST-07`: nota de entrada, exportación PDF de inventario completo (`RF-39`), envío a tercero (*Casa Esmeralda*), liquidación, reporte cronológico y PDF (`1024×768`).
      - `ST-08`: promoción automática (`3x$50` / `2x1`), descuento manual de la casa / cortesía `100 %`, Pago Mixto (`Efectivo` + `Transferencia`/`Terminal`) + asistentes en caja + PDF con desglose y corte exacto (`360×800` y `1024×768`).
    - En `.github/workflows/ci.yml`, verificar que `e2e-smoke` pasa en `ubuntu-24.04` en `< 10` minutos.
 2. **Validación UAT en Hardware Real (`UAT-01`..`UAT-10`, smartphone Android y tableta en Modo Avión real):**
-   - Compilar e instalar `.apk` por USB (`adb install -r ...`) y probar físicamente: venta simple en 1 toque, variante en `<= 3` toques, cierre forzado de app conservando borradores `'draft'` (`RNF-09`), respuesta háptica, Pago Mixto, asistentes offline en caja (calculadora de cambio, QR transferencia offline, copiar monto hacia app NFC externa), fondo inicial y arqueo, *Android Share* de PDFs (ticket, nota de entrada y remisión *Casa Esmeralda*) y CSV `P6.5-C` (`set` + `delta`), respaldo/restauración `.db`, contraste bajo luz exterior (`>= 4.5:1`), consumo de RAM `<= 150 MB` y SQLite `< 20 MB`.
+   - Compilar e instalar `.apk` por USB (`adb install -r ...`) y probar físicamente: venta simple en 1 toque, variante en `<= 3` toques, cierre forzado de app conservando borradores `'draft'` (`RNF-09`), respuesta háptica, Pago Mixto, asistentes offline en caja (calculadora de cambio, QR transferencia offline, copiar monto hacia app NFC externa), fondo inicial y arqueo, *Android Share* de PDFs (ticket, reporte de inventario completo `RF-39`, nota de entrada y remisión *Casa Esmeralda*) y CSV `P6.5-C` (`set` + `delta`), respaldo/restauración `.db`, contraste bajo luz exterior (`>= 4.5:1`), consumo de RAM `<= 150 MB` y SQLite `< 20 MB`.
    - Probar actualización instalando un segundo `.apk` firmado con la **misma `.keystore`** comprobando conservación íntegra de datos SQLite.
 3. **Liberación oficial del primer release `.apk` (`v0.1.0` MVP / `v1.0.0` Consolidada):**
    - Actualizar `CHANGELOG.md` con los cambios de la versión y enlaces de comparación.

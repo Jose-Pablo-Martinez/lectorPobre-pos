@@ -1,0 +1,222 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, ref } from 'vue';
+import type { IAppLifecycleAdapter, IPreferencesAdapter } from '@/core/ports';
+import { useFocusTrap } from '@/shared/composables/useFocusTrap';
+import {
+  clearOverlayStack,
+  closeTopOverlay,
+  registerOverlayCloser,
+  unregisterOverlayCloser,
+} from '@/shared/composables/useModalStack';
+import { THEME_PREF_KEY, resetThemeState, useTheme } from '@/shared/composables/useTheme';
+import { clearToasts, dismissToast, showToast, useToast } from '@/shared/composables/useToast';
+import { classifyViewport, useViewportLayout } from '@/shared/composables/useViewportLayout';
+
+function createPrefs(initial: Record<string, string> = {}): IPreferencesAdapter {
+  const data = new Map(Object.entries(initial));
+  return {
+    get: (key) => Promise.resolve(data.get(key) ?? null),
+    set: (key, value) => {
+      data.set(key, value);
+      return Promise.resolve();
+    },
+    remove: (key) => {
+      data.delete(key);
+      return Promise.resolve();
+    },
+  };
+}
+
+describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
+  afterEach(() => {
+    resetThemeState();
+    clearToasts();
+    clearOverlayStack();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    document.body.replaceChildren();
+  });
+
+  it('useTheme inicia en light, persiste dark/system, sincroniza barra de estado y limpia listener', async () => {
+    let mediaHandler: ((event: MediaQueryListEvent) => void) | null = null;
+    const removeListener = vi.fn();
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: (_type: string, cb: (event: MediaQueryListEvent) => void) => {
+          mediaHandler = cb;
+        },
+        removeEventListener: removeListener,
+      }),
+    );
+
+    const preferences = createPrefs({ [THEME_PREF_KEY]: 'dark' });
+    const appLifecycle: IAppLifecycleAdapter = {
+      onBackButton: () => Promise.resolve(() => undefined),
+      setStatusBarTheme: vi.fn().mockResolvedValue(undefined),
+    };
+
+    const scope = effectScope();
+    await scope.run(async () => {
+      const { themePreference, resolvedTheme, isDark, initTheme, setTheme, toggleLightDark } =
+        useTheme({ preferences, appLifecycle });
+      await initTheme();
+      expect(themePreference.value).toBe('dark');
+      expect(isDark.value).toBe(true);
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+      expect(appLifecycle.setStatusBarTheme).toHaveBeenCalledWith('dark');
+
+      await toggleLightDark();
+      expect(resolvedTheme.value).toBe('light');
+      expect(await preferences.get(THEME_PREF_KEY)).toBe('light');
+
+      await setTheme('system');
+      expect(resolvedTheme.value).toBe('dark');
+      expect(mediaHandler).not.toBeNull();
+      mediaHandler!({ matches: false } as MediaQueryListEvent);
+      expect(resolvedTheme.value).toBe('light');
+    });
+    scope.stop();
+    expect(removeListener).toHaveBeenCalledOnce();
+
+    // Respaldo seguro cuando no hay matchMedia ni preferencias inyectadas
+    vi.stubGlobal('matchMedia', undefined);
+    const bareTheme = useTheme();
+    await bareTheme.initTheme();
+    await bareTheme.setTheme('system');
+    expect(bareTheme.resolvedTheme.value).toBe('light');
+  });
+
+  it('useFocusTrap cicla Tab/Shift+Tab, cierra con Escape y restaura foco previo', async () => {
+    const trigger = document.createElement('button');
+    document.body.append(trigger);
+    trigger.focus();
+
+    const container = document.createElement('div');
+    container.tabIndex = -1;
+    const first = document.createElement('button');
+    const last = document.createElement('button');
+    container.append(first, last);
+    document.body.append(container);
+
+    const containerRef = ref<HTMLElement | null>(container);
+    const isOpen = ref(false);
+    const onEscape = vi.fn(() => {
+      isOpen.value = false;
+    });
+
+    const scope = effectScope();
+    scope.run(() => {
+      useFocusTrap(containerRef, isOpen, onEscape);
+    });
+
+    // Ignora teclas cuando el diálogo está cerrado
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(onEscape).not.toHaveBeenCalled();
+
+    isOpen.value = true;
+    await nextTick();
+    await nextTick();
+    expect(document.activeElement).toBe(first);
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    last.focus();
+    const tabForward = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true });
+    document.dispatchEvent(tabForward);
+    expect(document.activeElement).toBe(first);
+
+    const tabBack = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, cancelable: true });
+    document.dispatchEvent(tabBack);
+    expect(document.activeElement).toBe(last);
+
+    const esc = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    document.dispatchEvent(esc);
+    expect(onEscape).toHaveBeenCalledOnce();
+    await nextTick();
+    expect(document.activeElement).toBe(trigger);
+
+    // Contenedor sin elementos enfocables mantiene el foco en el propio diálogo
+    const emptyBox = document.createElement('div');
+    emptyBox.tabIndex = -1;
+    document.body.append(emptyBox);
+    containerRef.value = emptyBox;
+    isOpen.value = true;
+    await nextTick();
+    await nextTick();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', cancelable: true }));
+    expect(document.activeElement).toBe(emptyBox);
+
+    scope.stop();
+  });
+
+  it('useToast limita cola a 3 elementos, cierra por temporizador y limpia en onScopeDispose', () => {
+    vi.useFakeTimers();
+    const scope = effectScope();
+    scope.run(() => {
+      const { toasts } = useToast(true);
+      const firstId = showToast('Uno', 'info', 1000);
+      showToast('Dos', 'success', 2000);
+      showToast('Tres', 'warning', 2000);
+      showToast('Cuatro', 'error', 0);
+      expect(toasts.value).toHaveLength(3);
+      expect(toasts.value.some((item) => item.id === firstId)).toBe(false);
+
+      vi.advanceTimersByTime(2000);
+      expect(toasts.value).toHaveLength(1);
+      expect(toasts.value[0]?.message).toBe('Cuatro');
+      dismissToast(toasts.value[0]!.id);
+      expect(toasts.value).toHaveLength(0);
+      showToast('Pendiente', 'info', 5000);
+    });
+    scope.stop();
+    expect(useToast().toasts.value).toHaveLength(0);
+  });
+
+  it('useModalStack cierra en orden LIFO y tolera pila vacía o desregistro', () => {
+    const order: string[] = [];
+    const idA = registerOverlayCloser(() => order.push('A'));
+    const idB = registerOverlayCloser(() => order.push('B'));
+    unregisterOverlayCloser(idA);
+    expect(closeTopOverlay()).toBe(true);
+    expect(order).toEqual(['B']);
+    expect(closeTopOverlay()).toBe(false);
+    expect(idB).toBeGreaterThan(idA);
+  });
+
+  it('useViewportLayout clasifica celular vertical, horizontal compacto y tableta y limpia resize', () => {
+    expect(classifyViewport(360, 800)).toBe('phone-portrait');
+    expect(classifyViewport(800, 360)).toBe('compact-height');
+    expect(classifyViewport(1024, 768)).toBe('tablet-desktop');
+
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const setSize = (width: number, height: number): void => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    try {
+      setSize(360, 800);
+      const scope = effectScope();
+      let api: ReturnType<typeof useViewportLayout>;
+      scope.run(() => {
+        api = useViewportLayout();
+      });
+      expect(api!.isPhonePortrait.value).toBe(true);
+
+      setSize(800, 360);
+      expect(api!.isCompactHeight.value).toBe(true);
+
+      setSize(1024, 768);
+      expect(api!.isTabletDesktop.value).toBe(true);
+
+      scope.stop();
+      setSize(360, 800);
+      expect(api!.isTabletDesktop.value).toBe(true);
+    } finally {
+      setSize(originalWidth, originalHeight);
+    }
+  });
+});

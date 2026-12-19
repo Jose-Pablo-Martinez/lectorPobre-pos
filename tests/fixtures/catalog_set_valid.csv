@@ -1,0 +1,9 @@
+
+sanity_id,variant_key,sku,slug,nombre,variante,atributos,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave
+san-drg-01,vk-ch-nrm,LP-DRG-CH,llavero-dragon,"Llavero Dragón, edición bazar",Chico · Normal,Tamaño=Chico|Acabado=Normal,Llaveros,acrilico|fantasia,12,85.00,true,https://cdn.sanity.io/dragon-parent.jpg,,dragon|llavero
+san-drg-01,vk-ch-hol,LP-DRG-CHH,llavero-dragon,"Llavero Dragón, edición bazar",Chico · Holográfico,Tamaño=Chico|Acabado=Holográfico,Llaveros,acrilico|fantasia,8,95.00,true,https://cdn.sanity.io/dragon-parent.jpg,https://cdn.sanity.io/dragon-parent.jpg,dragon|holo
+san-drg-01,vk-gr-nrm,LP-DRG-GR,llavero-dragon,"Llavero Dragón, edición bazar",Grande · Normal,Tamaño=Grande|Acabado=Normal,Llaveros,acrilico|fantasia,5,110.00,true,https://cdn.sanity.io/dragon-parent.jpg,,dragon
+san-drg-01,vk-gr-hol,LP-DRG-GRH,llavero-dragon,"Llavero Dragón, edición bazar",Grande · Holográfico,Tamaño=Grande|Acabado=Holográfico,Llaveros,acrilico|fantasia,4,130.00,true,https://cdn.sanity.io/dragon-parent.jpg,https://cdn.sanity.io/dragon-holo-var.jpg,dragon|edicion
+san-stk-01,vk-stk-1,LP-STK-GAT,sticker-gato-cosmico,Sticker Gato Cósmico,Holográfico,Acabado=Holográfico,Stickers,vinil|kawaii,20,25.00,true,https://cdn.sanity.io/gato.jpg,,gato|michi
+san-pin-01,,LP-PIN-LCH,pin-mascara-lucha,Pin Máscara Lucha Libre,,Material=Esmaltado,Pines,lucha-libre,15,90.00,true,https://cdn.sanity.io/pin.jpg,,lucha|pin
+,vk-err,,sin-id,Producto sin Sanity,,,Stickers,,5,20.00,true,,,

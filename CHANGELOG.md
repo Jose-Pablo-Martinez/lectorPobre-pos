@@ -31,6 +31,25 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 - Validación explícita en `setup-env.mjs` para rechazar claves privadas o tokens en `.env.example` (`SEC-01`), prohibición de `v-html` en ESLint (`RNF-05`) y aislamiento de `better-sqlite3` fuera del bundle cliente en `vite.config.ts`.
 - **Endurecimiento nativo Android (`SEC-01` / SQLite WAL):** deshabilitado `allowBackup` y `fullBackupContent` en `AndroidManifest.xml` junto a `data_extraction_rules.xml` y `usesCleartextTraffic="false"` (protegiendo SQLite WAL, datos `transfer_*` y QR local), configurado `file_paths.xml` (`cache-path` + `files-path`), firma condicional en `android/app/build.gradle` (`android/keystore.properties` ignorado en Git) y reglas `LF`/`+x` en `android/gradlew` sin permisos invasivos (`NFC`, `READ_MEDIA_IMAGES` ni almacenamiento externo).
 
+### Fase 3 — Cimientos Técnicos y Shell Adaptativo (Subfases 3.1–3.6)
+
+#### Agregado
+
+- **Subfase 3.1 — Dominio puro, puertos y motores financieros/promociones (`src/core/`):** entidades inmutables, 19 códigos cerrados `AppErrorCode`, 4 puertos hexagonales (`IDatabaseAdapter`, `IFileTransferAdapter`, `IDeviceFeedbackAdapter`, `IPreferencesAdapter`), aritmética entera en centavos MXN con comisiones `bps + cuota fija + IVA` y Pago Mixto (`RF-35`, `RF-38`), reglas de stock y reservas multi-ticket, calculadora de cortes/arqueo (`RF-19`, `RF-20`, `RF-37`), liquidaciones de aliados (`RF-28`–`RF-31`), normalización de búsqueda y motor local de promociones (`RF-32`–`RF-34`).
+- **Subfase 3.2 — Codec CSV `P6.5-C` v2 y constructores PDF puros (`src/core/services/`):** importación CSV UTF-8 con modos `set` y `delta` + *Dry-Run* obligatorio (`RF-03`), exportación `P6.5-C` v2 exclusiva de variantes `web_sync` con saneamiento anti-*CSV Formula Injection* (`RF-04`), constructores PDF puros para tickets y notas de inventario/aliados sin librerías pesadas y especificación documental `RF-39` (exportación PDF de stock actual).
+- **Subfase 3.3–3.4 — Persistencia SQLite 3FN, repositorios ACID y `PT-01` (`src/database/`):** migración `001_initial_schema.sql` (25 tablas 3FN, 3 vistas `v_variant_available_stock`, `v_ticket_totals`, `v_partner_consignment_stock` y 3 triggers), `migrationRunner.ts`, 9 repositorios parametrizados (catálogo/Kardex, tickets/promociones, sesiones/cortes, aliados/notas/liquidaciones, sincronización CSV, ajustes/diagnóstico/Modo Demo) y benchmark `PT-01` con `2,000` variantes.
+- **Subfase 3.5 — Adaptadores nativos Capacitor 8 y Web `sql.js` (`src/platform/`):** implementaciones nativas (`CapacitorSqliteAdapter` validado en Android físico, `CapacitorFileTransferAdapter`, `CapacitorHapticsAdapter`, `CapacitorPreferencesAdapter`, `CapacitorAppLifecycleAdapter`), adaptadores Web offline (`WebSqlJsDatabaseAdapter` con `sql-wasm.wasm`, almacenamiento IndexedDB para archivos/QR), `appServices.ts` y arranque `top-level await` en `src/main.ts`.
+- **Subfase 3.6 — Identidad _Taller Urbano Neo-Pop_, logotipo oficial y shell adaptativo MD3 (`src/shared/`, `src/router/`, `android/`):** tokens RGB semánticos con Modo Claro predeterminado y Modo Oscuro (`html.dark`), logotipo oficial en web/favicon e iconos adaptativos y splash claro/oscuro Android, `useTheme`, `useFocusTrap`, `useToast`, `useModalStack`, `useViewportLayout` (*Bottom Tab Bar* de 5 destinos en vertical, `AppNavDrawer` con `Menu` en celular horizontal y *Navigation Rail* colapsable en tableta XPPen), 12 componentes táctiles accesibles con HTML5 semántico (`<dialog>`, `<output>`, `<fieldset>`) y selector visual reutilizable (`RF-07`).
+
+#### Cambiado
+
+- **Navegación en español claro y umbral mínimo unificado (`RF-05`, `RC-01`):** icono `Store` para Punto de venta con etiqueta corta `Ventas`, `Catálogo` en lugar de `Stock`, `Archivos` / `Importar y exportar` en lugar de `CSV`, título `Menú` en el drawer horizontal, `Mínimo de piezas:` en encabezado y umbral predeterminado unificado en **`1` pieza** (`001_initial_schema.sql`, `stockRules.ts`, `envConfig.ts` y `.env.example`) para coincidir con el catálogo web.
+
+#### Corregido
+
+- **Contraste de velos modales en Modo Oscuro (`AppNavDrawer.vue`, `BottomSheet.vue`):** introducido el token semántico `--color-scrim` siempre oscuro (`15 23 42` claro / `2 6 23` oscuro) reemplazando `bg-ink/50` que se volvía blanquecino al invertirse `--color-ink` en `html.dark`, e incluido `overscroll-contain`.
+- **Consistencia de iconografía MD3 (`AppShellLayout.vue`):** unificado el icono `Menu` (tres rayas) con `aria-expanded` tanto en celular horizontal como en tableta XPPen (eliminados `PanelLeftOpen`/`PanelLeftClose`).
+
 ---
 
 [Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/main...develop

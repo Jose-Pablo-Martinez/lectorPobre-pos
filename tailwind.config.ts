@@ -3,10 +3,11 @@ import type { Config } from 'tailwindcss';
 /**
  * Tokens visuales "Taller Urbano Neo-Pop" (RC-01, RC-02, RC-06).
  * Los valores RGB viven centralizados como variables CSS en src/assets/css/main.css
- * para garantizar contraste >= 4.5:1 bajo luz exterior y soporte de opacidades.
+ * para soportar Modo Claro (predeterminado) y Modo Oscuro sin negros puros.
  */
 
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{vue,ts}'],
   theme: {
     extend: {
@@ -18,6 +19,7 @@ export default {
         surface: {
           DEFAULT: 'rgb(var(--color-surface) / <alpha-value>)',
           elevated: 'rgb(var(--color-surface-elevated) / <alpha-value>)',
+          input: 'rgb(var(--color-surface-input) / <alpha-value>)',
         },
         ink: {
           DEFAULT: 'rgb(var(--color-ink) / <alpha-value>)',
@@ -26,9 +28,12 @@ export default {
         border: {
           subtle: 'rgb(var(--color-border) / <alpha-value>)',
         },
+        scrim: 'rgb(var(--color-scrim) / <alpha-value>)',
         brand: {
           primary: 'rgb(var(--color-brand-primary) / <alpha-value>)',
           'primary-ink': 'rgb(var(--color-brand-primary-ink) / <alpha-value>)',
+          cta: 'rgb(var(--color-brand-cta) / <alpha-value>)',
+          'cta-ink': 'rgb(var(--color-brand-cta-ink) / <alpha-value>)',
           accent: 'rgb(var(--color-brand-accent) / <alpha-value>)',
         },
         status: {
@@ -40,6 +45,12 @@ export default {
           bg: 'rgb(var(--color-demo-bg) / <alpha-value>)',
           ink: 'rgb(var(--color-demo-ink) / <alpha-value>)',
         },
+      },
+      boxShadow: {
+        'hard-sm': 'var(--shadow-hard-sm)',
+      },
+      transitionTimingFunction: {
+        pos: 'cubic-bezier(0.22, 1, 0.36, 1)',
       },
       minHeight: {
         touch: '48px',

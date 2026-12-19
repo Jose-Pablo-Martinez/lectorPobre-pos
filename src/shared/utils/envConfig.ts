@@ -16,7 +16,7 @@ export interface AppEnvConfig {
   readonly lowStockDefault: number;
 }
 
-export const DEFAULT_LOW_STOCK_THRESHOLD = 3;
+export const DEFAULT_LOW_STOCK_THRESHOLD = 1;
 export const MIN_LOW_STOCK_THRESHOLD = 0;
 export const MAX_LOW_STOCK_THRESHOLD = 999;
 
@@ -52,7 +52,7 @@ export function parseBooleanFlag(value?: string): boolean {
 /**
  * Parsea el umbral predeterminado de stock bajo acotado a un rango entero seguro.
  * @param value Valor crudo recibido desde VITE_LOW_STOCK_DEFAULT.
- * @returns Entero válido en [0, 999] o el valor predeterminado (3).
+ * @returns Entero válido en [0, 999] o el valor predeterminado (1).
  * @satisfies RF-05
  */
 export function parseLowStockDefault(value?: string): number {

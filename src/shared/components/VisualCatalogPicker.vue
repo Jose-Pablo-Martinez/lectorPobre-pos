@@ -1,0 +1,249 @@
+<script setup lang="ts">
+/**
+ * @file VisualCatalogPicker.vue
+ * @description Selector visual reutilizable con búsqueda difusa normalizada, filtros combinables
+ * `AND` por categoría y subcategorías, grid paginado y modal rápido de variantes (`RF-06`, `RF-07`).
+ * Reutilizado por POS, Entradas de Inventario y Remisiones a Aliados sin acoplar módulos.
+ * @satisfies RF-06, RF-07, RNF-02, RNF-04, RC-01, RC-02
+ */
+import { Search, X } from '@lucide/vue';
+import { computed, ref, useId } from 'vue';
+import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
+import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
+import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
+import ProductSelectorCard from './ProductSelectorCard.vue';
+import TouchButton from './TouchButton.vue';
+import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
+
+interface Props {
+  readonly products: readonly ProductWithVariants[];
+  readonly categories: readonly Category[];
+  readonly subcategories?: readonly Subcategory[];
+  readonly availableStockByVariantId?: Readonly<Record<string, number>>;
+  readonly defaultLowStockThreshold?: number;
+  readonly allowOutOfStockSelection?: boolean;
+  readonly pageSize?: number;
+  readonly searchPlaceholder?: string;
+}
+
+const {
+  products,
+  categories,
+  subcategories = [],
+  availableStockByVariantId = undefined,
+  defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
+  allowOutOfStockSelection = false,
+  pageSize = 24,
+  searchPlaceholder = 'Buscar producto, SKU o palabra clave',
+} = defineProps<Props>();
+
+const emit = defineEmits<{
+  'select-variant': [product: ProductWithVariants, variant: ProductVariant];
+}>();
+
+const searchInputId = useId();
+const searchQuery = ref('');
+const selectedCategoryId = ref<string | null>(null);
+const selectedSubcategoryIds = ref<string[]>([]);
+const visibleLimit = ref(pageSize);
+const activeProductForVariants = ref<ProductWithVariants | null>(null);
+
+const searchIndex = computed(() => buildCatalogSearchIndex(products));
+
+const categoryNameMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const category of categories) {
+    map.set(category.id, category.name);
+  }
+  return map;
+});
+
+const visibleSubcategories = computed(() => {
+  if (!selectedCategoryId.value) {
+    return [];
+  }
+  return subcategories.filter((sub) => sub.categoryId === selectedCategoryId.value);
+});
+
+const filteredProducts = computed(() =>
+  filterCatalogProducts(
+    products,
+    {
+      query: searchQuery.value,
+      categoryId: selectedCategoryId.value,
+      subcategoryIds: selectedSubcategoryIds.value,
+    },
+    searchIndex.value,
+  ),
+);
+
+const paginatedProducts = computed(() => filteredProducts.value.slice(0, visibleLimit.value));
+const hasMoreProducts = computed(() => filteredProducts.value.length > visibleLimit.value);
+
+function selectCategory(categoryId: string | null): void {
+  selectedCategoryId.value = categoryId;
+  selectedSubcategoryIds.value = [];
+  visibleLimit.value = pageSize;
+}
+
+function toggleSubcategory(subcategoryId: string): void {
+  if (selectedSubcategoryIds.value.includes(subcategoryId)) {
+    selectedSubcategoryIds.value = selectedSubcategoryIds.value.filter(
+      (id) => id !== subcategoryId,
+    );
+  } else {
+    selectedSubcategoryIds.value = [...selectedSubcategoryIds.value, subcategoryId];
+  }
+  visibleLimit.value = pageSize;
+}
+
+function clearFilters(): void {
+  searchQuery.value = '';
+  selectCategory(null);
+}
+
+function handleSimpleSelect(product: ProductWithVariants, variant: ProductVariant): void {
+  emit('select-variant', product, variant);
+}
+
+function handleVariantSelect(variant: ProductVariant): void {
+  const product = activeProductForVariants.value;
+  if (!product) {
+    return;
+  }
+  activeProductForVariants.value = null;
+  emit('select-variant', product, variant);
+}
+</script>
+
+<template>
+  <section aria-label="Selector visual de productos" class="flex flex-col gap-3">
+    <div class="relative flex items-center">
+      <label :for="searchInputId" class="sr-only">Buscar en el catálogo</label>
+      <Search
+        class="pointer-events-none absolute left-3 h-5 w-5 text-ink-muted"
+        aria-hidden="true"
+      />
+      <input
+        :id="searchInputId"
+        v-model="searchQuery"
+        type="search"
+        :placeholder="searchPlaceholder"
+        class="min-h-touch w-full rounded-xl border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
+      />
+      <button
+        v-if="searchQuery.length > 0"
+        type="button"
+        aria-label="Limpiar búsqueda"
+        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-xl text-ink-muted hover:text-ink"
+        @click="searchQuery = ''"
+      >
+        <X class="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+
+    <fieldset v-if="categories.length > 0" class="min-w-0 border-0 p-0">
+      <legend class="sr-only">Filtrar por categoría</legend>
+      <div class="flex gap-2 overflow-x-auto pb-1">
+        <button
+          type="button"
+          :aria-pressed="selectedCategoryId === null"
+          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          :class="
+            selectedCategoryId === null
+              ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
+              : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+          "
+          @click="selectCategory(null)"
+        >
+          Todas
+        </button>
+        <button
+          v-for="category in categories"
+          :key="category.id"
+          type="button"
+          :aria-pressed="selectedCategoryId === category.id"
+          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          :class="
+            selectedCategoryId === category.id
+              ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
+              : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+          "
+          @click="selectCategory(category.id)"
+        >
+          {{ category.name }}
+        </button>
+      </div>
+    </fieldset>
+
+    <fieldset v-if="visibleSubcategories.length > 0" class="border-0 p-0">
+      <legend class="sr-only">Filtrar por subcategoría</legend>
+      <div class="flex flex-wrap gap-2">
+        <button
+          v-for="sub in visibleSubcategories"
+          :key="sub.id"
+          type="button"
+          :aria-pressed="selectedSubcategoryIds.includes(sub.id)"
+          class="min-h-touch rounded-xl border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
+          :class="
+            selectedSubcategoryIds.includes(sub.id)
+              ? 'border-brand-accent bg-brand-accent text-white'
+              : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+          "
+          @click="toggleSubcategory(sub.id)"
+        >
+          {{ sub.name }}
+        </button>
+      </div>
+    </fieldset>
+
+    <div
+      v-if="paginatedProducts.length > 0"
+      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+    >
+      <ProductSelectorCard
+        v-for="product in paginatedProducts"
+        :key="product.id"
+        :product="product"
+        :category-name="categoryNameMap.get(product.categoryId) ?? ''"
+        :available-stock-by-variant-id="availableStockByVariantId"
+        :default-low-stock-threshold="defaultLowStockThreshold"
+        :allow-out-of-stock-selection="allowOutOfStockSelection"
+        @select-simple="handleSimpleSelect(product, $event)"
+        @open-variants="activeProductForVariants = $event"
+      />
+    </div>
+
+    <div
+      v-else
+      class="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-6 text-center"
+    >
+      <p class="text-sm font-medium text-ink-muted">
+        No se encontraron productos con los filtros actuales
+      </p>
+      <TouchButton
+        v-if="searchQuery || selectedCategoryId || selectedSubcategoryIds.length > 0"
+        variant="secondary"
+        @click="clearFilters"
+      >
+        Limpiar filtros
+      </TouchButton>
+    </div>
+
+    <div v-if="hasMoreProducts" class="flex justify-center pt-1">
+      <TouchButton variant="secondary" @click="visibleLimit += pageSize">
+        Mostrar más ({{ filteredProducts.length - visibleLimit }} restantes)
+      </TouchButton>
+    </div>
+
+    <VariantQuickPickerModal
+      :open="activeProductForVariants !== null"
+      :product="activeProductForVariants"
+      :available-stock-by-variant-id="availableStockByVariantId"
+      :default-low-stock-threshold="defaultLowStockThreshold"
+      :allow-out-of-stock-selection="allowOutOfStockSelection"
+      @select="handleVariantSelect"
+      @close="activeProductForVariants = null"
+    />
+  </section>
+</template>

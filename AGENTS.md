@@ -23,10 +23,10 @@ Este archivo define las reglas operativas obligatorias para cualquier agente IA 
 
 | Si la tarea toca... | Documento fuente obligatorio |
 |---|---|
-| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.5) |
+| Requisitos, reglas de negocio, `RF`/`RNF`/`RC` o criterios de aceptación | `docs/ERS_LectorPobre_POS.md` (v1.6) |
 | Tablas, vistas, triggers, migraciones, SQL o CSV `P6.5-C` | `docs/Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (v2.5) |
-| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.5) |
-| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.5) |
+| Capas, contratos de puertos (`src/core/ports/`), errores o ADRs | `docs/Arquitectura_Detallada_LectorPobre_POS.md` (v2.6) |
+| Pruebas (`UT-*`, `IT-DB-*`, `ST-*`, `PT-01`, `SEC-*`), cobertura o CI | `docs/VyV_LectorPobre_POS.md` (v2.6) |
 | Estándares de código, comentarios, Vue 3.5+, TS 5 y mantenibilidad | `docs/DEVELOPMENT_GUIDELINES.md` (v1.4) |
 | Diseño UI/UX Mobile-First, Tabletas XPPen, WCAG 2.2 AA y flujos POS | `.agents/skills/pos-ui-ux-quality/SKILL.md` |
 | Redacción de Pull Requests, limpieza de `develop` y activación de releases | `.agents/skills/pr-release-guide/SKILL.md` |
