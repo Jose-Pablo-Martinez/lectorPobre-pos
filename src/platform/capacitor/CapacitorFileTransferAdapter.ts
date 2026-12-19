@@ -1,0 +1,194 @@
+/**
+ * @file CapacitorFileTransferAdapter.ts
+ * @description Adaptador nativo de archivos locales, selección sin permisos `READ_MEDIA_IMAGES`,
+ * miniaturas cacheadas `<= 240×240 px` y compartición vía hoja nativa Share de Android.
+ * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-03, RNF-10
+ */
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import { AppError } from '@/core/domain';
+import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/core/ports';
+import {
+  type SelectedBrowserFile,
+  fetchBinaryBytes,
+  pickBrowserFile,
+  resizeImageBytesToJpeg,
+} from '@/platform/browserMediaHelpers';
+import {
+  MAX_THUMBNAIL_DIMENSION_PX,
+  isShareCancelledError,
+  sanitizePathSegment,
+  uint8ArrayToBase64,
+} from '@/platform/platformBinaryHelpers';
+
+export type { SelectedBrowserFile } from '@/platform/browserMediaHelpers';
+
+/** Fachada mínima inyectable de `@capacitor/filesystem`. */
+export interface FileTransferFilesystemFacade {
+  writeFile(options: {
+    path: string;
+    data: string;
+    directory: Directory;
+    encoding?: Encoding;
+    recursive?: boolean;
+  }): Promise<{ uri: string }>;
+  getUri(options: { path: string; directory: Directory }): Promise<{ uri: string }>;
+  stat(options: { path: string; directory: Directory }): Promise<{ size: number }>;
+}
+
+/** Fachada mínima inyectable de `@capacitor/share`. */
+export interface ShareFacade {
+  share(options: { title?: string; url?: string; dialogTitle?: string }): Promise<unknown>;
+}
+
+/** Dependencias inyectables opcionales para cubrir todas las ramas en pruebas unitarias. */
+export interface CapacitorFileTransferAdapterDeps {
+  readonly filesystem?: FileTransferFilesystemFacade;
+  readonly share?: ShareFacade;
+  readonly pickFile?: (accept: string) => Promise<SelectedBrowserFile | null>;
+  readonly fetchBytes?: (url: string) => Promise<Uint8Array | null>;
+  readonly resizeImageBytes?: (bytes: Uint8Array, maxDimensionPx: number) => Promise<Uint8Array>;
+}
+
+/** Implementación nativa Android de `IFileTransferAdapter` usando Filesystem + Share + SAF. */
+export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
+  private readonly filesystem: FileTransferFilesystemFacade;
+  private readonly share: ShareFacade;
+  private readonly pickFile: (accept: string) => Promise<SelectedBrowserFile | null>;
+  private readonly fetchBytes: (url: string) => Promise<Uint8Array | null>;
+  private readonly resizeImageBytes: (
+    bytes: Uint8Array,
+    maxDimensionPx: number,
+  ) => Promise<Uint8Array>;
+
+  constructor(deps: CapacitorFileTransferAdapterDeps = {}) {
+    this.filesystem = deps.filesystem ?? Filesystem;
+    this.share = deps.share ?? Share;
+    this.pickFile = deps.pickFile ?? pickBrowserFile;
+    this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
+    this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytesToJpeg;
+  }
+
+  public async pickCsvFile(): Promise<PickedTextFile | null> {
+    const file = await this.pickFile('.csv,text/csv');
+    if (!file) {
+      return null;
+    }
+    const content = await file.text();
+    return { name: file.name, content, sizeBytes: file.size };
+  }
+
+  public async pickDatabaseBackupFile(): Promise<PickedBinaryFile | null> {
+    const file = await this.pickFile('.db,.sqlite,.sqlite3,application/octet-stream');
+    if (!file) {
+      return null;
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const safeName = sanitizePathSegment(file.name, 'backup.db');
+    const path = `imports/${safeName}`;
+    await this.filesystem.writeFile({
+      path,
+      data: uint8ArrayToBase64(bytes),
+      directory: Directory.Cache,
+      recursive: true,
+    });
+    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Cache });
+    return { name: file.name, localUri: uri, sizeBytes: bytes.byteLength };
+  }
+
+  public async pickImageFile(targetCacheKey: string): Promise<string | null> {
+    const file = await this.pickFile('image/png,image/jpeg,image/webp');
+    if (!file) {
+      return null;
+    }
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    const resized = await this.resizeImageBytes(rawBytes, MAX_THUMBNAIL_DIMENSION_PX);
+    const safeKey = sanitizePathSegment(targetCacheKey, 'local-image');
+    const path = `images/${safeKey}.jpg`;
+    await this.filesystem.writeFile({
+      path,
+      data: uint8ArrayToBase64(resized),
+      directory: Directory.Data,
+      recursive: true,
+    });
+    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
+    return uri;
+  }
+
+  public async saveAndShareCsv(fileName: string, content: string): Promise<void> {
+    const safeName = sanitizePathSegment(fileName, 'export.csv');
+    const path = `exports/${safeName}`;
+    await this.filesystem.writeFile({
+      path,
+      data: content,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    });
+    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Cache });
+    await this.shareExistingFile(uri, 'text/csv', safeName);
+  }
+
+  public async saveAndShareBinary(
+    fileName: string,
+    bytes: Uint8Array,
+    mimeType: string,
+    title: string,
+  ): Promise<void> {
+    const safeName = sanitizePathSegment(fileName, 'export.bin');
+    const path = `exports/${safeName}`;
+    await this.filesystem.writeFile({
+      path,
+      data: uint8ArrayToBase64(bytes),
+      directory: Directory.Cache,
+      recursive: true,
+    });
+    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Cache });
+    await this.shareExistingFile(uri, mimeType, title);
+  }
+
+  public async shareExistingFile(
+    filePath: string,
+    _mimeType: string,
+    title: string,
+  ): Promise<void> {
+    try {
+      await this.share.share({ title, url: filePath, dialogTitle: title });
+    } catch (error) {
+      if (isShareCancelledError(error)) {
+        throw new AppError(
+          'FILE_TRANSFER_CANCELLED',
+          'La compartición del archivo fue cancelada por el operador.',
+          error,
+        );
+      }
+      throw error;
+    }
+  }
+
+  public async cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null> {
+    const safeKey = sanitizePathSegment(cacheKey, 'thumb');
+    const path = `thumbnails/${safeKey}.jpg`;
+    try {
+      // Reutiliza caché existente cuando varias variantes heredan la imagen del padre.
+      await this.filesystem.stat({ path, directory: Directory.Data });
+      const existing = await this.filesystem.getUri({ path, directory: Directory.Data });
+      return existing.uri;
+    } catch {
+      // Aún no existe en caché local; se intenta descargar si hay conectividad.
+    }
+    const downloaded = await this.fetchBytes(remoteUrl);
+    if (!downloaded) {
+      return null;
+    }
+    const resized = await this.resizeImageBytes(downloaded, MAX_THUMBNAIL_DIMENSION_PX);
+    await this.filesystem.writeFile({
+      path,
+      data: uint8ArrayToBase64(resized),
+      directory: Directory.Data,
+      recursive: true,
+    });
+    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
+    return uri;
+  }
+}
