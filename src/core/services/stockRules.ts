@@ -9,7 +9,7 @@ import type { Product, ProductVariant, StockStatus } from '../domain';
 import { assertNonNegativeInt, assertPositiveInt } from './money';
 
 /** Umbral global predeterminado para considerar stock bajo (`RF-05` / `app_settings`). */
-export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+export const DEFAULT_LOW_STOCK_THRESHOLD = 1;
 
 /** Existencia máxima entera permitida por variante en SQLite (`CHECK stock <= 99999`). */
 export const MAX_VARIANT_STOCK = 99_999;

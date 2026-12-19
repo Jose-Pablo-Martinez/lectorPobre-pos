@@ -1,0 +1,160 @@
+import { mount } from '@vue/test-utils';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import ConfirmModal from '@/shared/components/ConfirmModal.vue';
+import DemoBanner from '@/shared/components/DemoBanner.vue';
+import QuantityStepper from '@/shared/components/QuantityStepper.vue';
+import StockBadge from '@/shared/components/StockBadge.vue';
+import ToastRegion from '@/shared/components/ToastRegion.vue';
+import TouchButton from '@/shared/components/TouchButton.vue';
+import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
+import { clearToasts, showToast } from '@/shared/composables/useToast';
+
+describe('Componentes base táctiles accesibles (`src/shared/components/`)', () => {
+  const wrappers: Array<ReturnType<typeof mount>> = [];
+
+  const track = <T extends ReturnType<typeof mount>>(wrapper: T): T => {
+    wrappers.push(wrapper);
+    return wrapper;
+  };
+
+  afterEach(() => {
+    while (wrappers.length > 0) {
+      wrappers.pop()?.unmount();
+    }
+    clearToasts();
+    clearOverlayStack();
+    vi.restoreAllMocks();
+  });
+
+  it('renderiza DemoBanner literal con icono Lucide y contraste alto [UT-UI-03]', () => {
+    const wrapper = track(mount(DemoBanner));
+    expect(wrapper.text()).toBe('MODO DEMO — Datos ficticios');
+    expect(wrapper.get('output').classes()).toContain('bg-demo-bg');
+  });
+
+  it('TouchButton y StockBadge respetan variantes, altura >= 48/56 px y codificación multimodal', () => {
+    const cta = track(
+      mount(TouchButton, {
+        props: { variant: 'cta', fullWidth: true },
+        slots: { default: 'Cobrar $120.00' },
+      }),
+    );
+    expect(cta.get('button').classes()).toContain('min-h-cta');
+    expect(cta.get('button').classes()).toContain('w-full');
+
+    const loading = track(
+      mount(TouchButton, { props: { loading: true }, slots: { default: 'Guardando' } }),
+    );
+    expect(loading.get('button').attributes('disabled')).toBeDefined();
+    expect(loading.get('button').attributes('aria-busy')).toBe('true');
+
+    expect(
+      track(mount(StockBadge, { props: { status: 'available', quantity: 10 } })).text(),
+    ).toContain('Disponible (10)');
+    expect(
+      track(
+        mount(StockBadge, { props: { status: 'low_stock', quantity: 2, compact: true } }),
+      ).text(),
+    ).toBe('2');
+    expect(track(mount(StockBadge, { props: { status: 'out_of_stock' } })).text()).toContain(
+      'Agotado',
+    );
+  });
+
+  it('QuantityStepper actualiza v-model respetando límites min/max y disabled', async () => {
+    const wrapper = track(
+      mount(QuantityStepper, {
+        props: {
+          modelValue: 2,
+          min: 1,
+          max: 3,
+          label: 'Piezas',
+          'onUpdate:modelValue': (val: number) => {
+            void wrapper.setProps({ modelValue: val });
+          },
+        },
+      }),
+    );
+
+    const buttons = wrapper.findAll('button');
+    await buttons[1]!.trigger('click');
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([3]);
+    expect(buttons[1]!.attributes('disabled')).toBeDefined();
+
+    await buttons[0]!.trigger('click');
+    expect(wrapper.emitted('update:modelValue')?.[1]).toEqual([2]);
+
+    await wrapper.setProps({ modelValue: 1 });
+    expect(buttons[0]!.attributes('disabled')).toBeDefined();
+    await wrapper.setProps({ disabled: true, modelValue: 2 });
+    await buttons[0]!.trigger('click');
+    await buttons[1]!.trigger('click');
+    expect(wrapper.emitted('update:modelValue')).toHaveLength(2);
+  });
+
+  it('CachedThumbnail usa fallback ante error y revoca URL blob al cambiar o desmontar', async () => {
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    const wrapper = track(
+      mount(CachedThumbnail, {
+        props: { src: 'blob:http://localhost/test-1', alt: 'Llavero gato', revokeOnUnmount: true },
+      }),
+    );
+    expect(wrapper.find('img').attributes('loading')).toBe('lazy');
+    await wrapper.setProps({ src: 'blob:http://localhost/test-2' });
+    expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/test-1');
+    await wrapper.get('img').trigger('error');
+    expect(wrapper.find('img').exists()).toBe(false);
+    wrapper.unmount();
+    expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/test-2');
+
+    const empty = track(
+      mount(CachedThumbnail, { props: { src: '   ', alt: 'Sin foto', size: 'lg' } }),
+    );
+    expect(empty.find('img').exists()).toBe(false);
+  });
+
+  it('BottomSheet, ConfirmModal y ToastRegion gestionan diálogo, doble confirmación y pila Atrás', async () => {
+    const sheet = track(
+      mount(BottomSheet, {
+        props: { open: true, title: 'Detalle', description: 'Resumen' },
+        slots: { default: '<p>Cuerpo</p>' },
+      }),
+    );
+    expect(sheet.get('dialog').attributes('aria-modal')).toBe('true');
+    expect(closeTopOverlay()).toBe(true);
+    expect(sheet.emitted('close')).toHaveLength(1);
+
+    const modal = track(
+      mount(ConfirmModal, {
+        props: {
+          open: true,
+          title: 'Purgar sesiones',
+          message: 'Esta acción elimina sesiones antiguas.',
+          confirmLabel: 'Purgar',
+          requireDoubleConfirm: true,
+        },
+      }),
+    );
+    const buttons = modal.findAll('button');
+    const confirmBtn = buttons.find((btn) => btn.text() === 'Purgar')!;
+    const cancelBtn = buttons.find((btn) => btn.text() === 'Cancelar')!;
+    expect(confirmBtn.attributes('disabled')).toBeDefined();
+    await modal.get('input[type="checkbox"]').setValue(true);
+    expect(confirmBtn.attributes('disabled')).toBeUndefined();
+    await confirmBtn.trigger('click');
+    expect(modal.emitted('confirm')).toHaveLength(1);
+    await cancelBtn.trigger('click');
+    expect(modal.emitted('cancel')).toHaveLength(1);
+    await modal.setProps({ open: false });
+    await modal.setProps({ open: true });
+    expect((modal.get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(false);
+
+    showToast('Venta confirmada', 'success', 0);
+    const region = track(mount(ToastRegion));
+    expect(region.text()).toContain('Venta confirmada');
+    await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
+    expect(region.find('output[aria-label="Notificaciones"]').exists()).toBe(false);
+  });
+});

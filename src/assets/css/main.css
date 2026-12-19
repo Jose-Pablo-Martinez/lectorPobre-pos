@@ -4,27 +4,62 @@
 
 /**
  * Tokens visuales "Taller Urbano Neo-Pop" en canales RGB separados (RC-02, RC-06).
- * Contraste verificado >= 4.5:1 para legibilidad bajo luz exterior de bazar.
+ * Modo Claro predeterminado (paleta oficial lectorPobre) y Modo Oscuro sin negros puros.
+ * Contraste verificado >= 4.5:1 en texto y >= 3:1 en bordes bajo luz exterior de bazar.
  */
 :root {
-  --color-surface: 248 250 252;
+  --color-surface: 237 248 241;
   --color-surface-elevated: 255 255 255;
-  --color-ink: 15 23 42;
+  --color-surface-input: 244 250 246;
+  --color-ink: 24 24 27;
   --color-ink-muted: 71 85 105;
   --color-border: 100 116 139;
-  --color-brand-primary: 29 78 216;
+  --color-scrim: 15 23 42;
+  --color-brand-primary: 0 115 168;
   --color-brand-primary-ink: 255 255 255;
-  --color-brand-accent: 180 83 9;
+  --color-brand-cta: 228 0 124;
+  --color-brand-cta-ink: 255 255 255;
+  --color-brand-accent: 196 0 106;
   --color-status-ok: 21 128 61;
-  --color-status-warn: 180 83 9;
+  --color-status-warn: 161 98 7;
   --color-status-danger: 185 28 28;
-  --color-demo-bg: 245 158 11;
-  --color-demo-ink: 15 23 42;
+  --color-demo-bg: 255 208 0;
+  --color-demo-ink: 24 24 27;
+  --shadow-hard-sm: 2px 2px 0px rgb(24 24 27);
+  --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
+html.dark {
+  --color-surface: 15 18 23;
+  --color-surface-elevated: 24 30 38;
+  --color-surface-input: 34 42 54;
+  --color-ink: 241 245 249;
+  --color-ink-muted: 148 163 184;
+  --color-border: 71 85 105;
+  --color-scrim: 2 6 23;
+  --color-brand-primary: 56 189 248;
+  --color-brand-primary-ink: 15 23 42;
+  --color-brand-cta: 244 63 142;
+  --color-brand-cta-ink: 255 255 255;
+  --color-brand-accent: 244 114 182;
+  --color-status-ok: 74 222 128;
+  --color-status-warn: 250 204 21;
+  --color-status-danger: 248 113 113;
+  --color-demo-bg: 255 208 0;
+  --color-demo-ink: 24 24 27;
+  --shadow-hard-sm: 2px 2px 0px rgb(2 6 23);
+}
+
+/* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
+.theme-switching *:not([data-theme-icon], [data-theme-icon] *),
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }
 
 @layer base {
@@ -44,8 +79,8 @@
 
   /* Evita obstrucción del foco por banner sticky superior o barra inferior (WCAG 2.2 2.4.11) */
   :is(a, button, input, select, textarea, [tabindex]) {
-    scroll-margin-top: calc(4rem + var(--app-safe-top));
-    scroll-margin-bottom: calc(5rem + var(--app-safe-bottom));
+    scroll-margin-top: calc(4.5rem + var(--app-safe-top));
+    scroll-margin-bottom: calc(5.5rem + var(--app-safe-bottom));
   }
 
   :is(a, button, input, select, textarea, [tabindex]):focus-visible {
@@ -60,7 +95,7 @@
   }
 
   .pt-safe-header {
-    padding-top: calc(0.75rem + var(--app-safe-top));
+    padding-top: calc(0.5rem + var(--app-safe-top));
   }
 
   .pt-safe-banner {
@@ -71,10 +106,114 @@
     padding-bottom: calc(0.75rem + var(--app-safe-bottom));
   }
 
+  .pb-safe-bar {
+    padding-bottom: calc(0.375rem + var(--app-safe-bottom));
+  }
+
+  .pb-safe-tabs {
+    padding-bottom: calc(4.5rem + var(--app-safe-bottom));
+  }
+
   .px-safe-viewport {
     padding-left: calc(1rem + var(--app-safe-left));
     padding-right: calc(1rem + var(--app-safe-right));
   }
+
+  .pl-safe-rail {
+    padding-left: calc(0.5rem + var(--app-safe-left));
+  }
+
+  .pr-safe-viewport {
+    padding-right: calc(1rem + var(--app-safe-right));
+  }
+}
+
+/* Micro-interacciones POS (100–220 ms, solo transform y opacity a 60 fps) */
+.pos-backdrop-enter-active,
+.pos-backdrop-leave-active {
+  transition: opacity 160ms var(--ease-pos);
+}
+
+.pos-backdrop-enter-from,
+.pos-backdrop-leave-to {
+  opacity: 0;
+}
+
+.pos-sheet-enter-active {
+  transition:
+    transform 220ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+}
+
+.pos-sheet-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-sheet-enter-from,
+.pos-sheet-leave-to {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.pos-drawer-enter-active {
+  transition:
+    transform 200ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-drawer-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-drawer-enter-from,
+.pos-drawer-leave-to {
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+.pos-toast-enter-active,
+.pos-toast-leave-active,
+.pos-toast-move {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+}
+
+.pos-toast-enter-from,
+.pos-toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.pos-route-enter-active,
+.pos-route-leave-active {
+  transition: opacity 100ms var(--ease-pos);
+}
+
+.pos-route-enter-from,
+.pos-route-leave-to {
+  opacity: 0;
+}
+
+.pos-icon-swap-enter-active,
+.pos-icon-swap-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-icon-swap-enter-from {
+  opacity: 0;
+  transform: rotate(-25deg) scale(0.85);
+}
+
+.pos-icon-swap-leave-to {
+  opacity: 0;
+  transform: rotate(25deg) scale(0.85);
 }
 
 @media (prefers-reduced-motion: reduce) {

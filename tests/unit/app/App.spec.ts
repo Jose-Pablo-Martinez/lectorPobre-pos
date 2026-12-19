@@ -1,12 +1,14 @@
 /**
  * @file Pruebas unitarias de renderizado real para el shell raíz App.vue.
- * @satisfies RC-07, RNF-05
+ * @satisfies RC-01, RC-07, RNF-05, RNF-09
  */
 import { mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '@/App.vue';
 import { routes } from '@/router';
+import { clearOverlayStack, registerOverlayCloser } from '@/shared/composables/useModalStack';
+import { resetThemeState } from '@/shared/composables/useTheme';
 
 function createTestRouter() {
   return createRouter({
@@ -15,43 +17,40 @@ function createTestRouter() {
   });
 }
 
-describe('App.vue — shell mínimo compilable', () => {
+describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
   const wrappers: Array<ReturnType<typeof mount>> = [];
 
   afterEach(() => {
     while (wrappers.length > 0) {
       wrappers.pop()?.unmount();
     }
+    resetThemeState();
+    clearOverlayStack();
   });
 
-  it('renderiza encabezado POS, ruta inicial y oculta banner demo por defecto', async () => {
-    // Arrange
+  it('redirige "/" a "/pos", muestra encabezado con logotipo oficial y oculta banner demo por defecto', async () => {
     const router = createTestRouter();
     await router.push('/');
     await router.isReady();
 
-    // Act
     const wrapper = mount(App, {
-      global: {
-        plugins: [router],
-      },
+      global: { plugins: [router] },
     });
     wrappers.push(wrapper);
 
-    // Assert
+    expect(router.currentRoute.value.path).toBe('/pos');
     expect(wrapper.text()).toContain('LectorPobre POS');
-    expect(wrapper.text()).toContain('Base técnica lista');
+    expect(wrapper.text()).toContain('Punto de venta');
     expect(wrapper.text()).not.toContain('MODO DEMO — Datos ficticios');
+    expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
     expect(wrapper.get('header').classes()).toContain('pt-safe-header');
   });
 
   it('muestra banner fijo de Modo Demo cuando VITE_FORCE_DEMO_MODE está activo', async () => {
-    // Arrange
     const router = createTestRouter();
-    await router.push('/');
+    await router.push('/settings');
     await router.isReady();
 
-    // Act
     const wrapper = mount(App, {
       props: {
         envSource: {
@@ -60,18 +59,27 @@ describe('App.vue — shell mínimo compilable', () => {
           VITE_LOW_STOCK_DEFAULT: '5',
         },
       },
-      global: {
-        plugins: [router],
-      },
+      global: { plugins: [router] },
     });
     wrappers.push(wrapper);
 
-    // Assert
     const demoBanner = wrapper.get('output');
     expect(demoBanner.text()).toBe('MODO DEMO — Datos ficticios');
     expect(demoBanner.classes()).toContain('pt-safe-banner');
     expect(wrapper.get('header').classes()).not.toContain('pt-safe-header');
     expect(wrapper.text()).toContain('Entorno: demo');
-    expect(wrapper.text()).toContain('Stock mínimo: 5');
+    expect(wrapper.text()).toContain('Mínimo de piezas: 5');
+
+    // Conmutar tema Claro/Oscuro desde el shell
+    await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    // Verifica que la pila modal limpia estado al usarse
+    let closed = false;
+    registerOverlayCloser(() => {
+      closed = true;
+    });
+    clearOverlayStack();
+    expect(closed).toBe(false);
   });
 });

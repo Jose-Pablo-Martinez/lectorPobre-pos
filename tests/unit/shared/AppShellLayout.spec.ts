@@ -1,0 +1,129 @@
+import { mount } from '@vue/test-utils';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { afterEach, describe, expect, it } from 'vitest';
+import { routes } from '@/router';
+import AppShellLayout from '@/shared/components/AppShellLayout.vue';
+import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
+
+function createTestRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes,
+  });
+}
+
+function setViewportSize(width: number, height: number): void {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+  window.dispatchEvent(new Event('resize'));
+}
+
+describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y tableta)', () => {
+  const wrappers: Array<ReturnType<typeof mount>> = [];
+  const originalWidth = window.innerWidth;
+  const originalHeight = window.innerHeight;
+
+  afterEach(() => {
+    while (wrappers.length > 0) {
+      wrappers.pop()?.unmount();
+    }
+    clearOverlayStack();
+    setViewportSize(originalWidth, originalHeight);
+  });
+
+  it('en celular vertical mantiene fija la Bottom Tab Bar de 5 destinos sin botón para ocultarla', async () => {
+    setViewportSize(360, 800);
+    const router = createTestRouter();
+    await router.push('/pos');
+    await router.isReady();
+
+    const wrapper = mount(AppShellLayout, {
+      props: { activeTitle: 'Punto de venta', isDark: false, appEnv: 'test' },
+      global: { plugins: [router] },
+    });
+    wrappers.push(wrapper);
+
+    const tabLinks = wrapper.findAll('nav[aria-label="Navegación principal"] a');
+    expect(tabLinks).toHaveLength(5);
+    const tabLabels = tabLinks.map((link) => link.text());
+    expect(tabLabels).toContain('Ventas');
+    expect(tabLabels).toContain('Catálogo');
+    expect(tabLabels).toContain('Archivos');
+    expect(tabLabels).not.toContain('POS');
+    expect(tabLabels).not.toContain('Stock');
+    expect(tabLabels).not.toContain('CSV');
+    expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Abrir menú de navegación"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Ocultar menú de navegación"]').exists()).toBe(false);
+    expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
+
+    await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');
+    expect(wrapper.emitted('toggle-theme')).toHaveLength(1);
+  });
+
+  it('en celular horizontal oculta el riel y abre AppNavDrawer con 6 destinos y soporte botón Atrás', async () => {
+    setViewportSize(800, 360);
+    const router = createTestRouter();
+    await router.push('/inventory');
+    await router.isReady();
+
+    const wrapper = mount(AppShellLayout, {
+      props: { isDemoMode: true, activeTitle: 'Inventario', isDark: true, appEnv: 'demo' },
+      global: { plugins: [router] },
+    });
+    wrappers.push(wrapper);
+
+    expect(wrapper.text()).toContain('MODO DEMO — Datos ficticios');
+    expect(wrapper.find('nav[aria-label="Navegación principal"]').exists()).toBe(false);
+    expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
+
+    await wrapper.get('button[aria-label="Abrir menú de navegación"]').trigger('click');
+    const drawer = wrapper.get('dialog');
+    expect(drawer.text()).toContain('Menú');
+    expect(drawer.text()).not.toContain('Navegación');
+    const drawerLinks = drawer.findAll('nav[aria-label="Menú de secciones"] a');
+    expect(drawerLinks).toHaveLength(6);
+    expect(drawerLinks.map((link) => link.text())).toContain('Importar y exportar');
+    expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
+    const overlay = wrapper.get('div.fixed.inset-0');
+    expect(overlay.classes()).toContain('overscroll-contain');
+    const scrim = wrapper.get('button.fixed.inset-0');
+    expect(scrim.classes()).toContain('bg-scrim/55');
+    expect(scrim.classes()).toContain('dark:bg-scrim/75');
+    expect(scrim.classes()).not.toContain('bg-ink/50');
+
+    // El botón físico Atrás cierra el drawer antes de navegar fuera
+    expect(closeTopOverlay()).toBe(true);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('dialog').exists()).toBe(false);
+  });
+
+  it('en tableta XPPen muestra Navigation Rail de 6 destinos y permite colapsarlo/expandirlo', async () => {
+    setViewportSize(1024, 768);
+    const router = createTestRouter();
+    await router.push('/partners');
+    await router.isReady();
+
+    const wrapper = mount(AppShellLayout, {
+      props: { activeTitle: 'Aliados', lowStockDefault: 4, appEnv: 'test' },
+      global: { plugins: [router] },
+    });
+    wrappers.push(wrapper);
+
+    const railLinks = wrapper.findAll('nav[aria-label="Navegación lateral"] a');
+    expect(railLinks).toHaveLength(6);
+    expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
+    expect(wrapper.text()).toContain('Mínimo de piezas: 4');
+    expect(wrapper.text()).not.toContain('Stock mínimo:');
+
+    const toggleButton = wrapper.get('button[aria-label="Ocultar menú de navegación"]');
+    expect(toggleButton.attributes('aria-expanded')).toBe('true');
+    await toggleButton.trigger('click');
+    expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
+
+    const reopenButton = wrapper.get('button[aria-label="Mostrar menú de navegación"]');
+    expect(reopenButton.attributes('aria-expanded')).toBe('false');
+    await reopenButton.trigger('click');
+    expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(true);
+  });
+});
