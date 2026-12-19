@@ -179,7 +179,7 @@ function isActiveRoute(path: string): boolean {
     <nav
       v-if="isPhonePortrait"
       aria-label="Navegación principal"
-      class="pb-safe-viewport fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-border-subtle/40 bg-surface-elevated px-2 pt-1"
+      class="pb-safe-bar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 border-t border-border-subtle/40 bg-surface-elevated px-2 pt-1.5"
     >
       <RouterLink
         v-for="item in MOBILE_NAV_DESTINATIONS"
