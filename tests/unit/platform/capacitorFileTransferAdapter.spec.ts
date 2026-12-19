@@ -1,0 +1,128 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CapacitorFileTransferAdapter,
+  type FileTransferFilesystemFacade,
+  type SelectedBrowserFile,
+  type ShareFacade,
+} from '@/platform/capacitor/CapacitorFileTransferAdapter';
+
+function createFakeSelectedFile(name: string, content: string): SelectedBrowserFile {
+  const bytes = new TextEncoder().encode(content);
+  return {
+    name,
+    size: bytes.byteLength,
+    text: () => Promise.resolve(content),
+    arrayBuffer: () => Promise.resolve(bytes.buffer),
+  };
+}
+
+function createFakeFsAndShare(existingPaths: string[] = []) {
+  const existing = new Set(existingPaths);
+  const written = new Map<string, string>();
+  const filesystem: FileTransferFilesystemFacade = {
+    writeFile: vi.fn(({ path, data, directory }) => {
+      const key = `${directory}/${path}`;
+      written.set(key, data);
+      existing.add(key);
+      return Promise.resolve({ uri: `file://${key}` });
+    }),
+    getUri: vi.fn(({ path, directory }) => Promise.resolve({ uri: `file://${directory}/${path}` })),
+    stat: vi.fn(({ path, directory }) => {
+      const key = `${directory}/${path}`;
+      if (!existing.has(key)) {
+        return Promise.reject(new Error('ENOENT'));
+      }
+      return Promise.resolve({ size: 128 });
+    }),
+  };
+  const share: ShareFacade = {
+    share: vi.fn().mockResolvedValue(undefined),
+  };
+  return { filesystem, share, written };
+}
+
+describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nativo', () => {
+  it('selecciona CSV, respaldo binario e imagen local sin permisos READ_MEDIA_IMAGES', async () => {
+    const { filesystem, share, written } = createFakeFsAndShare();
+    const resizeSpy = vi.fn((bytes: Uint8Array) => Promise.resolve(bytes.slice(0, 4)));
+    const adapter = new CapacitorFileTransferAdapter({
+      filesystem,
+      share,
+      resizeImageBytes: resizeSpy,
+      pickFile: vi
+        .fn()
+        .mockResolvedValueOnce(createFakeSelectedFile('catalogo.csv', 'a,b\n1,2'))
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(createFakeSelectedFile('backup.db', 'SQLite format 3\0'))
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(createFakeSelectedFile('qr.png', '12345678'))
+        .mockResolvedValueOnce(null),
+    });
+
+    const csv = await adapter.pickCsvFile();
+    expect(csv?.name).toBe('catalogo.csv');
+    expect(await adapter.pickCsvFile()).toBeNull();
+
+    const backup = await adapter.pickDatabaseBackupFile();
+    expect(backup?.localUri).toContain('imports/backup.db');
+    expect(await adapter.pickDatabaseBackupFile()).toBeNull();
+
+    const imageUri = await adapter.pickImageFile('transfer_qr');
+    expect(imageUri).toContain('images/transfer_qr.jpg');
+    expect(resizeSpy).toHaveBeenCalledWith(expect.any(Uint8Array), 240);
+    expect(written.size).toBe(2);
+    expect(await adapter.pickImageFile('transfer_qr')).toBeNull();
+  });
+
+  it('exporta CSV y binarios vía Share y mapea cancelación a FILE_TRANSFER_CANCELLED', async () => {
+    const { filesystem, share } = createFakeFsAndShare();
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share });
+
+    await adapter.saveAndShareCsv('p65c.csv', 'sanity_id\n1');
+    await adapter.saveAndShareBinary(
+      'ticket.pdf',
+      new Uint8Array([37, 80, 68, 70]),
+      'application/pdf',
+      'Ticket POS',
+    );
+    expect(share.share).toHaveBeenCalledTimes(2);
+
+    vi.mocked(share.share).mockRejectedValueOnce(new Error('User canceled share sheet'));
+    await expect(
+      adapter.shareExistingFile('file:///exports/ticket.pdf', 'application/pdf', 'Ticket POS'),
+    ).rejects.toMatchObject({ code: 'FILE_TRANSFER_CANCELLED' });
+
+    vi.mocked(share.share).mockRejectedValueOnce(new Error('Hardware failure'));
+    await expect(
+      adapter.shareExistingFile('file:///exports/ticket.pdf', 'application/pdf', 'Ticket POS'),
+    ).rejects.toThrow('Hardware failure');
+  });
+
+  it('reutiliza miniaturas cacheadas sin volver a descargar y tolera modo offline', async () => {
+    const { filesystem, share } = createFakeFsAndShare(['DATA/thumbnails/llavero-gato.jpg']);
+    const fetchSpy = vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3]));
+    const adapter = new CapacitorFileTransferAdapter({
+      filesystem,
+      share,
+      fetchBytes: fetchSpy,
+      resizeImageBytes: (bytes) => Promise.resolve(bytes),
+    });
+
+    const cached = await adapter.cacheThumbnail('llavero-gato', 'https://example.invalid/cat.jpg');
+    expect(cached).toContain('thumbnails/llavero-gato.jpg');
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const downloaded = await adapter.cacheThumbnail(
+      'print-zorro',
+      'https://example.invalid/fox.jpg',
+    );
+    expect(downloaded).toContain('thumbnails/print-zorro.jpg');
+    expect(fetchSpy).toHaveBeenCalledOnce();
+
+    fetchSpy.mockResolvedValueOnce(null);
+    expect(
+      await adapter.cacheThumbnail('pin-offline', 'https://example.invalid/pin.jpg'),
+    ).toBeNull();
+    expect(new CapacitorFileTransferAdapter()).toBeInstanceOf(CapacitorFileTransferAdapter);
+  });
+});
