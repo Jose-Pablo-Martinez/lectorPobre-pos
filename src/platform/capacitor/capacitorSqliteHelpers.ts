@@ -203,3 +203,106 @@ export function wrapBackupError(error: unknown, fallbackMessage: string): AppErr
     error,
   );
 }
+
+/** Ruta de despacho nativa exigida por `@capacitor-community/sqlite` v8 en Android. */
+export type NativeSqlExecutionKind = 'query_pragma' | 'raw_ddl' | 'dml_run';
+
+const ROW_RETURNING_PRAGMAS = [
+  'JOURNAL_MODE',
+  'BUSY_TIMEOUT',
+  'WAL_CHECKPOINT',
+  'INTEGRITY_CHECK',
+  'INCREMENTAL_VACUUM',
+] as const;
+
+const RAW_DDL_PREFIXES = ['PRAGMA ', 'CREATE ', 'DROP ', 'ALTER ', 'VACUUM', 'REINDEX', 'ANALYZE'];
+
+/**
+ * Clasifica una sentencia enviada a `execute()` según la API Java real de
+ * `@capacitor-community/sqlite` v8 (`Database.java` y `UtilsSQLite.java`).
+ *
+ * @param sql - Sentencia SQL individual.
+ * @param paramsLength - Número de parámetros posicionales vinculados.
+ * @returns Canal nativo seguro: `'query_pragma'`, `'raw_ddl'` o `'dml_run'`.
+ * @satisfies RNF-03, RNF-07
+ */
+export function classifyNativeSqlExecution(
+  sql: string,
+  paramsLength: number,
+): NativeSqlExecutionKind {
+  const upper = sql.trim().toUpperCase();
+  if (upper.startsWith('PRAGMA ')) {
+    const returnsRows =
+      !upper.includes('=') || ROW_RETURNING_PRAGMAS.some((pragma) => upper.includes(pragma));
+    return returnsRows ? 'query_pragma' : 'raw_ddl';
+  }
+  if (paramsLength === 0 && RAW_DDL_PREFIXES.some((prefix) => upper.startsWith(prefix))) {
+    return 'raw_ddl';
+  }
+  return 'dml_run';
+}
+
+/**
+ * Colapsa saltos de línea de una única sentencia DDL/trigger para evitar que
+ * `UtilsSQLite.getStatementsArray()` la parta por `;\n` en Android.
+ *
+ * @param sql - Sentencia DDL o `CREATE TRIGGER ... BEGIN ...; END;`.
+ * @returns Sentencia normalizada en una línea con `;` final.
+ * @satisfies RNF-07
+ */
+export function normalizeSingleDdlStatement(sql: string): string {
+  const collapsed = sql
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+    .join(' ');
+  return collapsed.endsWith(';') ? collapsed : `${collapsed};`;
+}
+
+/**
+ * Convierte valores `undefined` a `null` antes de cruzar el puente JSON hacia Android SQLite.
+ *
+ * @param params - Parámetros posicionales originales.
+ * @returns Arreglo seguro para `plugin.query()` / `plugin.run()`.
+ * @satisfies RNF-05
+ */
+export function normalizeSqlBindValues(params: readonly unknown[]): unknown[] {
+  return params.map((value) => (value === undefined ? null : value));
+}
+
+/**
+ * Aplica los pragmas iniciales en el orden nativo seguro de Android (`auto_vacuum = INCREMENTAL`
+ * antes de `WAL` y fuera de transacción si `user_version === 0`, enviando por `query()` los
+ * PRAGMAs que devuelven fila).
+ *
+ * @param plugin - Fachada SQLite nativa ya abierta.
+ * @param dbName - Nombre lógico de la conexión.
+ * @satisfies RNF-03, RNF-07
+ */
+export async function applyInitialNativePragmas(
+  plugin: CapacitorSqlitePluginFacade,
+  dbName: string,
+): Promise<void> {
+  const versionRows = await plugin.query({
+    database: dbName,
+    statement: 'PRAGMA user_version;',
+    values: [],
+  });
+  const currentVersion = readUserVersionFromRows(
+    (versionRows.values ?? []) as readonly Record<string, unknown>[],
+  );
+  if (currentVersion === 0) {
+    await plugin.execute({
+      database: dbName,
+      statements: 'PRAGMA auto_vacuum = INCREMENTAL;',
+      transaction: false,
+    });
+  }
+  await plugin.execute({
+    database: dbName,
+    statements: 'PRAGMA foreign_keys = ON;\nPRAGMA synchronous = NORMAL;',
+    transaction: false,
+  });
+  await plugin.query({ database: dbName, statement: 'PRAGMA journal_mode = WAL;', values: [] });
+  await plugin.query({ database: dbName, statement: 'PRAGMA busy_timeout = 5000;', values: [] });
+}

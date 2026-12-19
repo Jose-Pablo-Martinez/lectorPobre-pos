@@ -19,7 +19,11 @@ import {
 import {
   type CapacitorSqlitePluginFacade,
   type SqliteFilesystemFacade,
+  applyInitialNativePragmas,
+  classifyNativeSqlExecution,
   normalizeCapacitorDbName,
+  normalizeSingleDdlStatement,
+  normalizeSqlBindValues,
   readUserVersionFromRows,
   removeFileSafely,
   resolveSqliteDbPathFromUrl,
@@ -55,9 +59,13 @@ export class CapacitorSqliteAdapter implements IDatabaseAdapter {
   }
 
   private async ensureConnectionOpened(dbName: string): Promise<void> {
-    const isOpen = await this.plugin.isDBOpen({ database: dbName, readonly: false });
-    if (isOpen.result) {
-      return;
+    try {
+      const isOpen = await this.plugin.isDBOpen({ database: dbName, readonly: false });
+      if (isOpen.result) {
+        return;
+      }
+    } catch {
+      // En Android, `isDBOpen` lanza error cuando aún no se ha registrado la conexión.
     }
     try {
       await this.plugin.createConnection({
@@ -73,38 +81,13 @@ export class CapacitorSqliteAdapter implements IDatabaseAdapter {
     await this.plugin.open({ database: dbName, readonly: false });
   }
 
-  private async applyInitialPragmas(dbName: string): Promise<void> {
-    const versionRows = await this.plugin.query({
-      database: dbName,
-      statement: 'PRAGMA user_version;',
-      values: [],
-    });
-    const currentVersion = readUserVersionFromRows(
-      (versionRows.values ?? []) as readonly Record<string, unknown>[],
-    );
-    if (currentVersion === 0) {
-      // Orden crítico (§5.1): auto_vacuum INCREMENTAL debe fijarse antes de WAL y fuera de transacción.
-      await this.plugin.execute({
-        database: dbName,
-        statements: 'PRAGMA auto_vacuum = INCREMENTAL;',
-        transaction: false,
-      });
-    }
-    await this.plugin.execute({
-      database: dbName,
-      statements:
-        'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;',
-      transaction: false,
-    });
-  }
-
   public async open(dbName: string): Promise<void> {
     if (this.activeDbName) {
       await this.close();
     }
     const normalized = normalizeCapacitorDbName(dbName);
     await this.ensureConnectionOpened(normalized);
-    await this.applyInitialPragmas(normalized);
+    await applyInitialNativePragmas(this.plugin, normalized);
     this.activeDbName = normalized;
   }
 
@@ -126,17 +109,34 @@ export class CapacitorSqliteAdapter implements IDatabaseAdapter {
     const result = await this.plugin.query({
       database,
       statement: sql,
-      values: [...params],
+      values: normalizeSqlBindValues(params),
     });
     return (result.values ?? []) as T[];
   }
 
   public async execute(sql: string, params: readonly unknown[] = []): Promise<SqlRunResult> {
     const database = this.requireDbName();
+    const kind = classifyNativeSqlExecution(sql, params.length);
+    if (kind === 'query_pragma') {
+      await this.plugin.query({
+        database,
+        statement: sql.trim(),
+        values: [],
+      });
+      return { changes: 0 };
+    }
+    if (kind === 'raw_ddl') {
+      const result = await this.plugin.execute({
+        database,
+        statements: normalizeSingleDdlStatement(sql),
+        transaction: false,
+      });
+      return { changes: result.changes?.changes ?? 0 };
+    }
     const result = await this.plugin.run({
       database,
       statement: sql,
-      values: [...params],
+      values: normalizeSqlBindValues(params),
       transaction: false,
     });
     return {
@@ -183,10 +183,10 @@ export class CapacitorSqliteAdapter implements IDatabaseAdapter {
 
   public async checkpointWalTruncate(): Promise<void> {
     const database = this.requireDbName();
-    await this.plugin.execute({
+    await this.plugin.query({
       database,
-      statements: 'PRAGMA wal_checkpoint(TRUNCATE);',
-      transaction: false,
+      statement: 'PRAGMA wal_checkpoint(TRUNCATE);',
+      values: [],
     });
   }
 

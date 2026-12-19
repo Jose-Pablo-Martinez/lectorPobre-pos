@@ -5,7 +5,10 @@ import { AppError } from '@/core/domain';
 import { runDatabaseMigrations } from '@/database/migrationRunner';
 import { CapacitorSqliteAdapter } from '@/platform/capacitor/CapacitorSqliteAdapter';
 import {
+  classifyNativeSqlExecution,
   normalizeCapacitorDbName,
+  normalizeSingleDdlStatement,
+  normalizeSqlBindValues,
   readUserVersionFromRows,
   removeFileSafely,
   resolveSqliteDbPathFromUrl,
@@ -39,8 +42,14 @@ describe('CapacitorSqliteAdapter — ejecución real SQLite 3 y respaldo seguro'
     });
 
     await adapter.open('lectorpobre_prod.db');
-    expect(bridge.executedStatements[0]).toContain('auto_vacuum = INCREMENTAL');
-    expect(bridge.executedStatements[1]).toContain('journal_mode = WAL');
+    const autoVacuumIndex = bridge.executedStatements.findIndex((sql) =>
+      sql.includes('auto_vacuum = INCREMENTAL'),
+    );
+    const walIndex = bridge.executedStatements.findIndex((sql) =>
+      sql.includes('journal_mode = WAL'),
+    );
+    expect(autoVacuumIndex).toBeGreaterThanOrEqual(0);
+    expect(walIndex).toBeGreaterThan(autoVacuumIndex);
     expect(await adapter.query('PRAGMA auto_vacuum;')).toEqual([{ auto_vacuum: 2 }]);
     expect(await adapter.query('PRAGMA journal_mode;')).toEqual([{ journal_mode: 'wal' }]);
     expect(await adapter.query('PRAGMA foreign_keys;')).toEqual([{ foreign_keys: 1 }]);
@@ -55,8 +64,8 @@ describe('CapacitorSqliteAdapter — ejecución real SQLite 3 y respaldo seguro'
     // Reapertura de BD ya migrada omite auto_vacuum y cierra la conexión previa al cambiar.
     bridge.executedStatements.length = 0;
     await adapter.open('lectorpobre_prod.db');
-    expect(bridge.executedStatements[0]).toContain('journal_mode = WAL');
-    expect(bridge.executedStatements[0]).not.toContain('auto_vacuum');
+    expect(bridge.executedStatements.some((sql) => sql.includes('journal_mode = WAL'))).toBe(true);
+    expect(bridge.executedStatements.some((sql) => sql.includes('auto_vacuum'))).toBe(false);
     await adapter.close();
   });
 
@@ -162,6 +171,18 @@ describe('CapacitorSqliteAdapter — ejecución real SQLite 3 y respaldo seguro'
 
     expect(normalizeCapacitorDbName('lectorpobre_prodSQLite.db')).toBe('lectorpobre_prod');
     expect(normalizeCapacitorDbName('lectorpobre_demo')).toBe('lectorpobre_demo');
+    expect(classifyNativeSqlExecution('PRAGMA journal_mode = WAL', 0)).toBe('query_pragma');
+    expect(classifyNativeSqlExecution('PRAGMA foreign_keys = ON', 0)).toBe('raw_ddl');
+    expect(classifyNativeSqlExecution('PRAGMA user_version', 0)).toBe('query_pragma');
+    expect(classifyNativeSqlExecution('CREATE TABLE t (id INT)', 0)).toBe('raw_ddl');
+    expect(classifyNativeSqlExecution('INSERT INTO t VALUES (?)', 1)).toBe('dml_run');
+    expect(normalizeSingleDdlStatement('CREATE TRIGGER a\nBEGIN\nSELECT 1;\nEND')).toBe(
+      'CREATE TRIGGER a BEGIN SELECT 1; END;',
+    );
+    expect(normalizeSingleDdlStatement('CREATE TABLE x (id INT);')).toBe(
+      'CREATE TABLE x (id INT);',
+    );
+    expect(normalizeSqlBindValues([1, undefined, 'ok'])).toEqual([1, null, 'ok']);
     expect(readUserVersionFromRows([])).toBe(0);
     expect(readUserVersionFromRows([{ other: 2 }])).toBe(2);
     expect(readUserVersionFromRows([{ user_version: -5 }])).toBe(0);
@@ -211,7 +232,10 @@ describe('CapacitorSqliteAdapter — ejecución real SQLite 3 y respaldo seguro'
       code: 'BACKUP_CORRUPTED',
     });
     vi.spyOn(bridge.plugin, 'run').mockResolvedValueOnce({});
-    expect(await adapter.execute('SELECT 1')).toEqual({ changes: 0, lastInsertRowId: undefined });
+    expect(await adapter.execute('INSERT INTO t VALUES (?)', [1])).toEqual({
+      changes: 0,
+      lastInsertRowId: undefined,
+    });
 
     vi.spyOn(bridge.plugin, 'rollbackTransaction').mockRejectedValueOnce(new Error('closed'));
     await expect(
