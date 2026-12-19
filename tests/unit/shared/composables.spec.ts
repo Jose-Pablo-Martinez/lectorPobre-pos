@@ -10,6 +10,7 @@ import {
 } from '@/shared/composables/useModalStack';
 import { THEME_PREF_KEY, resetThemeState, useTheme } from '@/shared/composables/useTheme';
 import { clearToasts, dismissToast, showToast, useToast } from '@/shared/composables/useToast';
+import { classifyViewport, useViewportLayout } from '@/shared/composables/useViewportLayout';
 
 function createPrefs(initial: Record<string, string> = {}): IPreferencesAdapter {
   const data = new Map(Object.entries(initial));
@@ -181,5 +182,41 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
     expect(order).toEqual(['B']);
     expect(closeTopOverlay()).toBe(false);
     expect(idB).toBeGreaterThan(idA);
+  });
+
+  it('useViewportLayout clasifica celular vertical, horizontal compacto y tableta y limpia resize', () => {
+    expect(classifyViewport(360, 800)).toBe('phone-portrait');
+    expect(classifyViewport(800, 360)).toBe('compact-height');
+    expect(classifyViewport(1024, 768)).toBe('tablet-desktop');
+
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const setSize = (width: number, height: number): void => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    try {
+      setSize(360, 800);
+      const scope = effectScope();
+      let api: ReturnType<typeof useViewportLayout>;
+      scope.run(() => {
+        api = useViewportLayout();
+      });
+      expect(api!.isPhonePortrait.value).toBe(true);
+
+      setSize(800, 360);
+      expect(api!.isCompactHeight.value).toBe(true);
+
+      setSize(1024, 768);
+      expect(api!.isTabletDesktop.value).toBe(true);
+
+      scope.stop();
+      setSize(360, 800);
+      expect(api!.isTabletDesktop.value).toBe(true);
+    } finally {
+      setSize(originalWidth, originalHeight);
+    }
   });
 });
