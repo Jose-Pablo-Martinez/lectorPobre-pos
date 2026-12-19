@@ -74,6 +74,10 @@ onBeforeUnmount(() => {
     :app-env="config.appEnv"
     @toggle-theme="toggleLightDark"
   >
-    <RouterView />
+    <RouterView v-slot="{ Component }">
+      <Transition name="pos-route" mode="out-in">
+        <component :is="Component" />
+      </Transition>
+    </RouterView>
   </AppShellLayout>
 </template>
