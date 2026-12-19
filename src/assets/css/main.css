@@ -25,6 +25,7 @@
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --shadow-hard-sm: 2px 2px 0px rgb(24 24 27);
+  --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
   --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
@@ -52,8 +53,8 @@ html.dark {
   --shadow-hard-sm: 2px 2px 0px rgb(2 6 23);
 }
 
-/* Evita parpadeos/jank durante la conmutación inmediata de tema Claro/Oscuro */
-.theme-switching *,
+/* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
+.theme-switching *:not([data-theme-icon], [data-theme-icon] *),
 .theme-switching *::before,
 .theme-switching *::after {
   transition: none !important;
@@ -111,6 +112,102 @@ html.dark {
     padding-left: calc(1rem + var(--app-safe-left));
     padding-right: calc(1rem + var(--app-safe-right));
   }
+
+  .pl-safe-rail {
+    padding-left: calc(0.5rem + var(--app-safe-left));
+  }
+
+  .pr-safe-viewport {
+    padding-right: calc(1rem + var(--app-safe-right));
+  }
+}
+
+/* Micro-interacciones POS (100–220 ms, solo transform y opacity a 60 fps) */
+.pos-backdrop-enter-active,
+.pos-backdrop-leave-active {
+  transition: opacity 160ms var(--ease-pos);
+}
+
+.pos-backdrop-enter-from,
+.pos-backdrop-leave-to {
+  opacity: 0;
+}
+
+.pos-sheet-enter-active {
+  transition:
+    transform 220ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+}
+
+.pos-sheet-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-sheet-enter-from,
+.pos-sheet-leave-to {
+  opacity: 0;
+  transform: translateY(24px);
+}
+
+.pos-drawer-enter-active {
+  transition:
+    transform 200ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-drawer-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-drawer-enter-from,
+.pos-drawer-leave-to {
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+.pos-toast-enter-active,
+.pos-toast-leave-active,
+.pos-toast-move {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+}
+
+.pos-toast-enter-from,
+.pos-toast-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.pos-route-enter-active,
+.pos-route-leave-active {
+  transition: opacity 100ms var(--ease-pos);
+}
+
+.pos-route-enter-from,
+.pos-route-leave-to {
+  opacity: 0;
+}
+
+.pos-icon-swap-enter-active,
+.pos-icon-swap-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-icon-swap-enter-from {
+  opacity: 0;
+  transform: rotate(-25deg) scale(0.85);
+}
+
+.pos-icon-swap-leave-to {
+  opacity: 0;
+  transform: rotate(25deg) scale(0.85);
 }
 
 @media (prefers-reduced-motion: reduce) {
