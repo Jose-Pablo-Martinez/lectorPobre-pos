@@ -7,3 +7,5 @@ export * from './catalogRowMappers';
 export * from './promotionRowMappers';
 export * from './ticketRowMappers';
 export * from './sessionRowMappers';
+export * from './partnerRowMappers';
+export * from './syncRowMappers';

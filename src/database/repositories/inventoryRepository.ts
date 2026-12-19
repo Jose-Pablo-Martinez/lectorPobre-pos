@@ -7,9 +7,8 @@
 import { AppError } from '@/core/domain';
 import type { InventoryMovement, StockAdjustInput } from '@/core/domain';
 import type { IClock, IDatabaseAdapter } from '@/core/ports';
-import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
 import { type InventoryMovementDbRow, mapInventoryMovementRow } from './catalogRowMappers';
-import { appendInventoryMovement } from './sequenceHelper';
+import { appendInventoryMovement, assertStockWithinMax } from './sequenceHelper';
 
 function validateStockAdjustInput(input: StockAdjustInput): string {
   const cleanReason = input.reason.trim();
@@ -58,12 +57,7 @@ export function createInventoryRepository(db: IDatabaseAdapter, clock: IClock) {
           `Stock insuficiente para descontar ${Math.abs(input.quantityDelta)} unidades.`,
         );
       }
-      if (stockAfter > MAX_VARIANT_STOCK) {
-        throw new AppError(
-          'INVALID_AMOUNT',
-          `El stock resultante (${stockAfter}) supera el límite de ${MAX_VARIANT_STOCK}.`,
-        );
-      }
+      assertStockWithinMax(stockAfter);
 
       await tx.execute(
         'UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock + ? >= 0',

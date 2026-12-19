@@ -22,6 +22,7 @@ import type {
   UpdateProductInput,
   UpdateVariantInput,
 } from './catalogTypes';
+import { resolveActiveFlag, resolvePatchValue } from './patchHelper';
 import {
   hydrateProductsFromRows,
   insertProductVariantRow,
@@ -40,17 +41,6 @@ export type {
   UpdateVariantInput,
   VariantAttributeInput,
 } from './catalogTypes';
-
-function resolvePatchValue<T>(next: T | undefined, current: T): T {
-  return next === undefined ? current : next;
-}
-
-function resolveActiveFlag(next: boolean | undefined, current: number): number {
-  if (next === undefined) {
-    return current;
-  }
-  return next ? 1 : 0;
-}
 
 function buildInitialVariants(input: CreateProductInput): readonly CreateProductVariantInput[] {
   if (input.variants && input.variants.length > 0) {

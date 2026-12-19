@@ -1,0 +1,285 @@
+/**
+ * @file csvSync.integration.spec.ts
+ * @description Pruebas reales en SQLite 3FN para el puente bidireccional CSV `P6.5-C` (`set` / `delta`),
+ * herencia de miniaturas padre, exclusión estricta de `pos_only` al exportar y Notas `ENT-` (`IT-DB-09`, `IT-DB-12`).
+ * @satisfies RF-03, RF-04, RF-28, RNF-03, RNF-05, RNF-08
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  buildCsvDeltaImportPlan,
+  buildCsvSetImportPlan,
+  parseIncomingCsv,
+  serializeP65cExportCsv,
+} from '@/core/services/csvCodec';
+import { buildInventoryNotePdf } from '@/core/services/inventoryNotePdfBuilder';
+import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
+import { expectAsyncAppError } from '../factories/assertAppError';
+import { seedBaseCatalogAndSession, useSqliteTestHarness } from './sqliteTestHelper';
+
+const openContext = useSqliteTestHarness();
+
+describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB-12]', () => {
+  it('importa CSV set (4 variantes + actualizaciones) y exporta P6.5-C excluyendo pos_only [IT-DB-09]', async () => {
+    const ctx = await openContext();
+    const { keychainsCat } = await seedBaseCatalogAndSession(ctx);
+
+    const fixtureCsv = readFileSync(
+      resolve(process.cwd(), 'tests/fixtures/catalog_set_valid.csv'),
+      'utf8',
+    );
+    const parsedSet = parseIncomingCsv(fixtureCsv, Buffer.byteLength(fixtureCsv, 'utf8'));
+    const planSet = buildCsvSetImportPlan(parsedSet, await ctx.sync.listExistingCatalogForCsv(), {
+      adoptCsvStock: true,
+    });
+    const importLog = await ctx.sync.applyCsvSetPlan(planSet, {
+      fileName: 'catalog_set_valid.csv',
+      adoptCsvStock: true,
+      fileSha256: 'sha256-set-01',
+    });
+
+    expect(importLog.status).toBe('partial');
+    expect(importLog.rowsCreated).toBe(6);
+    expect(importLog.rowsFailed).toBe(1);
+
+    const catalogAfterImport = await ctx.products.listProductsWithVariants(true);
+    const dragon = catalogAfterImport.find((p) => p.sanityId === 'san-drg-01');
+    expect(dragon?.productScope).toBe('web_sync');
+    expect(dragon?.variants).toHaveLength(4);
+    expect(dragon?.variants.filter((v) => v.isDefault)).toHaveLength(1);
+    expect(
+      dragon?.variants.find((v) => v.sanityVariantKey === 'vk-ch-hol')?.remoteImageUrl,
+    ).toBeNull();
+    expect(dragon?.variants.find((v) => v.sanityVariantKey === 'vk-gr-hol')?.remoteImageUrl).toBe(
+      'https://cdn.sanity.io/dragon-holo-var.jpg',
+    );
+
+    // Segunda corrida: actualiza 2 variantes del mismo padre, añade 5ta variante y reutiliza caché de categoría
+    const updateCsv = [
+      'sanity_id,variant_key,sku,slug,nombre,variante,atributos,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+      'san-drg-01,vk-ch-nrm,LP-DRG-CH,llavero-dragon,"Llavero Dragón, edición bazar",Chico · Normal,Tamaño=Chico|Acabado=Normal,Llaveros,acrilico,25,92.00,true,https://cdn.sanity.io/dragon-parent.jpg,,dragon',
+      'san-drg-01,vk-ch-hol,LP-DRG-CHH,llavero-dragon,"Llavero Dragón, edición bazar",,,Llaveros,acrilico,8,96.00,false,https://cdn.sanity.io/dragon-parent.jpg,,dragon',
+      'san-drg-01,vk-mini,LP-DRG-MN,llavero-dragon,"Llavero Dragón, edición bazar",Mini,Tamaño=Mini,Llaveros,acrilico,6,55.00,true,https://cdn.sanity.io/dragon-parent.jpg,,dragon',
+      'san-gen-01,vk-gen-1,LP-GEN-01,pieza-general,Pieza Sin Categoría,,,,,0,15.00,false,,,',
+      'san-gen-02,vk-gen-2,LP-GEN-02,pieza-general-2,Pieza Caché Cat,Única,,Llaveros,acrilico,0,25.00,true,,,',
+      'san-gen-03,vk-gen-3,LP-GEN-03,pieza-general-3,Pieza Caché Cat 2,Única,,Llaveros,acrilico,0,30.00,true,,,',
+    ].join('\n');
+    const secondPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(updateCsv, Buffer.byteLength(updateCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+      { adoptCsvStock: true },
+    );
+    const secondLog = await ctx.sync.applyCsvSetPlan(secondPlan, {
+      fileName: 'catalog_set_update.csv',
+      adoptCsvStock: true,
+    });
+    expect(secondLog.rowsCreated).toBe(4);
+    expect(secondLog.rowsUpdated).toBe(2);
+
+    // Con adoptCsvStock=false conserva existencias locales pero actualiza precio
+    const priceOnlyCsv = [
+      'sanity_id,variant_key,sku,slug,nombre,variante,stock,precio,activo',
+      'san-drg-01,vk-ch-nrm,LP-DRG-CH,llavero-dragon,"Llavero Dragón, edición bazar",Chico · Normal,99,98.00,true',
+    ].join('\n');
+    const noStockPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(priceOnlyCsv, Buffer.byteLength(priceOnlyCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+      { adoptCsvStock: false },
+    );
+    await ctx.sync.applyCsvSetPlan(noStockPlan, {
+      fileName: 'price_only.csv',
+      adoptCsvStock: false,
+    });
+    const dragonUpdated = (await ctx.products.listProductsWithVariants(true)).find(
+      (p) => p.sanityId === 'san-drg-01',
+    );
+    const updatedCh = dragonUpdated?.variants.find((v) => v.sku === 'LP-DRG-CH');
+    expect(updatedCh?.stock).toBe(25);
+    expect(updatedCh?.priceCents).toBe(9800);
+
+    // Producto local pos_only jamás aparece en exportación P6.5-C
+    await ctx.products.createProduct({
+      name: 'Pieza Única Bazar',
+      categoryId: keychainsCat.id,
+      sku: 'LP-POS-EXL',
+      stock: 5,
+      priceCents: 15000,
+    });
+    const exportSources = await ctx.sync.findWebExportableVariants();
+    expect(exportSources).toHaveLength(10);
+    const csvOut = serializeP65cExportCsv(exportSources);
+    expect(csvOut).toContain('san-drg-01');
+    expect(csvOut).not.toContain('LP-POS-EXL');
+
+    await ctx.sync.recordExportSyncLog({
+      fileName: 'export-p65c.csv',
+      exportedRowsCount: exportSources.length,
+    });
+    expect(await ctx.sync.listSyncLogs(10)).toHaveLength(4);
+
+    const deltaPlan = buildCsvDeltaImportPlan(
+      parseIncomingCsv('sku,delta\nLP-POS-EXL,-1', 30),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await expectAsyncAppError(
+      () => ctx.sync.applyCsvSetPlan(deltaPlan, { fileName: 'wrong.csv' }),
+      'INVALID_CSV_FORMAT',
+    );
+  });
+
+  it('genera Notas de Entrada ENT- manuales y vía CSV delta sin duplicar stock, con rollback ACID [IT-DB-12]', async () => {
+    const ctx = await openContext();
+    const { stickersCat, keychainsCat } = await seedBaseCatalogAndSession(ctx);
+
+    const webSticker = await ctx.products.createProduct({
+      name: 'Sticker Ajolote',
+      categoryId: stickersCat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-stk-01',
+      sku: 'LP-STK-GAT',
+      stock: 10,
+      priceCents: 2500,
+      costCents: 600,
+    });
+    const posPin = await ctx.products.createProduct({
+      name: 'Pin Exclusivo Bazar',
+      categoryId: keychainsCat.id,
+      sku: 'LP-POS-EXL',
+      stock: 8,
+      priceCents: 9000,
+      costCents: 3000,
+    });
+    const stickerVarId = webSticker.variants[0]!.id;
+    const pinVarId = posPin.variants[0]!.id;
+
+    // 1. Nota de Entrada manual ENT- de 2 variantes + PDF
+    const manualEntry = await ctx.inventoryNotes.createEntryNote({
+      items: [
+        { variantId: stickerVarId, quantity: 5 },
+        { variantId: pinVarId, quantity: 2 },
+      ],
+      notes: 'Producción semanal taller',
+    });
+    expect(manualEntry.note.folio).toBe('ENT-20261218-0001');
+    expect(manualEntry.note.source).toBe('manual');
+    const pdfBytes = buildInventoryNotePdf(manualEntry);
+    expect(new TextDecoder('latin1').decode(pdfBytes.slice(0, 5))).toBe('%PDF-');
+    expect((await ctx.products.getProductById(webSticker.id))?.variants[0]?.stock).toBe(15);
+
+    // 2. Importación CSV delta por sanity_id/variant_key y por sku, con Nota ENT- automática
+    const deltaBySanityCsv = 'sanity_id,variant_key,delta\nsan-stk-01,,+5';
+    const deltaBySanityPlan = buildCsvDeltaImportPlan(
+      parseIncomingCsv(deltaBySanityCsv, Buffer.byteLength(deltaBySanityCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvDeltaPlan(deltaBySanityPlan, { fileName: 'delta_sanity.csv' });
+
+    const deltaCsv = 'sku,delta,motivo\nLP-STK-GAT,+5,Lote extra\nLP-POS-EXL,-2,';
+    const deltaPlan = buildCsvDeltaImportPlan(
+      parseIncomingCsv(deltaCsv, Buffer.byteLength(deltaCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    const deltaRes = await ctx.sync.applyCsvDeltaPlan(deltaPlan, {
+      fileName: 'ajuste_rapido.csv',
+      createEntryNote: true,
+      entryNoteNotes: 'Respaldo delta viernes',
+    });
+    expect(deltaRes.syncLog.mode).toBe('delta');
+    expect(deltaRes.entryNoteId).not.toBeNull();
+
+    // Stock exacto: 15 + 5 + 5 = 25 (sin suma doble) y 10 - 2 = 8
+    expect((await ctx.products.getProductById(webSticker.id))?.variants[0]?.stock).toBe(25);
+    expect((await ctx.products.getProductById(posPin.id))?.variants[0]?.stock).toBe(8);
+    const autoEntry = await ctx.inventoryNotes.getInventoryNoteDetail(deltaRes.entryNoteId!);
+    expect(autoEntry?.note.source).toBe('csv_delta');
+    expect(autoEntry?.note.syncLogId).toBe(deltaRes.syncLog.id);
+
+    // 3. Rollback ACID si un delta deja stock < 0 después del Dry-Run
+    await ctx.inventory.adjustVariantStock({
+      variantId: pinVarId,
+      quantityDelta: -7,
+      movementType: 'manual_adjust',
+      reason: 'Salida previa antes de aplicar CSV',
+    });
+    await expectAsyncAppError(
+      () => ctx.sync.applyCsvDeltaPlan(deltaPlan, { fileName: 'rollback_delta.csv' }),
+      'INSUFFICIENT_STOCK',
+    );
+    expect((await ctx.products.getProductById(webSticker.id))?.variants[0]?.stock).toBe(25);
+
+    // Guardas negativas en deltas y notas de entrada
+    await expectAsyncAppError(
+      () =>
+        ctx.sync.applyCsvDeltaPlan(
+          {
+            ...deltaBySanityPlan,
+            deltaRows: [
+              {
+                rowNumber: 2,
+                sanityId: 'san-stk-01',
+                variantKey: null,
+                sku: 'LP-STK-GAT',
+                delta: MAX_VARIANT_STOCK,
+                reason: null,
+              },
+            ],
+          },
+          { fileName: 'overflow.csv' },
+        ),
+      'INVALID_AMOUNT',
+    );
+    await expectAsyncAppError(
+      () =>
+        ctx.sync.applyCsvDeltaPlan(
+          {
+            ...deltaBySanityPlan,
+            deltaRows: [
+              {
+                rowNumber: 2,
+                sanityId: 'san-no-existe',
+                variantKey: null,
+                sku: null,
+                delta: 1,
+                reason: null,
+              },
+            ],
+          },
+          { fileName: 'missing_var.csv' },
+        ),
+      'VARIANT_NOT_FOUND',
+    );
+    await expectAsyncAppError(
+      () => ctx.sync.applyCsvDeltaPlan({ ...deltaPlan, mode: 'set' }, { fileName: 'bad_mode.csv' }),
+      'INVALID_CSV_FORMAT',
+    );
+    await expectAsyncAppError(
+      () => ctx.inventoryNotes.createEntryNote({ items: [] }),
+      'EMPTY_INVENTORY_NOTE',
+    );
+    await expectAsyncAppError(
+      () =>
+        ctx.inventoryNotes.createEntryNote({
+          items: [
+            { variantId: stickerVarId, quantity: 1 },
+            { variantId: stickerVarId, quantity: 2 },
+          ],
+        }),
+      'INVALID_AMOUNT',
+    );
+    await expectAsyncAppError(
+      () =>
+        ctx.inventoryNotes.createEntryNote({
+          items: [{ variantId: 'missing-var', quantity: 1 }],
+        }),
+      'VARIANT_NOT_FOUND',
+    );
+    await expectAsyncAppError(
+      () =>
+        ctx.inventoryNotes.createEntryNote({
+          items: [{ variantId: stickerVarId, quantity: MAX_VARIANT_STOCK }],
+        }),
+      'INVALID_AMOUNT',
+    );
+  });
+});
