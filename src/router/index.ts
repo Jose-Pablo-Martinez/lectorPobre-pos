@@ -45,10 +45,10 @@ export const routes: RouteRecordRaw[] = [
     path: '/inventory',
     name: 'inventory',
     component: createModulePlaceholder(
-      'Inventario',
-      'Gestión de catálogo, variantes, entradas y Kardex local SQLite 3FN.',
+      'Catálogo',
+      'Gestión de inventario, variantes, entradas y existencias locales.',
     ),
-    meta: { title: 'Inventario' },
+    meta: { title: 'Catálogo' },
   },
   {
     path: '/partners',
@@ -72,10 +72,10 @@ export const routes: RouteRecordRaw[] = [
     path: '/csv-sync',
     name: 'csv-sync',
     component: createModulePlaceholder(
-      'Sincronización CSV',
-      'Importación con Dry-Run y exportación P6.5-C v2 100 % offline.',
+      'Importar y exportar',
+      'Importa listas de productos y exporta existencias para la tienda web o PDF sin internet.',
     ),
-    meta: { title: 'Sincronización CSV' },
+    meta: { title: 'Importar y exportar' },
   },
   {
     path: '/settings',

@@ -68,7 +68,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     expect(demoBanner.classes()).toContain('pt-safe-banner');
     expect(wrapper.get('header').classes()).not.toContain('pt-safe-header');
     expect(wrapper.text()).toContain('Entorno: demo');
-    expect(wrapper.text()).toContain('Stock mínimo: 5');
+    expect(wrapper.text()).toContain('Mínimo de piezas: 5');
 
     // Conmutar tema Claro/Oscuro desde el shell
     await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');

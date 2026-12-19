@@ -86,7 +86,7 @@ onBeforeUnmount(() => {
                 class="h-9 w-9 shrink-0 rounded-lg border border-border-subtle/40 object-cover"
               />
               <span :id="titleId" class="truncate font-display text-base font-bold text-ink">
-                Navegación
+                Menú
               </span>
             </div>
             <button

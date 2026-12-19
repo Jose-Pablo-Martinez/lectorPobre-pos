@@ -43,7 +43,15 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     });
     wrappers.push(wrapper);
 
-    expect(wrapper.findAll('nav[aria-label="Navegación principal"] a')).toHaveLength(5);
+    const tabLinks = wrapper.findAll('nav[aria-label="Navegación principal"] a');
+    expect(tabLinks).toHaveLength(5);
+    const tabLabels = tabLinks.map((link) => link.text());
+    expect(tabLabels).toContain('Ventas');
+    expect(tabLabels).toContain('Catálogo');
+    expect(tabLabels).toContain('Archivos');
+    expect(tabLabels).not.toContain('POS');
+    expect(tabLabels).not.toContain('Stock');
+    expect(tabLabels).not.toContain('CSV');
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Abrir menú de navegación"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Ocultar menú de navegación"]').exists()).toBe(false);
@@ -71,7 +79,12 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
 
     await wrapper.get('button[aria-label="Abrir menú de navegación"]').trigger('click');
     const drawer = wrapper.get('dialog');
-    expect(drawer.findAll('nav[aria-label="Menú de secciones"] a')).toHaveLength(6);
+    expect(drawer.text()).toContain('Menú');
+    expect(drawer.text()).not.toContain('Navegación');
+    const drawerLinks = drawer.findAll('nav[aria-label="Menú de secciones"] a');
+    expect(drawerLinks).toHaveLength(6);
+    expect(drawerLinks.map((link) => link.text())).toContain('Importar y exportar');
+    expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
     const backdrop = wrapper.get('div.fixed.inset-0');
     expect(backdrop.classes()).toContain('bg-scrim/55');
     expect(backdrop.classes()).toContain('dark:bg-scrim/75');
@@ -99,6 +112,8 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     const railLinks = wrapper.findAll('nav[aria-label="Navegación lateral"] a');
     expect(railLinks).toHaveLength(6);
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
+    expect(wrapper.text()).toContain('Mínimo de piezas: 4');
+    expect(wrapper.text()).not.toContain('Stock mínimo:');
 
     const toggleButton = wrapper.get('button[aria-label="Ocultar menú de navegación"]');
     expect(toggleButton.attributes('aria-expanded')).toBe('true');

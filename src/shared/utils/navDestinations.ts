@@ -10,7 +10,7 @@ import {
   Handshake,
   Package,
   Settings,
-  ShoppingBag,
+  Store,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
@@ -28,14 +28,14 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     to: '/pos',
     label: 'Punto de venta',
-    shortLabel: 'POS',
-    icon: ShoppingBag,
+    shortLabel: 'Ventas',
+    icon: Store,
     mobileVisible: true,
   },
   {
     to: '/inventory',
-    label: 'Inventario',
-    shortLabel: 'Stock',
+    label: 'Catálogo',
+    shortLabel: 'Catálogo',
     icon: Package,
     mobileVisible: true,
   },
@@ -55,8 +55,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     to: '/csv-sync',
-    label: 'Sincronización CSV',
-    shortLabel: 'CSV',
+    label: 'Importar y exportar',
+    shortLabel: 'Archivos',
     icon: FileSpreadsheet,
     mobileVisible: true,
   },
