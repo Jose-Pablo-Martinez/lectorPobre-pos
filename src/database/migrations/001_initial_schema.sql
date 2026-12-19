@@ -500,7 +500,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
 );
 
 INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES
-    ('low_stock_threshold', '5', '1970-01-01T00:00:00.000Z'),
+    ('low_stock_threshold', '1', '1970-01-01T00:00:00.000Z'),
     ('session_retention_days', '60', '1970-01-01T00:00:00.000Z'),
     ('last_ticket_seq', '0', '1970-01-01T00:00:00.000Z'),
     ('last_inventory_note_seq', '0', '1970-01-01T00:00:00.000Z'),

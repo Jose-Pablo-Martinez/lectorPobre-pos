@@ -23,8 +23,9 @@ describe('stockRules — semáforo, reservas, consignación y filtro web [UT-DOM
   it.each([
     { stock: 0, threshold: DEFAULT_LOW_STOCK_THRESHOLD, expected: 'out_of_stock' },
     { stock: 1, threshold: DEFAULT_LOW_STOCK_THRESHOLD, expected: 'low_stock' },
-    { stock: 5, threshold: DEFAULT_LOW_STOCK_THRESHOLD, expected: 'low_stock' },
-    { stock: 6, threshold: DEFAULT_LOW_STOCK_THRESHOLD, expected: 'available' },
+    { stock: 2, threshold: DEFAULT_LOW_STOCK_THRESHOLD, expected: 'available' },
+    { stock: 5, threshold: 5, expected: 'low_stock' },
+    { stock: 6, threshold: 5, expected: 'available' },
     { stock: 2, threshold: 1, expected: 'available' },
   ])(
     'evalúa BVA stock=$stock con umbral=$threshold como "$expected" [UT-DOM-05]',
@@ -37,7 +38,7 @@ describe('stockRules — semáforo, reservas, consignación y filtro web [UT-DOM
     expect(
       evaluateParentProductStockStatus([
         makeVariant({ id: 'v1', stock: 0, isActive: true }),
-        makeVariant({ id: 'v2', stock: 3, isActive: true }),
+        makeVariant({ id: 'v2', stock: 1, isActive: true }),
       ]),
     ).toBe('low_stock');
 
