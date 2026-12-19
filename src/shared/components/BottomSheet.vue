@@ -60,9 +60,15 @@ onBeforeUnmount(() => {
   <Transition name="pos-backdrop">
     <div
       v-if="open"
-      class="fixed inset-0 z-40 flex items-end justify-center overscroll-contain bg-scrim/55 dark:bg-scrim/75 md:items-center md:p-6"
-      @click.self="handleClose"
+      class="fixed inset-0 z-40 flex items-end justify-center overscroll-contain md:items-center md:p-6"
     >
+      <button
+        type="button"
+        tabindex="-1"
+        :aria-label="`${closeLabel} al tocar fuera`"
+        class="fixed inset-0 border-0 bg-scrim/55 p-0 dark:bg-scrim/75"
+        @click="handleClose"
+      />
       <Transition name="pos-sheet" appear>
         <dialog
           ref="panelRef"
@@ -71,7 +77,7 @@ onBeforeUnmount(() => {
           :aria-labelledby="titleId"
           :aria-describedby="description ? descriptionId : undefined"
           tabindex="-1"
-          class="pb-safe-viewport static m-0 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface-elevated p-0 text-ink md:max-w-lg md:rounded-2xl md:pb-4"
+          class="pb-safe-viewport relative z-10 m-0 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-border-subtle bg-surface-elevated p-0 text-ink md:max-w-lg md:rounded-2xl md:pb-4"
         >
           <header
             class="flex items-start justify-between gap-3 border-b border-border-subtle/30 px-4 py-3"

@@ -62,11 +62,14 @@ onBeforeUnmount(() => {
 
 <template>
   <Transition name="pos-backdrop">
-    <div
-      v-if="open"
-      class="fixed inset-0 z-40 flex overscroll-contain bg-scrim/55 dark:bg-scrim/75"
-      @click.self="handleClose"
-    >
+    <div v-if="open" class="fixed inset-0 z-40 flex overscroll-contain">
+      <button
+        type="button"
+        tabindex="-1"
+        aria-label="Cerrar menú al tocar fuera"
+        class="fixed inset-0 border-0 bg-scrim/55 p-0 dark:bg-scrim/75"
+        @click="handleClose"
+      />
       <Transition name="pos-drawer" appear>
         <dialog
           ref="drawerRef"
@@ -74,7 +77,7 @@ onBeforeUnmount(() => {
           aria-modal="true"
           :aria-labelledby="titleId"
           tabindex="-1"
-          class="pl-safe-rail pb-safe-viewport static m-0 flex h-full w-64 max-w-[82vw] flex-col border-0 border-r border-border-subtle/50 bg-surface-elevated p-0 text-ink"
+          class="pl-safe-rail pb-safe-viewport relative z-10 m-0 flex h-full w-64 max-w-[82vw] flex-col border-0 border-r border-border-subtle/50 bg-surface-elevated p-0 text-ink"
         >
           <header
             class="flex items-center justify-between gap-2 border-b border-border-subtle/30 px-3 py-2"

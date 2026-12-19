@@ -85,11 +85,12 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(drawerLinks).toHaveLength(6);
     expect(drawerLinks.map((link) => link.text())).toContain('Importar y exportar');
     expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
-    const backdrop = wrapper.get('div.fixed.inset-0');
-    expect(backdrop.classes()).toContain('bg-scrim/55');
-    expect(backdrop.classes()).toContain('dark:bg-scrim/75');
-    expect(backdrop.classes()).toContain('overscroll-contain');
-    expect(backdrop.classes()).not.toContain('bg-ink/50');
+    const overlay = wrapper.get('div.fixed.inset-0');
+    expect(overlay.classes()).toContain('overscroll-contain');
+    const scrim = wrapper.get('button.fixed.inset-0');
+    expect(scrim.classes()).toContain('bg-scrim/55');
+    expect(scrim.classes()).toContain('dark:bg-scrim/75');
+    expect(scrim.classes()).not.toContain('bg-ink/50');
 
     // El botón físico Atrás cierra el drawer antes de navegar fuera
     expect(closeTopOverlay()).toBe(true);
