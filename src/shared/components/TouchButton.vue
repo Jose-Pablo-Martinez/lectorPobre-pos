@@ -26,15 +26,18 @@ const {
 } = defineProps<Props>();
 
 const VARIANT_CLASSES: Record<TouchButtonVariant, string> = {
-  primary: 'min-h-touch border border-brand-primary bg-brand-primary text-brand-primary-ink',
-  cta: 'min-h-cta border-2 border-ink bg-brand-cta text-brand-cta-ink shadow-hard-sm',
-  secondary: 'min-h-touch border border-border-subtle bg-surface-elevated text-ink',
-  danger: 'min-h-touch border border-status-danger bg-status-danger text-white',
-  ghost: 'min-h-touch border border-transparent bg-transparent text-ink hover:bg-surface-input',
+  primary:
+    'min-h-touch border border-brand-primary bg-brand-primary text-brand-primary-ink active:scale-[0.98]',
+  cta: 'min-h-cta border-2 border-ink bg-brand-cta text-brand-cta-ink shadow-hard-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none',
+  secondary:
+    'min-h-touch border border-border-subtle bg-surface-elevated text-ink active:scale-[0.98]',
+  danger: 'min-h-touch border border-status-danger bg-status-danger text-white active:scale-[0.98]',
+  ghost:
+    'min-h-touch border border-transparent bg-transparent text-ink hover:bg-surface-input active:scale-[0.98]',
 };
 
 const buttonClasses = computed(() => [
-  'inline-flex min-w-touch items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-colors duration-150 ease-pos active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50',
+  'inline-flex min-w-touch items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-50',
   VARIANT_CLASSES[variant],
   fullWidth ? 'w-full' : '',
 ]);
