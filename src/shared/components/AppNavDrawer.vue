@@ -62,7 +62,11 @@ onBeforeUnmount(() => {
 
 <template>
   <Transition name="pos-backdrop">
-    <div v-if="open" class="fixed inset-0 z-40 flex bg-ink/50" @click.self="handleClose">
+    <div
+      v-if="open"
+      class="fixed inset-0 z-40 flex overscroll-contain bg-scrim/55 dark:bg-scrim/75"
+      @click.self="handleClose"
+    >
       <Transition name="pos-drawer" appear>
         <dialog
           ref="drawerRef"

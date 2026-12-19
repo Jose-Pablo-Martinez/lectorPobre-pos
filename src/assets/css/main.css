@@ -14,6 +14,7 @@
   --color-ink: 24 24 27;
   --color-ink-muted: 71 85 105;
   --color-border: 100 116 139;
+  --color-scrim: 15 23 42;
   --color-brand-primary: 0 115 168;
   --color-brand-primary-ink: 255 255 255;
   --color-brand-cta: 228 0 124;
@@ -40,6 +41,7 @@ html.dark {
   --color-ink: 241 245 249;
   --color-ink-muted: 148 163 184;
   --color-border: 71 85 105;
+  --color-scrim: 2 6 23;
   --color-brand-primary: 56 189 248;
   --color-brand-primary-ink: 15 23 42;
   --color-brand-cta: 244 63 142;

@@ -60,7 +60,7 @@ onBeforeUnmount(() => {
   <Transition name="pos-backdrop">
     <div
       v-if="open"
-      class="fixed inset-0 z-40 flex items-end justify-center bg-ink/50 md:items-center md:p-6"
+      class="fixed inset-0 z-40 flex items-end justify-center overscroll-contain bg-scrim/55 dark:bg-scrim/75 md:items-center md:p-6"
       @click.self="handleClose"
     >
       <Transition name="pos-sheet" appear>

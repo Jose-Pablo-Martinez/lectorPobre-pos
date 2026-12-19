@@ -7,7 +7,7 @@
  * - Tableta XPPen (`tablet-desktop`): Navigation Rail visible con botón opcional para colapsar.
  * @satisfies RC-01, RC-02, RC-06, RC-07, RF-26
  */
-import { Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun } from '@lucide/vue';
+import { Menu, Moon, Sun } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
@@ -112,13 +112,14 @@ function isActiveRoute(path: string): boolean {
               <button
                 v-if="isTabletDesktop"
                 type="button"
-                :aria-label="railCollapsed ? 'Mostrar barra lateral' : 'Ocultar barra lateral'"
-                :aria-pressed="!railCollapsed"
+                :aria-label="
+                  railCollapsed ? 'Mostrar menú de navegación' : 'Ocultar menú de navegación'
+                "
+                :aria-expanded="!railCollapsed"
                 class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
                 @click="railCollapsed = !railCollapsed"
               >
-                <PanelLeftOpen v-if="railCollapsed" class="h-5 w-5" aria-hidden="true" />
-                <PanelLeftClose v-else class="h-5 w-5" aria-hidden="true" />
+                <Menu class="h-5 w-5" aria-hidden="true" />
               </button>
 
               <img

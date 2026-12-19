@@ -28,6 +28,7 @@ export default {
         border: {
           subtle: 'rgb(var(--color-border) / <alpha-value>)',
         },
+        scrim: 'rgb(var(--color-scrim) / <alpha-value>)',
         brand: {
           primary: 'rgb(var(--color-brand-primary) / <alpha-value>)',
           'primary-ink': 'rgb(var(--color-brand-primary-ink) / <alpha-value>)',

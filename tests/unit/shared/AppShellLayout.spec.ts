@@ -46,7 +46,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(wrapper.findAll('nav[aria-label="Navegación principal"] a')).toHaveLength(5);
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Abrir menú de navegación"]').exists()).toBe(false);
-    expect(wrapper.find('button[aria-label="Ocultar barra lateral"]').exists()).toBe(false);
+    expect(wrapper.find('button[aria-label="Ocultar menú de navegación"]').exists()).toBe(false);
     expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
 
     await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');
@@ -72,6 +72,11 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     await wrapper.get('button[aria-label="Abrir menú de navegación"]').trigger('click');
     const drawer = wrapper.get('dialog');
     expect(drawer.findAll('nav[aria-label="Menú de secciones"] a')).toHaveLength(6);
+    const backdrop = wrapper.get('div.fixed.inset-0');
+    expect(backdrop.classes()).toContain('bg-scrim/55');
+    expect(backdrop.classes()).toContain('dark:bg-scrim/75');
+    expect(backdrop.classes()).toContain('overscroll-contain');
+    expect(backdrop.classes()).not.toContain('bg-ink/50');
 
     // El botón físico Atrás cierra el drawer antes de navegar fuera
     expect(closeTopOverlay()).toBe(true);
@@ -95,10 +100,14 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(railLinks).toHaveLength(6);
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
 
-    await wrapper.get('button[aria-label="Ocultar barra lateral"]').trigger('click');
+    const toggleButton = wrapper.get('button[aria-label="Ocultar menú de navegación"]');
+    expect(toggleButton.attributes('aria-expanded')).toBe('true');
+    await toggleButton.trigger('click');
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
 
-    await wrapper.get('button[aria-label="Mostrar barra lateral"]').trigger('click');
+    const reopenButton = wrapper.get('button[aria-label="Mostrar menú de navegación"]');
+    expect(reopenButton.attributes('aria-expanded')).toBe('false');
+    await reopenButton.trigger('click');
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(true);
   });
 });
