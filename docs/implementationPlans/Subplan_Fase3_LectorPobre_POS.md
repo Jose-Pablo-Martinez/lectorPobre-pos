@@ -473,7 +473,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 
 > **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.7`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (cero colores fijos).
 
-#### Archivos a crear (y `.gitkeep` a eliminar: `src/modules/pos/.gitkeep`)
+#### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/pos/.gitkeep`)
 1. **`src/modules/pos/store/catalogStore.ts` (`Setup Store`):**
    - Usa `shallowRef` para productos, variantes y categorías (`<= 2,000` ítems, `<= 150 MB` RAM).
    - Búsqueda difusa con `textNormalizer.ts` sobre nombre padre, etiqueta/atributos de variante, SKU y palabras clave + filtros `AND` por `categoryId` y `subcategoryIds[]`.
@@ -489,6 +489,9 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 4. **Router (`src/router/index.ts`) y tests (`tests/unit/modules/pos/`):**
    - Conectar `/pos` a `PosView.vue`.
    - `catalogStore.spec.ts`, `ticketsStore.spec.ts` (**`UT-UI-01`** con SQLite `better-sqlite3` real), `PosView.spec.ts` (**`UT-UI-02`**: preview con miniatura, **0 inputs de búsqueda dentro del ticket**, badge `"Agotado"` deshabilitado, limpieza en `unmount`).
+5. **Limpieza del encabezado para producción (`src/shared/components/AppShellLayout.vue`):**
+   - Condicionar `· Entorno: {{ appEnv }}` con `v-if="appEnv !== 'production'"` para que nunca se muestre en el `.apk` final de producción (manteniéndolo únicamente en `development`/`demo`/`test`; los datos técnicos se reservan para **Ajustes → Diagnóstico local** en la Subfase `3.12`, junto con el retiro del indicador temporal `Mínimo de piezas:` del encabezado una vez conectado a Ajustes).
+   - Cubrir el caso `appEnv: 'production'` en `tests/unit/shared/AppShellLayout.spec.ts`.
 
 #### Pruebas y QA rápido (`phase-preview-qa` — Nivel B Obligatorio)
 - **Web rápida obligatoria:** abrir `pnpm dev` → en `360×800` agregar artículo simple en 1 toque, abrir 2.º ticket tab, verificar descuento de stock disponible en tiempo real entre borradores y confirmar tras `F5` que ambos borradores siguen intactos (`RNF-09`); cambiar a `1024×768` y validar *Split View* en **Modo Claro** y **Modo Oscuro**.
