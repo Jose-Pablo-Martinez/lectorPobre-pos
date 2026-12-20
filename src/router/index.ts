@@ -41,10 +41,13 @@ function createModulePlaceholder(title: string, description: string) {
 const moduleRoutes: RouteRecordRaw[] = NAV_DESTINATIONS.map((destination) => ({
   path: destination.to,
   name: destination.to.slice(1),
-  component: createModulePlaceholder(
-    destination.label,
-    MODULE_DESCRIPTIONS[destination.to] ?? destination.label,
-  ),
+  component:
+    destination.to === '/pos'
+      ? () => import('@/modules/pos/views/PosView.vue')
+      : createModulePlaceholder(
+          destination.label,
+          MODULE_DESCRIPTIONS[destination.to] ?? destination.label,
+        ),
   meta: { title: destination.label },
 }));
 
