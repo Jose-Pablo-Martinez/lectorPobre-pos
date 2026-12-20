@@ -139,8 +139,10 @@ function isActiveRoute(path: string): boolean {
                   LectorPobre POS
                 </h1>
                 <p class="truncate text-xs text-ink-muted">
-                  {{ activeTitle }} · Entorno:
-                  <span class="font-medium text-ink">{{ appEnv }}</span>
+                  {{ activeTitle }}
+                  <template v-if="appEnv !== 'production'">
+                    · Entorno: <span class="font-medium text-ink">{{ appEnv }}</span>
+                  </template>
                 </p>
               </div>
             </div>

@@ -1,14 +1,21 @@
 import { mount } from '@vue/test-utils';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { type RouteRecordRaw, createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { routes } from '@/router';
 import AppShellLayout from '@/shared/components/AppShellLayout.vue';
 import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
 
+const EMPTY_VIEW = { template: '<div />' };
+
 function createTestRouter() {
+  const shellRoutes: RouteRecordRaw[] = routes.map((route) =>
+    route.path === '/pos'
+      ? { path: route.path, name: route.name, meta: route.meta, component: EMPTY_VIEW }
+      : route,
+  );
   return createRouter({
     history: createMemoryHistory(),
-    routes,
+    routes: shellRoutes,
   });
 }
 
@@ -125,5 +132,22 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(reopenButton.attributes('aria-expanded')).toBe('false');
     await reopenButton.trigger('click');
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(true);
+  });
+
+  it('oculta la etiqueta "Entorno" en el encabezado cuando appEnv es production', async () => {
+    setViewportSize(360, 800);
+    const router = createTestRouter();
+    await router.push('/pos');
+    await router.isReady();
+
+    const wrapper = mount(AppShellLayout, {
+      props: { activeTitle: 'Punto de venta', isDark: false, appEnv: 'production' },
+      global: { plugins: [router] },
+    });
+    wrappers.push(wrapper);
+
+    expect(wrapper.text()).toContain('Punto de venta');
+    expect(wrapper.text()).not.toContain('Entorno:');
+    expect(wrapper.text()).not.toContain('production');
   });
 });
