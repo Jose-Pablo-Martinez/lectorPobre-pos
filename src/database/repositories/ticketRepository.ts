@@ -202,6 +202,13 @@ export function createTicketRepository(db: IDatabaseAdapter, clock: IClock) {
     return detail!;
   }
 
+  async function discardDraftTicket(ticketId: string): Promise<void> {
+    await db.runTransaction(async (tx) => {
+      await requireDraftTicketRow(tx, ticketId);
+      await tx.execute("DELETE FROM tickets WHERE id = ? AND status = 'draft'", [ticketId]);
+    });
+  }
+
   async function confirmTicket(input: ConfirmTicketInput): Promise<TicketDetail> {
     const nowIso = clock.nowIso();
     await db.runTransaction((tx) => executeTicketConfirmation(tx, input, nowIso));
@@ -223,6 +230,7 @@ export function createTicketRepository(db: IDatabaseAdapter, clock: IClock) {
     upsertTicketItem,
     removeTicketItem,
     clearDraftTicket,
+    discardDraftTicket,
     ...discountOps,
     confirmTicket,
     cancelConfirmedTicket,
