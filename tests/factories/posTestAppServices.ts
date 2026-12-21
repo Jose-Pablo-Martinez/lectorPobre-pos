@@ -25,15 +25,27 @@ import {
 import { NodeSqliteAdapter } from '@/platform/web/nodeSqliteAdapter';
 import { FakeClock } from './fakeClock';
 
+export interface SharedBinaryRecord {
+  readonly filename: string;
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+}
+
 export interface PosTestContext {
   readonly services: AppServices;
   readonly clock: FakeClock;
   readonly dbPath: string;
   readonly haptics: HapticImpact[];
+  readonly copiedTexts: string[];
+  readonly sharedBinaries: SharedBinaryRecord[];
   readonly cleanup: () => Promise<void>;
 }
 
-function createFakeExternalPorts(haptics: HapticImpact[]) {
+function createFakeExternalPorts(
+  haptics: HapticImpact[],
+  copiedTexts: string[],
+  sharedBinaries: SharedBinaryRecord[],
+) {
   const feedback: IDeviceFeedbackAdapter = {
     impact: async (style = 'light') => {
       haptics.push(style);
@@ -41,7 +53,10 @@ function createFakeExternalPorts(haptics: HapticImpact[]) {
     notifySuccess: async () => undefined,
     notifyWarning: async () => undefined,
     notifyError: async () => undefined,
-    copyText: async () => true,
+    copyText: async (text: string) => {
+      copiedTexts.push(text);
+      return true;
+    },
   };
   const preferences: IPreferencesAdapter = {
     get: async () => null,
@@ -53,7 +68,14 @@ function createFakeExternalPorts(haptics: HapticImpact[]) {
     pickDatabaseBackupFile: async () => null,
     pickImageFile: async () => null,
     saveAndShareCsv: async () => undefined,
-    saveAndShareBinary: async () => undefined,
+    saveAndShareBinary: async (
+      filename: string,
+      bytes: Uint8Array,
+      mimeType: string,
+      _title: string,
+    ) => {
+      sharedBinaries.push({ filename, bytes, mimeType });
+    },
     shareExistingFile: async () => undefined,
     cacheThumbnail: async () => null,
   };
@@ -74,6 +96,8 @@ export async function setupPosTestServices(options?: {
   readonly onDisk?: boolean;
 }): Promise<PosTestContext> {
   const haptics: HapticImpact[] = [];
+  const copiedTexts: string[] = [];
+  const sharedBinaries: SharedBinaryRecord[] = [];
   const clock = new FakeClock('2026-12-19T18:00:00.000Z');
   const tempDir = options?.onDisk ? mkdtempSync(join(tmpdir(), 'lp-pos-ui-')) : null;
   const dbPath = tempDir ? join(tempDir, 'pos.db') : ':memory:';
@@ -82,7 +106,7 @@ export async function setupPosTestServices(options?: {
   await runDatabaseMigrations(db);
 
   const services = createAppServicesFromAdapters(
-    { db, clock, ...createFakeExternalPorts(haptics) },
+    { db, clock, ...createFakeExternalPorts(haptics, copiedTexts, sharedBinaries) },
     { dbMode: 'prod', dbName: 'lectorpobre_prod' },
   );
   setAppServices(services);
@@ -92,6 +116,8 @@ export async function setupPosTestServices(options?: {
     clock,
     dbPath,
     haptics,
+    copiedTexts,
+    sharedBinaries,
     cleanup: async () => {
       resetAppServices();
       await db.close();
