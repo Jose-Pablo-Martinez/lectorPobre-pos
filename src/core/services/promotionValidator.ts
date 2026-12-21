@@ -1,43 +1,57 @@
 /**
  * @file promotionValidator.ts
- * @description Validación estructural de reglas promocionales en 3FN y evaluación de
- * vigencias temporales contra reloj UTC (`RF-32`, `RF-33`).
+ * @description Validación estructural de reglas promocionales en 3FN, límites máximos de
+ * longitud/magnitud y evaluación de vigencias temporales contra reloj UTC (`RF-32`, `RF-33`).
  * @satisfies RF-32, RF-33
  */
 import { AppError } from '../domain';
 import type { PromoTargetType, PromoType, Promotion, PromotionTarget } from '../domain';
 import { MAX_BPS } from './money';
 
-function isValidPositiveInt(value: number | null): boolean {
-  return value !== null && Number.isSafeInteger(value) && value > 0;
-}
+/** Longitud máxima permitida para `promotions.name`. */
+export const MAX_PROMOTION_NAME_LENGTH = 60;
 
-function isValidNonNegativeInt(value: number | null): boolean {
-  return value !== null && Number.isSafeInteger(value) && value >= 0;
+/** Longitud máxima permitida para `promotions.description`. */
+export const MAX_PROMOTION_DESCRIPTION_LENGTH = 160;
+
+/** Importe máximo permitido en centavos MXN (`$999,999.00 MXN`). */
+export const MAX_PROMOTION_AMOUNT_CENTS = 99_999_900;
+
+/** Cantidad máxima permitida para reglas `minQty`, `buyQty`, `payQty` y `requiredQty`. */
+export const MAX_PROMOTION_QTY = 9_999;
+
+/** Prioridad máxima permitida para ordenar promociones (`0..9999`). */
+export const MAX_PROMOTION_PRIORITY = 9_999;
+
+function isValidBoundedInt(value: number | null, min: number, max: number): boolean {
+  return value !== null && Number.isSafeInteger(value) && value >= min && value <= max;
 }
 
 function isValidPositiveBps(value: number | null): boolean {
-  return value !== null && Number.isSafeInteger(value) && value >= 1 && value <= MAX_BPS;
+  return isValidBoundedInt(value, 1, MAX_BPS);
 }
 
 function validateBundlePriceParams(promo: Promotion): void {
-  if (!isValidPositiveInt(promo.minQty) || !isValidNonNegativeInt(promo.bundlePriceCents)) {
+  if (
+    !isValidBoundedInt(promo.minQty, 1, MAX_PROMOTION_QTY) ||
+    !isValidBoundedInt(promo.bundlePriceCents, 0, MAX_PROMOTION_AMOUNT_CENTS)
+  ) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'El paquete requiere cantidad mínima y precio de paquete.',
+      'El paquete requiere una cantidad válida (1 a 9,999) y un precio de paquete válido',
     );
   }
 }
 
 function validateBuyXGetYParams(promo: Promotion): void {
   const valid =
-    isValidPositiveInt(promo.buyQty) &&
-    isValidPositiveInt(promo.payQty) &&
+    isValidBoundedInt(promo.buyQty, 1, MAX_PROMOTION_QTY) &&
+    isValidBoundedInt(promo.payQty, 1, MAX_PROMOTION_QTY) &&
     (promo.payQty as number) < (promo.buyQty as number);
   if (!valid) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'En compra X paga Y debe cumplirse 0 < pay_qty < buy_qty.',
+      'En Compra X paga Y la cantidad a pagar debe ser menor que la cantidad llevada',
     );
   }
 }
@@ -46,27 +60,33 @@ function validatePercentOffParams(promo: Promotion): void {
   if (!isValidPositiveBps(promo.discountBps)) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      `El descuento porcentual requiere bps entre 1 y ${MAX_BPS}.`,
+      'El porcentaje de descuento debe estar entre 0.01 % y 100 %',
     );
   }
 }
 
 function validateFixedAmountParams(promo: Promotion): void {
-  if (!isValidPositiveInt(promo.discountCents)) {
-    throw new AppError('INVALID_PROMOTION_RULE', 'El descuento fijo requiere un monto positivo.');
+  if (!isValidBoundedInt(promo.discountCents, 1, MAX_PROMOTION_AMOUNT_CENTS)) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      'El descuento fijo debe ser mayor a $0.00 MXN y no exceder el límite permitido',
+    );
+  }
+  if (promo.minSubtotalCents > 0 && (promo.discountCents as number) > promo.minSubtotalCents) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      'El descuento fijo no puede superar el subtotal mínimo',
+    );
   }
 }
 
 function validateComboParams(promo: Promotion): void {
   const hasComboBenefit =
-    isValidNonNegativeInt(promo.bundlePriceCents) ||
-    isValidPositiveInt(promo.discountCents) ||
+    isValidBoundedInt(promo.bundlePriceCents, 0, MAX_PROMOTION_AMOUNT_CENTS) ||
+    isValidBoundedInt(promo.discountCents, 1, MAX_PROMOTION_AMOUNT_CENTS) ||
     isValidPositiveBps(promo.discountBps);
   if (promo.scopeType !== 'combo' || !hasComboBenefit) {
-    throw new AppError(
-      'INVALID_PROMOTION_RULE',
-      'Un combo requiere scope "combo" y precio o rebaja válida.',
-    );
+    throw new AppError('INVALID_PROMOTION_RULE', 'El combo requiere un precio o descuento válido');
   }
 }
 
@@ -79,10 +99,10 @@ const PROMO_PARAM_VALIDATORS: Readonly<Record<PromoType, (promo: Promotion) => v
 };
 
 function validateTargetRow(target: PromotionTarget): void {
-  if (!isValidPositiveInt(target.requiredQty)) {
+  if (!isValidBoundedInt(target.requiredQty, 1, MAX_PROMOTION_QTY)) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'La cantidad requerida del objetivo debe ser > 0.',
+      'La cantidad requerida del objetivo debe estar entre 1 y 9,999',
     );
   }
   const refs = [target.categoryId, target.subcategoryId, target.productId, target.variantId];
@@ -97,7 +117,7 @@ function validateTargetRow(target: PromotionTarget): void {
   if (nonNullCount !== 1 || expectedRef === null || expectedRef.trim().length === 0) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'Cada objetivo de promoción debe referenciar exactamente una entidad válida.',
+      'Cada objetivo de promoción debe referenciar una única entidad válida',
     );
   }
 }
@@ -108,14 +128,42 @@ function validatePromoDates(startsAt: string | null, endsAt: string | null): voi
   if ((startMs !== null && Number.isNaN(startMs)) || (endMs !== null && Number.isNaN(endMs))) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'Las fechas de vigencia de la promoción son inválidas.',
+      'Las fechas de vigencia de la promoción son inválidas',
     );
   }
   if (startMs !== null && endMs !== null && endMs < startMs) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'La fecha de fin no puede ser anterior al inicio.',
+      'La fecha de fin no puede ser anterior al inicio',
     );
+  }
+}
+
+function validatePromoMetadata(promo: Promotion): void {
+  const trimmedName = promo.name.trim();
+  if (trimmedName.length === 0) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'El nombre de la promoción es obligatorio');
+  }
+  if (trimmedName.length > MAX_PROMOTION_NAME_LENGTH) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      `El nombre de la promoción no puede superar ${MAX_PROMOTION_NAME_LENGTH} caracteres`,
+    );
+  }
+  if (promo.description !== null && promo.description.trim().length > MAX_PROMOTION_DESCRIPTION_LENGTH) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      `La descripción no puede superar ${MAX_PROMOTION_DESCRIPTION_LENGTH} caracteres`,
+    );
+  }
+  if (!isValidBoundedInt(promo.priority, 0, MAX_PROMOTION_PRIORITY)) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      `La prioridad debe ser un número entero entre 0 y ${MAX_PROMOTION_PRIORITY}`,
+    );
+  }
+  if (!isValidBoundedInt(promo.minSubtotalCents, 0, MAX_PROMOTION_AMOUNT_CENTS)) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'El subtotal mínimo de la promoción es inválido');
   }
 }
 
@@ -124,23 +172,18 @@ function validatePromoDates(startsAt: string | null, endsAt: string | null): voi
  *
  * @param promo - Regla promocional candidata.
  * @param targets - Objetivos asociados en `promotion_targets`.
- * @throws {AppError} `INVALID_PROMOTION_RULE` ante parámetros incoherentes o vigencia invertida.
+ * @throws {AppError} `INVALID_PROMOTION_RULE` ante parámetros incoherentes, límites excedidos o vigencia invertida.
  * @satisfies RF-32
  */
 export function validatePromotionRule(promo: Promotion, targets: readonly PromotionTarget[]): void {
-  if (promo.name.trim().length === 0) {
-    throw new AppError('INVALID_PROMOTION_RULE', 'El nombre de la promoción es obligatorio.');
-  }
-  if (!isValidNonNegativeInt(promo.minSubtotalCents)) {
-    throw new AppError('INVALID_PROMOTION_RULE', 'El subtotal mínimo de la promoción es inválido.');
-  }
+  validatePromoMetadata(promo);
   validatePromoDates(promo.startsAt, promo.endsAt);
   PROMO_PARAM_VALIDATORS[promo.promoType](promo);
 
   if (promo.scopeType !== 'all' && targets.length === 0) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'Las promociones acotadas o combos requieren objetivos.',
+      'Las promociones acotadas o combos requieren al menos un objetivo',
     );
   }
   for (const target of targets) {
