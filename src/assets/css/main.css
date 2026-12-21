@@ -27,8 +27,8 @@
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --color-neopop-outline: 24 24 27;
-  --shadow-hard-sm: 2px 2px 0px rgb(24 24 27);
-  --shadow-hard-danger: 2px 2px 0px rgb(185 28 28 / 0.85);
+  --shadow-hard-sm: 1px 1.5px 0px rgb(24 24 27 / 0.85);
+  --shadow-hard-danger: 1px 1.5px 0px rgb(185 28 28 / 0.6);
   --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -45,20 +45,20 @@ html.dark {
   --color-ink-muted: 148 163 184;
   --color-border: 71 85 105;
   --color-scrim: 2 6 23;
-  --color-brand-primary: 56 189 248;
-  --color-brand-primary-ink: 15 23 42;
-  --color-brand-cta: 219 39 119;
+  --color-brand-primary: 34 167 224;
+  --color-brand-primary-ink: 2 6 23;
+  --color-brand-cta: 214 31 105;
   --color-brand-cta-ink: 255 255 255;
   --color-brand-accent: 244 114 182;
   --color-status-ok: 74 222 128;
   --color-status-warn: 250 204 21;
-  --color-status-danger: 248 113 113;
+  --color-status-danger: 252 165 165;
   --color-status-danger-bg: 220 38 38;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --color-neopop-outline: 2 6 23;
-  --shadow-hard-sm: 2px 2px 0px rgb(2 6 23);
-  --shadow-hard-danger: 2px 2px 0px rgb(127 29 29);
+  --shadow-hard-sm: 1px 1.5px 0px rgb(2 6 23 / 0.9);
+  --shadow-hard-danger: 1px 1.5px 0px rgb(252 165 165 / 0.35);
 }
 
 /* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
