@@ -85,14 +85,26 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
     2. Cancelar un ticket confirmado (obligando además a elegir explícitamente si se devuelve el stock o no, `RF-14`).
     3. Restaurar un respaldo `.db` sobre la base productiva (`RF-25`).
 - **Sin pulsación larga (`hold 3s`)** en acciones frecuentes sobre borradores; proteger con modal claro y feedback inmediato.
-- **Toasts in-app breves (`2200`–`2400 ms`):** usar `showToast(..., 'success', 2200)` tras crear o eliminar tickets para confirmar sin entorpecer la atención al siguiente cliente (`DEFAULT_TOAST_DURATION_MS = 2400`).
+- **Toasts in-app breves y sin truncamiento (`2200`–`2400 ms`):** ubicar `ToastRegion` en la **zona superior** (`top-[calc(0.75rem+var(--app-safe-top))]`, `z-[60]`) para nunca tapar botones primarios inferiores ni la *Bottom Tab Bar*, y permitir ajuste de línea (`break-words`, `max-w-md`) evitando `truncate` que corte mensajes de error (`showToast(..., 'success', 2200)` / `DEFAULT_TOAST_DURATION_MS = 2400`).
 
 ---
 
-## 6. Checklist Rápido Antes de Entregar UI
+## 6. Controles de Formulario Propios Neo-Pop (Cero `<select>` / `<input type="date">` / checkboxes genéricos)
+
+Para mantener coherencia visual entre Android, tabletas XPPen y Web (Subfases `3.8`–`3.12`):
+
+- **`TouchSelect.vue`** en lugar de `<select>` nativo: botón disparador `>= 48 px` que abre diálogo centrado (`BottomSheet placement="center" max-width="sm"`) con opciones táctiles, marca activa y filtro interno cuando hay `> 8` elementos.
+- **`TouchSwitch.vue`** en lugar de `<input type="checkbox">` plano: basado en `<input type="checkbox" class="sr-only peer" />` (`Web:S6819` limpio), fila táctil completa `>= 48 px`, soporte `tone="primary" | "danger"`.
+- **`DateRangePicker.vue`** en lugar de `<input type="date">` nativo: calendario táctil en diálogo centrado con encabezados de 2 letras (`Lu Ma Mi Ju Vi Sá Do`), día de hoy destacado, días pasados deshabilitados por defecto, banda de rango, resumen humano (`"5 días · 21 dic – 25 dic"`) y botón contextual en infinitivo (`"Aplicar 1 día"`, `"Aplicar N días"`, `"Mantener sin límite"`).
+- **`BottomSheet placement="form"`** para formularios y hojas operativas largas: *Bottom Sheet* en celular vertical (`360×800`), *Side Sheet* derecho en celular horizontal (`800×360`) y diálogo centrado en tableta vertical/horizontal (`>= 768×501`) para evitar espacio blanco muerto.
+
+---
+
+## 7. Checklist Rápido Antes de Entregar UI
 
 - [ ] Todos los botones usan `<TouchButton>` (o estilo equivalente con `rounded-lg` y `>= 48×48 px`; `cta >= 56 px`).
 - [ ] Ningún botón usa `border-dashed`.
+- [ ] Selectores, interruptores y rangos de fecha usan `TouchSelect`, `TouchSwitch` y `DateRangePicker` (cero controles genéricos nativos).
 - [ ] Contraste `>= 4.5:1` verificado tanto en `:root` (Claro) como en `html.dark` (Oscuro), especialmente `cta` y `danger`.
 - [ ] `variant="danger"` sólido aparece únicamente en la confirmación final dentro de `ConfirmModal`.
 - [ ] Cero imperativos/tuteo en toda la vista; acciones/preguntas en infinitivo y ayudas/errores impersonales.

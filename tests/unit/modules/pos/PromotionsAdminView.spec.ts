@@ -1,7 +1,8 @@
 /**
  * @file PromotionsAdminView.spec.ts
- * @description Pruebas reales sobre SQLite 3FN para `PromotionsAdminView.vue` y `PromotionFormSheet.vue`.
- * @satisfies RF-32, RC-01, RC-03
+ * @description Pruebas reales sobre SQLite 3FN para `PromotionsAdminView.vue`, `PromotionFormSheet.vue`
+ * y los controles Neo-Pop (`TouchSelect`, `TouchSwitch`, `DateRangePicker`).
+ * @satisfies RF-32, RC-01, RC-02, RC-03
  */
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
@@ -26,6 +27,24 @@ function createTestRouter() {
   });
 }
 
+async function pickTouchSelectOption(
+  wrapper: ReturnType<typeof mount>,
+  triggerSelector: string,
+  optionLabel: string,
+): Promise<void> {
+  await wrapper.get(triggerSelector).trigger('click');
+  await flushPromises();
+  const dialog = wrapper.findAll('dialog').at(-1)!;
+  const targetBtn = dialog
+    .findAll('ul li button')
+    .find((btn) => btn.text().includes(optionLabel));
+  if (!targetBtn) {
+    throw new Error(`No se encontró la opción "${optionLabel}" en ${triggerSelector}`);
+  }
+  await targetBtn.trigger('click');
+  await flushPromises();
+}
+
 describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
   let ctx: PosTestContext;
 
@@ -43,7 +62,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await ctx.cleanup();
   });
 
-  it('crea, desactiva, edita y elimina promociones locales con confirmación modal', async () => {
+  it('crea, desactiva, edita y elimina promociones locales usando controles Neo-Pop', async () => {
     const router = createTestRouter();
     await router.push('/pos/promotions');
     await router.isReady();
@@ -52,7 +71,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Sin promociones registradas');
 
-    // Alta de paquete precio fijo 3 × $50.00
+    // Alta de paquete precio fijo 4 × $150.00
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nueva promoción'))!
@@ -101,73 +120,87 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Sin promociones registradas');
 
-    // Probar las demás modalidades, objetivos, combo y validación de importe inválido
+    // Probar las demás modalidades, TouchSelect, TouchSwitch y validación de importe inválido
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nueva promoción'))!
       .trigger('click');
     await flushPromises();
     await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('Combo Bazar');
-    const typeSelect = wrapper.get('select');
-    await typeSelect.setValue('buy_x_get_y');
+
+    const getFieldButton = (labelText: string) =>
+      wrapper
+        .findAll('form label')
+        .find((label) => label.text().trim() === labelText)!
+        .attributes('for')!;
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Compra X paga Y');
     expect(wrapper.text()).toContain('Lleva (X)');
     await wrapper.get('input[placeholder="3"]').setValue('3');
     await wrapper.get('input[placeholder="2"]').setValue('2');
-    await typeSelect.setValue('percent_off');
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Porcentaje de descuento');
     expect(wrapper.text()).toContain('Porcentaje (%)');
     await wrapper.get('input[placeholder="15"]').setValue('15');
     await wrapper.get('input[placeholder="Opcional"]').setValue('2');
-    await typeSelect.setValue('fixed_amount_off');
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Descuento fijo ($ MXN)');
     expect(wrapper.text()).toContain('Descuento ($ MXN)');
     await wrapper.get('input[placeholder="20.00"]').setValue('25');
     await wrapper.get('input[placeholder="Opcional"]').setValue('3');
-    await typeSelect.setValue('combo');
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Combo mixto');
     await wrapper.get('input[placeholder="120.00"]').setValue('invalido');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
 
-    // Agregar (validando no-op vacío, cambio de tipo y cantidad) y quitar objetivo de combo
+    // Agregar (validando no-op vacío, cambio de tipo en español y cantidad) y quitar objetivo
     await wrapper.get('input[placeholder="120.00"]').setValue('120');
     const addTargetBtn = wrapper.get('button[aria-label="Agregar objetivo"]');
     await addTargetBtn.trigger('click');
     expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(false);
 
-    const comboTypeSelect = wrapper.get('select[aria-label="Tipo de objetivo"]');
-    await comboTypeSelect.setValue('product');
-    await comboTypeSelect.setValue('category');
-    const comboQtyInput = wrapper.get('input[aria-label="Cantidad requerida"]');
-    await comboQtyInput.setValue('2');
-    const comboEntitySelect = wrapper.get('select[aria-label="Entidad objetivo"]');
-    const firstOptionVal = comboEntitySelect.findAll('option')[1]!.attributes('value')!;
-    await comboEntitySelect.setValue(firstOptionVal);
+    await pickTouchSelectOption(wrapper, 'button[aria-label="Tipo de objetivo"]', 'Producto');
+    await pickTouchSelectOption(wrapper, 'button[aria-label="Tipo de objetivo"]', 'Categoría');
+    await wrapper.get('input[aria-label="Cantidad requerida"]').setValue('2');
+    await pickTouchSelectOption(wrapper, 'button[aria-label="Entidad objetivo"]', 'Llaveros');
     await addTargetBtn.trigger('click');
     await flushPromises();
     expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(true);
     await wrapper.get('button[aria-label="Quitar objetivo"]').trigger('click');
-    await comboEntitySelect.setValue(firstOptionVal);
+    await pickTouchSelectOption(wrapper, 'button[aria-label="Entidad objetivo"]', 'Llaveros');
     await addTargetBtn.trigger('click');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.text()).toContain('Combo Bazar');
 
-    // Probar alcances subcategory / product / variant y campos opcionales
+    // Probar alcances secundarios, TouchSwitch y vigencia con DateRangePicker
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nueva promoción'))!
       .trigger('click');
     await flushPromises();
-    const formSelects = wrapper.findAll('form select');
-    await formSelects[0]!.setValue('percent_off');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Porcentaje de descuento');
     await wrapper.get('input[placeholder="15"]').setValue('10');
-    await formSelects[1]!.setValue('subcategory');
-    await formSelects[1]!.setValue('product');
-    await formSelects[1]!.setValue('variant');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Subcategoría');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Producto');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Variante');
     await wrapper.get('input[placeholder="100"]').setValue('50');
     await wrapper.get('input[placeholder="0.00"]').setValue('20');
-    const dateInputs = wrapper.findAll('input[type="date"]');
-    await dateInputs[0]!.setValue('2026-12-01');
-    await dateInputs[1]!.setValue('2026-12-31');
+
+    // Abrir DateRangePicker y aplicar hoy
+    await wrapper.get(`#${getFieldButton('Vigencia')}`).trigger('click');
+    await flushPromises();
+    const dateDialog = wrapper.findAll('dialog').at(-1)!;
+    await dateDialog.get('button[aria-current="date"]').trigger('click');
+    await dateDialog
+      .findAll('button')
+      .find((btn) => btn.text() === 'Aplicar 1 día')!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get(`#${getFieldButton('Vigencia')}`).text()).toContain('1 día');
+
     const checkboxes = wrapper.findAll('input[type="checkbox"]');
     await checkboxes[0]!.setValue(false);
     await checkboxes[1]!.setValue(true);

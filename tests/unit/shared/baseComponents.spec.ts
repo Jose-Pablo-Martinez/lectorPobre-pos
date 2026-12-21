@@ -189,6 +189,8 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     showToast('Venta confirmada', 'success', 0);
     const region = track(mount(ToastRegion));
     expect(region.text()).toContain('Venta confirmada');
+    expect(region.get('output[aria-label="Notificaciones"]').classes()).toContain('z-[60]');
+    expect(region.find('span.truncate').exists()).toBe(false);
     await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
     expect(region.find('output[aria-label="Notificaciones"]').exists()).toBe(false);
 
@@ -250,6 +252,23 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       await bottom.vm.$nextTick();
       expect(bottom.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
       expect(bottom.get('dialog').classes()).toContain('h-dvh');
+
+      // placement="form" se centra en tableta vertical (evita espacio blanco muerto)
+      const formSheet = track(
+        mount(BottomSheet, {
+          props: { open: true, title: 'Formulario', placement: 'form' },
+          slots: { default: '<p>Campos</p>' },
+        }),
+      );
+      expect(formSheet.get('dialog').classes()).toContain('h-dvh');
+      setSize(768, 1024);
+      await formSheet.vm.$nextTick();
+      expect(formSheet.get('dialog').classes()).not.toContain('h-dvh');
+      expect(formSheet.get('dialog').classes()).toContain('rounded-2xl');
+
+      setSize(360, 800);
+      await formSheet.vm.$nextTick();
+      expect(formSheet.find('[data-testid="sheet-drag-handle"]').exists()).toBe(true);
 
       const alertDialog = track(
         mount(ConfirmModal, {
