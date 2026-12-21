@@ -63,7 +63,7 @@ function isActiveRoute(path: string): boolean {
   <div class="flex min-h-dvh flex-col bg-surface text-ink">
     <DemoBanner v-if="isDemoMode" />
 
-    <div class="flex flex-1">
+    <div class="flex flex-1 overflow-x-clip">
       <Transition name="pos-rail">
         <nav
           v-if="isTabletDesktop && !railCollapsed"

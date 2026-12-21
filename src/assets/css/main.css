@@ -23,9 +23,12 @@
   --color-status-ok: 21 128 61;
   --color-status-warn: 161 98 7;
   --color-status-danger: 185 28 28;
+  --color-status-danger-bg: 185 28 28;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
+  --color-neopop-outline: 24 24 27;
   --shadow-hard-sm: 2px 2px 0px rgb(24 24 27);
+  --shadow-hard-danger: 2px 2px 0px rgb(185 28 28 / 0.85);
   --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -44,15 +47,18 @@ html.dark {
   --color-scrim: 2 6 23;
   --color-brand-primary: 56 189 248;
   --color-brand-primary-ink: 15 23 42;
-  --color-brand-cta: 244 63 142;
+  --color-brand-cta: 219 39 119;
   --color-brand-cta-ink: 255 255 255;
   --color-brand-accent: 244 114 182;
   --color-status-ok: 74 222 128;
   --color-status-warn: 250 204 21;
   --color-status-danger: 248 113 113;
+  --color-status-danger-bg: 220 38 38;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
+  --color-neopop-outline: 2 6 23;
   --shadow-hard-sm: 2px 2px 0px rgb(2 6 23);
+  --shadow-hard-danger: 2px 2px 0px rgb(127 29 29);
 }
 
 /* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
@@ -128,82 +134,131 @@ html.dark {
   }
 }
 
-/* Micro-interacciones POS (100–220 ms, solo transform y opacity a 60 fps) */
-.pos-backdrop-enter-active,
-.pos-backdrop-leave-active {
+/* Micro-interacciones POS (100–220 ms, con cierre sincronizado de scrim y panel) */
+.pos-drawer-shell-enter-active,
+.pos-drawer-shell-leave-active,
+.pos-sheet-shell-enter-active,
+.pos-sheet-shell-leave-active,
+.pos-side-sheet-shell-enter-active,
+.pos-side-sheet-shell-leave-active,
+.pos-dialog-shell-enter-active,
+.pos-dialog-shell-leave-active {
+  transition: opacity 180ms var(--ease-pos);
+}
+
+.pos-drawer-shell-enter-active .pos-overlay-scrim,
+.pos-drawer-shell-leave-active .pos-overlay-scrim,
+.pos-sheet-shell-enter-active .pos-overlay-scrim,
+.pos-sheet-shell-leave-active .pos-overlay-scrim,
+.pos-side-sheet-shell-enter-active .pos-overlay-scrim,
+.pos-side-sheet-shell-leave-active .pos-overlay-scrim,
+.pos-dialog-shell-enter-active .pos-overlay-scrim,
+.pos-dialog-shell-leave-active .pos-overlay-scrim {
   transition: opacity 160ms var(--ease-pos);
 }
 
-.pos-backdrop-enter-from,
-.pos-backdrop-leave-to {
+.pos-drawer-shell-enter-from .pos-overlay-scrim,
+.pos-drawer-shell-leave-to .pos-overlay-scrim,
+.pos-sheet-shell-enter-from .pos-overlay-scrim,
+.pos-sheet-shell-leave-to .pos-overlay-scrim,
+.pos-side-sheet-shell-enter-from .pos-overlay-scrim,
+.pos-side-sheet-shell-leave-to .pos-overlay-scrim,
+.pos-dialog-shell-enter-from .pos-overlay-scrim,
+.pos-dialog-shell-leave-to .pos-overlay-scrim {
   opacity: 0;
 }
 
-.pos-sheet-enter-active {
+.pos-drawer-shell-enter-active .pos-drawer-panel {
+  transition:
+    transform 200ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-drawer-shell-leave-active .pos-drawer-panel {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
+}
+
+.pos-drawer-shell-enter-from .pos-drawer-panel,
+.pos-drawer-shell-leave-to .pos-drawer-panel {
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+.pos-sheet-shell-enter-active .pos-sheet-panel {
   transition:
     transform 220ms var(--ease-pos),
     opacity 180ms var(--ease-pos);
 }
 
-.pos-sheet-leave-active {
+.pos-sheet-shell-leave-active .pos-sheet-panel {
   transition:
     transform 160ms var(--ease-pos),
     opacity 140ms var(--ease-pos);
 }
 
-.pos-sheet-enter-from,
-.pos-sheet-leave-to {
+.pos-sheet-shell-enter-from .pos-sheet-panel,
+.pos-sheet-shell-leave-to .pos-sheet-panel {
   opacity: 0;
   transform: translateY(24px);
 }
 
-.pos-drawer-enter-active {
+.pos-side-sheet-shell-enter-active .pos-sheet-panel {
   transition:
     transform 200ms var(--ease-pos),
     opacity 160ms var(--ease-pos);
 }
 
-.pos-drawer-leave-active {
+.pos-side-sheet-shell-leave-active .pos-sheet-panel {
   transition:
-    transform 160ms var(--ease-pos),
-    opacity 140ms var(--ease-pos);
+    transform 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
 }
 
-.pos-drawer-enter-from,
-.pos-drawer-leave-to {
-  opacity: 0;
-  transform: translateX(-100%);
-}
-
-.pos-side-sheet-enter-active {
-  transition:
-    transform 200ms var(--ease-pos),
-    opacity 160ms var(--ease-pos);
-}
-
-.pos-side-sheet-leave-active {
-  transition:
-    transform 160ms var(--ease-pos),
-    opacity 140ms var(--ease-pos);
-}
-
-.pos-side-sheet-enter-from,
-.pos-side-sheet-leave-to {
+.pos-side-sheet-shell-enter-from .pos-sheet-panel,
+.pos-side-sheet-shell-leave-to .pos-sheet-panel {
   opacity: 0;
   transform: translateX(100%);
 }
 
-.pos-rail-enter-active,
-.pos-rail-leave-active {
+.pos-dialog-shell-enter-active .pos-sheet-panel {
   transition:
     transform 180ms var(--ease-pos),
     opacity 160ms var(--ease-pos);
 }
 
+.pos-dialog-shell-leave-active .pos-sheet-panel {
+  transition:
+    transform 140ms var(--ease-pos),
+    opacity 120ms var(--ease-pos);
+}
+
+.pos-dialog-shell-enter-from .pos-sheet-panel,
+.pos-dialog-shell-leave-to .pos-sheet-panel {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+/* Anima margin-left negativo (-w-24) para evitar salto de 96 px al desmontar el riel */
+.pos-rail-enter-active {
+  transition:
+    margin-left 200ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+  will-change: margin-left, opacity;
+}
+
+.pos-rail-leave-active {
+  transition:
+    margin-left 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
+  will-change: margin-left, opacity;
+}
+
 .pos-rail-enter-from,
 .pos-rail-leave-to {
+  margin-left: -6rem;
   opacity: 0;
-  transform: translateX(-16px);
 }
 
 .pos-toast-enter-active,

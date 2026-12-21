@@ -22,7 +22,7 @@ const emit = defineEmits<{ click: [] }>();
   <button
     type="button"
     :aria-label="label"
-    class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors duration-150 ease-pos hover:bg-surface-input hover:text-ink active:scale-[0.96]"
+    class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors duration-150 ease-pos hover:bg-surface-input hover:text-ink active:scale-[0.96]"
     :class="variant === 'bordered' ? 'border border-border-subtle/60 bg-surface-elevated' : ''"
     @click="emit('click')"
   >

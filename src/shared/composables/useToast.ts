@@ -16,7 +16,7 @@ export interface ToastItem {
   readonly variant: ToastVariant;
 }
 
-const DEFAULT_TOAST_DURATION_MS = 3200;
+const DEFAULT_TOAST_DURATION_MS = 2400;
 const MAX_VISIBLE_TOASTS = 3;
 
 const toastItems = ref<ToastItem[]>([]);

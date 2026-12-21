@@ -129,13 +129,13 @@ function handleVariantSelect(variant: ProductVariant): void {
         v-model="searchQuery"
         type="search"
         :placeholder="searchPlaceholder"
-        class="min-h-touch w-full rounded-xl border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
+        class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
       />
       <button
         v-if="searchQuery.length > 0"
         type="button"
         aria-label="Limpiar búsqueda"
-        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-xl text-ink-muted hover:text-ink"
+        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg text-ink-muted hover:text-ink"
         @click="searchQuery = ''"
       >
         <X class="h-4 w-4" aria-hidden="true" />
@@ -148,7 +148,7 @@ function handleVariantSelect(variant: ProductVariant): void {
         <button
           type="button"
           :aria-pressed="selectedCategoryId === null"
-          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedCategoryId === null
               ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
@@ -163,7 +163,7 @@ function handleVariantSelect(variant: ProductVariant): void {
           :key="category.id"
           type="button"
           :aria-pressed="selectedCategoryId === category.id"
-          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedCategoryId === category.id
               ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
@@ -184,7 +184,7 @@ function handleVariantSelect(variant: ProductVariant): void {
           :key="sub.id"
           type="button"
           :aria-pressed="selectedSubcategoryIds.includes(sub.id)"
-          class="min-h-touch rounded-xl border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch rounded-lg border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedSubcategoryIds.includes(sub.id)
               ? 'border-brand-accent bg-brand-accent text-white'

@@ -40,14 +40,19 @@ export default {
           ok: 'rgb(var(--color-status-ok) / <alpha-value>)',
           warn: 'rgb(var(--color-status-warn) / <alpha-value>)',
           danger: 'rgb(var(--color-status-danger) / <alpha-value>)',
+          'danger-bg': 'rgb(var(--color-status-danger-bg) / <alpha-value>)',
         },
         demo: {
           bg: 'rgb(var(--color-demo-bg) / <alpha-value>)',
           ink: 'rgb(var(--color-demo-ink) / <alpha-value>)',
         },
+        neopop: {
+          outline: 'rgb(var(--color-neopop-outline) / <alpha-value>)',
+        },
       },
       boxShadow: {
         'hard-sm': 'var(--shadow-hard-sm)',
+        'hard-danger': 'var(--shadow-hard-danger)',
       },
       transitionTimingFunction: {
         pos: 'cubic-bezier(0.22, 1, 0.36, 1)',
