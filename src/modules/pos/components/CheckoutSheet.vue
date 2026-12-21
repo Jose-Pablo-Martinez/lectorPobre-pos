@@ -3,10 +3,10 @@
  * @file CheckoutSheet.vue
  * @description Flujo táctil de cobro con pago único, Pago Mixto (`RF-38`), comisiones reales de
  * `payment_methods` (`RF-35`), asistentes offline por tramo (`RF-36`) y pantalla post-venta no
- * bloqueante con opción `"Compartir ticket PDF"` (`RF-16`). Cero pasarelas bancarias/NFC.
+ * bloqueante delegada a `CheckoutPostSaleSummary`. Cero pasarelas bancarias/NFC.
  * @satisfies RF-13, RF-16, RF-35, RF-36, RF-38, RC-01, RC-02, RC-03, RNF-06
  */
-import { CheckCircle2, Copy, QrCode } from '@lucide/vue';
+import { Copy, QrCode } from '@lucide/vue';
 import { computed, reactive, ref, useId, watch } from 'vue';
 import {
   PAYMENT_METHOD_CODES,
@@ -21,17 +21,17 @@ import { getAppServices, hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
-import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import {
   PAYMENT_METHOD_LABELS,
   buildActivePaymentLegs,
   calculateRemainingSplitCents,
   estimateLegCommissions,
-  formatPaymentSummaryLabel,
   parseOptionalMxnCents,
 } from '../utils/checkoutHelpers';
 import CashChangeCalculator from './CashChangeCalculator.vue';
+import CheckoutPostSaleSummary from './CheckoutPostSaleSummary.vue';
+import SplitPaymentEditor from './SplitPaymentEditor.vue';
 import TransferPaymentInfoModal from './TransferPaymentInfoModal.vue';
 
 interface Props {
@@ -163,6 +163,10 @@ function toggleSplitMethod(code: PaymentMethodCode): void {
   );
 }
 
+function updateSplitAmount(code: PaymentMethodCode, value: string): void {
+  splitRaw[code] = value;
+}
+
 function fillRemainder(code: PaymentMethodCode): void {
   const currentLeg = safeSplitCents.value[code];
   const target = Math.max(0, currentLeg + remainingSplitCents.value);
@@ -170,8 +174,10 @@ function fillRemainder(code: PaymentMethodCode): void {
 }
 
 function getMethodFeeLabel(code: PaymentMethodCode): string {
-  const amount = splitMode.value ? safeSplitCents.value[code] : grossTotalCents.value;
-  const est = estimateLegCommissions([{ paymentMethodCode: code, amountCents: amount }], paymentMethods);
+  const est = estimateLegCommissions(
+    [{ paymentMethodCode: code, amountCents: grossTotalCents.value }],
+    paymentMethods,
+  );
   return est.totalCommissionCents > 0 ? `Comisión est.: ${formatMoney(est.totalCommissionCents)}` : '';
 }
 
@@ -188,10 +194,9 @@ async function copyTerminalAmount(): Promise<void> {
 }
 
 function handleConfirm(): void {
-  if (!canConfirm.value) {
-    return;
+  if (canConfirm.value) {
+    emit('confirm', activeLegs.value);
   }
-  emit('confirm', activeLegs.value);
 }
 
 function handleGoSettings(): void {
@@ -207,36 +212,7 @@ function handleGoSettings(): void {
     placement="auto"
     @close="emit('close')"
   >
-    <div v-if="confirmedTicket" class="flex flex-col items-center gap-4 py-2 text-center">
-      <CheckCircle2 class="h-12 w-12 text-status-ok" aria-hidden="true" />
-      <div>
-        <p class="font-display text-lg font-bold text-ink">
-          {{ confirmedTicket.ticket.folio }}
-        </p>
-        <p class="text-xs tabular-nums text-ink-muted">
-          {{ formatLocalDateTime(confirmedTicket.ticket.confirmedAt) }} ·
-          {{ formatPaymentSummaryLabel(confirmedTicket.payments) }}
-        </p>
-      </div>
-
-      <output class="font-display text-3xl font-bold tabular-nums text-ink">
-        {{ formatMoney(confirmedTicket.totals.grossTotalCents) }}
-      </output>
-
-      <ul
-        v-if="confirmedTicket.payments.length > 1"
-        class="w-full rounded-xl border border-border-subtle/50 bg-surface-input p-3 text-left text-sm"
-      >
-        <li
-          v-for="leg in confirmedTicket.payments"
-          :key="leg.id"
-          class="flex items-center justify-between py-1"
-        >
-          <span class="text-ink-muted">{{ PAYMENT_METHOD_LABELS[leg.paymentMethodCode] }}</span>
-          <span class="font-semibold tabular-nums text-ink">{{ formatMoney(leg.amountCents) }}</span>
-        </li>
-      </ul>
-    </div>
+    <CheckoutPostSaleSummary v-if="confirmedTicket" :confirmed-ticket="confirmedTicket" />
 
     <div v-else-if="ticketDetail" class="flex flex-col gap-4">
       <section
@@ -316,64 +292,17 @@ function handleGoSettings(): void {
           </label>
         </fieldset>
 
-        <fieldset v-else class="flex flex-col gap-3 border-0 p-0">
-          <legend class="sr-only">Configurar tramos de pago mixto</legend>
-          <div
-            v-for="code in PAYMENT_METHOD_CODES"
-            :key="code"
-            class="flex flex-col gap-2 rounded-xl border border-border-subtle/50 bg-surface-input p-3"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <label class="flex min-h-touch cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
-                <input
-                  type="checkbox"
-                  :checked="enabledMethods.includes(code)"
-                  class="h-5 w-5 accent-brand-primary"
-                  @change="toggleSplitMethod(code)"
-                />
-                <span>{{ PAYMENT_METHOD_LABELS[code] }}</span>
-              </label>
-              <span
-                v-if="enabledMethods.includes(code) && feeEstimate.byCode[code] > 0"
-                class="text-xs tabular-nums text-ink-muted"
-              >
-                Comisión: {{ formatMoney(feeEstimate.byCode[code]) }}
-              </span>
-            </div>
-
-            <div v-if="enabledMethods.includes(code)" class="flex items-center gap-2">
-              <input
-                v-model="splitRaw[code]"
-                type="text"
-                inputmode="decimal"
-                :aria-label="`Monto en ${PAYMENT_METHOD_LABELS[code]}`"
-                placeholder="0.00"
-                class="min-h-touch min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
-              />
-              <button
-                v-if="remainingSplitCents > 0"
-                type="button"
-                class="min-h-touch shrink-0 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink hover:bg-surface-input"
-                @click="fillRemainder(code)"
-              >
-                Completar resto
-              </button>
-            </div>
-          </div>
-
-          <output
-            aria-live="polite"
-            class="flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm font-bold tabular-nums"
-            :class="
-              remainingSplitCents === 0 && !hasInvalidSplitInput
-                ? 'border-status-ok/50 bg-status-ok/10 text-status-ok'
-                : 'border-status-danger/50 bg-status-danger/10 text-status-danger'
-            "
-          >
-            <span>Saldo restante</span>
-            <span>{{ hasInvalidSplitInput ? 'Inválido' : formatMoney(remainingSplitCents) }}</span>
-          </output>
-        </fieldset>
+        <SplitPaymentEditor
+          v-else
+          :enabled-methods="enabledMethods"
+          :split-raw="splitRaw"
+          :fee-by-code="feeEstimate.byCode"
+          :remaining-split-cents="remainingSplitCents"
+          :has-invalid-split-input="hasInvalidSplitInput"
+          @toggle-method="toggleSplitMethod"
+          @update-amount="updateSplitAmount"
+          @fill-remainder="fillRemainder"
+        />
 
         <CashChangeCalculator v-if="showCashAssistant" :due-cents="cashDueCents" />
 

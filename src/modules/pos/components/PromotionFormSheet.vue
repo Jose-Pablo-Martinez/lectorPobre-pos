@@ -2,19 +2,17 @@
 /**
  * @file PromotionFormSheet.vue
  * @description Formulario táctil para crear o editar reglas promocionales locales (`promotions`
- * + `promotion_targets`) en cualquiera de las 5 modalidades (`RF-32`).
+ * + `promotion_targets`) en cualquiera de las 5 modalidades (`RF-32`), delegando parámetros
+ * dinámicos a `PromotionRuleFields` y objetivos de combo a `PromotionComboTargetsField`.
  * @satisfies RF-32, RC-01, RC-02, RNF-06
  */
-import { Plus, Trash2 } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
 import {
   PROMO_SCOPE_TYPES,
-  PROMO_TARGET_TYPES,
   PROMO_TYPES,
   type Category,
   type ProductWithVariants,
   type PromoScopeType,
-  type PromoTargetType,
   type PromotionWithTargets,
   type Subcategory,
 } from '@/core/domain';
@@ -28,9 +26,13 @@ import {
   PROMO_SCOPE_LABELS,
   PROMO_TYPE_LABELS,
   type PromotionFormDraft,
+  type PromotionRuleFieldKey,
   buildSavePromotionInput,
   createPromotionFormDraft,
+  resolvePromoTargetOptions,
 } from '../utils/promotionFormHelpers';
+import PromotionComboTargetsField from './PromotionComboTargetsField.vue';
+import PromotionRuleFields from './PromotionRuleFields.vue';
 
 interface Props {
   readonly open: boolean;
@@ -62,9 +64,6 @@ const scopeId = useId();
 const targetIdInput = useId();
 const errorMsg = ref<string | null>(null);
 const draft = ref<PromotionFormDraft>(createPromotionFormDraft(null));
-const comboTargetType = ref<PromoTargetType>('category');
-const comboTargetId = ref('');
-const comboRequiredQty = ref('1');
 
 watch(
   () => [open, editingPromotion] as const,
@@ -72,9 +71,6 @@ watch(
     if (isOpen) {
       draft.value = createPromotionFormDraft(promo);
       errorMsg.value = null;
-      comboTargetType.value = 'category';
-      comboTargetId.value = '';
-      comboRequiredQty.value = '1';
     }
   },
   { immediate: true },
@@ -86,61 +82,24 @@ const availableScopes = computed<readonly PromoScopeType[]>(() =>
     : PROMO_SCOPE_TYPES.filter((scope) => scope !== 'combo'),
 );
 
-function getOptionsForTargetType(targetType: PromoTargetType) {
-  if (targetType === 'category') {
-    return categories.map((item) => ({ id: item.id, label: item.name }));
-  }
-  if (targetType === 'subcategory') {
-    return subcategories.map((item) => ({ id: item.id, label: item.name }));
-  }
-  if (targetType === 'product') {
-    return products.map((item) => ({ id: item.id, label: item.name }));
-  }
-  return products.flatMap((product) =>
-    product.variants.map((variant) => ({
-      id: variant.id,
-      label: `${product.name} · ${variant.label}`,
-    })),
-  );
-}
-
 const scopeTargetOptions = computed(() =>
   draft.value.scopeType === 'all' || draft.value.scopeType === 'combo'
     ? []
-    : getOptionsForTargetType(draft.value.scopeType),
+    : resolvePromoTargetOptions(draft.value.scopeType, categories, subcategories, products),
 );
 
-const comboTargetOptions = computed(() => getOptionsForTargetType(comboTargetType.value));
-
-function resolveTargetLabel(target: PromotionTargetInput): string {
-  const id =
-    target.categoryId ?? target.subcategoryId ?? target.productId ?? target.variantId ?? '';
-  const match = getOptionsForTargetType(target.targetType).find((opt) => opt.id === id);
-  return match ? `${match.label} (×${target.requiredQty ?? 1})` : id;
+function handleRuleFieldUpdate(field: PromotionRuleFieldKey, value: string): void {
+  draft.value = { ...draft.value, [field]: value };
 }
 
-function addComboTarget(): void {
-  if (!comboTargetId.value) {
-    return;
-  }
-  const qty = Math.max(1, Number.parseInt(comboRequiredQty.value, 10) || 1);
-  const nextTarget: PromotionTargetInput = {
-    targetType: comboTargetType.value,
-    categoryId: comboTargetType.value === 'category' ? comboTargetId.value : null,
-    subcategoryId: comboTargetType.value === 'subcategory' ? comboTargetId.value : null,
-    productId: comboTargetType.value === 'product' ? comboTargetId.value : null,
-    variantId: comboTargetType.value === 'variant' ? comboTargetId.value : null,
-    requiredQty: qty,
-  };
+function handleAddComboTarget(target: PromotionTargetInput): void {
   draft.value = {
     ...draft.value,
-    comboTargets: [...draft.value.comboTargets, nextTarget],
+    comboTargets: [...draft.value.comboTargets, target],
   };
-  comboTargetId.value = '';
-  comboRequiredQty.value = '1';
 }
 
-function removeComboTarget(index: number): void {
+function handleRemoveComboTarget(index: number): void {
   draft.value = {
     ...draft.value,
     comboTargets: draft.value.comboTargets.filter((_, idx) => idx !== index),
@@ -160,8 +119,7 @@ function handleTypeChange(event: Event): void {
 function handleSubmit(): void {
   errorMsg.value = null;
   try {
-    const payload = buildSavePromotionInput(draft.value);
-    emit('save', payload);
+    emit('save', buildSavePromotionInput(draft.value));
   } catch (error) {
     errorMsg.value = error instanceof Error ? error.message : 'Los datos no son válidos';
   }
@@ -225,171 +183,21 @@ function handleSubmit(): void {
         </div>
       </div>
 
-      <div
-        v-if="draft.promoType === 'bundle_price'"
-        class="grid grid-cols-2 gap-3"
-      >
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-min-qty`" class="text-xs font-semibold text-ink">Cantidad (N)</label>
-          <input
-            :id="`${formId}-min-qty`"
-            v-model="draft.minQty"
-            type="text"
-            inputmode="numeric"
-            placeholder="3"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-bundle-price`" class="text-xs font-semibold text-ink">Precio paquete ($)</label>
-          <input
-            :id="`${formId}-bundle-price`"
-            v-model="draft.bundlePriceMxn"
-            type="text"
-            inputmode="decimal"
-            placeholder="50.00"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-      </div>
+      <PromotionRuleFields
+        :form-id="formId"
+        :draft="draft"
+        @update-field="handleRuleFieldUpdate"
+      />
 
-      <div v-if="draft.promoType === 'buy_x_get_y'" class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-buy-qty`" class="text-xs font-semibold text-ink">Lleva (X)</label>
-          <input
-            :id="`${formId}-buy-qty`"
-            v-model="draft.buyQty"
-            type="text"
-            inputmode="numeric"
-            placeholder="3"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-pay-qty`" class="text-xs font-semibold text-ink">Paga (Y)</label>
-          <input
-            :id="`${formId}-pay-qty`"
-            v-model="draft.payQty"
-            type="text"
-            inputmode="numeric"
-            placeholder="2"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-      </div>
-
-      <div v-if="draft.promoType === 'percent_off'" class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-percent`" class="text-xs font-semibold text-ink">Porcentaje (%)</label>
-          <input
-            :id="`${formId}-percent`"
-            v-model="draft.discountPercent"
-            type="text"
-            inputmode="decimal"
-            placeholder="15"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-percent-min`" class="text-xs font-semibold text-ink">Mínimo piezas</label>
-          <input
-            :id="`${formId}-percent-min`"
-            v-model="draft.minQty"
-            type="text"
-            inputmode="numeric"
-            placeholder="Opcional"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-      </div>
-
-      <div v-if="draft.promoType === 'fixed_amount_off'" class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-fixed`" class="text-xs font-semibold text-ink">Descuento ($ MXN)</label>
-          <input
-            :id="`${formId}-fixed`"
-            v-model="draft.discountAmountMxn"
-            type="text"
-            inputmode="decimal"
-            placeholder="20.00"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-fixed-min`" class="text-xs font-semibold text-ink">Mínimo piezas</label>
-          <input
-            :id="`${formId}-fixed-min`"
-            v-model="draft.minQty"
-            type="text"
-            inputmode="numeric"
-            placeholder="Opcional"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-      </div>
-
-      <div v-if="draft.promoType === 'combo'" class="flex flex-col gap-2">
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-combo-price`" class="text-xs font-semibold text-ink">Precio combo ($ MXN)</label>
-          <input
-            :id="`${formId}-combo-price`"
-            v-model="draft.bundlePriceMxn"
-            type="text"
-            inputmode="decimal"
-            placeholder="120.00"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
-          />
-        </div>
-        <div class="rounded-xl border border-border-subtle/50 bg-surface-input p-3">
-          <p class="mb-2 text-xs font-semibold text-ink-muted">Objetivos del combo</p>
-          <div class="flex flex-wrap gap-2">
-            <select
-              v-model="comboTargetType"
-              aria-label="Tipo de objetivo"
-              class="min-h-touch rounded-lg border border-border-subtle bg-surface-elevated px-2 text-xs text-ink"
-            >
-              <option v-for="t in PROMO_TARGET_TYPES" :key="t" :value="t">{{ t }}</option>
-            </select>
-            <select
-              v-model="comboTargetId"
-              aria-label="Entidad objetivo"
-              class="min-h-touch min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface-elevated px-2 text-xs text-ink"
-            >
-              <option value="">Seleccionar...</option>
-              <option v-for="opt in comboTargetOptions" :key="opt.id" :value="opt.id">
-                {{ opt.label }}
-              </option>
-            </select>
-            <input
-              v-model="comboRequiredQty"
-              type="text"
-              inputmode="numeric"
-              aria-label="Cantidad requerida"
-              class="min-h-touch w-14 rounded-lg border border-border-subtle bg-surface-elevated px-2 text-center text-xs tabular-nums text-ink"
-            />
-            <TouchButton variant="secondary" @click="addComboTarget">
-              <Plus class="h-4 w-4" aria-hidden="true" />
-            </TouchButton>
-          </div>
-          <ul v-if="draft.comboTargets.length > 0" class="mt-2 flex flex-col gap-1">
-            <li
-              v-for="(target, index) in draft.comboTargets"
-              :key="index"
-              class="flex items-center justify-between rounded-lg bg-surface-elevated px-3 py-1.5 text-xs text-ink"
-            >
-              <span class="truncate">{{ resolveTargetLabel(target) }}</span>
-              <button
-                type="button"
-                aria-label="Quitar objetivo"
-                class="inline-flex min-h-8 min-w-8 items-center justify-center rounded-lg text-status-danger hover:bg-status-danger/10"
-                @click="removeComboTarget(index)"
-              >
-                <Trash2 class="h-4 w-4" aria-hidden="true" />
-              </button>
-            </li>
-          </ul>
-        </div>
-      </div>
+      <PromotionComboTargetsField
+        v-if="draft.promoType === 'combo'"
+        :targets="draft.comboTargets"
+        :categories="categories"
+        :subcategories="subcategories"
+        :products="products"
+        @add="handleAddComboTarget"
+        @remove="handleRemoveComboTarget"
+      />
 
       <div
         v-if="draft.scopeType !== 'all' && draft.scopeType !== 'combo'"
@@ -423,7 +231,9 @@ function handleSubmit(): void {
           />
         </div>
         <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-min-subtotal`" class="text-xs font-semibold text-ink">Subtotal mín. ($)</label>
+          <label :for="`${formId}-min-subtotal`" class="text-xs font-semibold text-ink">
+            Subtotal mín. ($)
+          </label>
           <input
             :id="`${formId}-min-subtotal`"
             v-model="draft.minSubtotalMxn"
@@ -437,7 +247,9 @@ function handleSubmit(): void {
 
       <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-starts`" class="text-xs font-semibold text-ink">Inicio (opcional)</label>
+          <label :for="`${formId}-starts`" class="text-xs font-semibold text-ink">
+            Inicio (opcional)
+          </label>
           <input
             :id="`${formId}-starts`"
             v-model="draft.startsDate"
@@ -446,7 +258,9 @@ function handleSubmit(): void {
           />
         </div>
         <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-ends`" class="text-xs font-semibold text-ink">Fin (opcional)</label>
+          <label :for="`${formId}-ends`" class="text-xs font-semibold text-ink">
+            Fin (opcional)
+          </label>
           <input
             :id="`${formId}-ends`"
             v-model="draft.endsDate"

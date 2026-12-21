@@ -10,15 +10,8 @@
 import { ReceiptText } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import type {
-  ConfirmTicketPaymentInput,
-  PaymentMethod,
-  ProductVariant,
-  ProductWithVariants,
-  TicketDetail,
-  TransferPaymentInfo,
-} from '@/core/domain';
-import { getAppServices, hasAppServices } from '@/platform/appServices';
+import type { ProductVariant, ProductWithVariants, TicketDetail } from '@/core/domain';
+import { hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -32,6 +25,7 @@ import CreateTicketModal from '../components/CreateTicketModal.vue';
 import DiscountQuickSheet from '../components/DiscountQuickSheet.vue';
 import MultiTicketTabs from '../components/MultiTicketTabs.vue';
 import TicketsListSheet from '../components/TicketsListSheet.vue';
+import { usePosCheckoutFlow } from '../composables/usePosCheckoutFlow';
 import { useCatalogStore } from '../store/catalogStore';
 import { usePromotionsStore } from '../store/promotionsStore';
 import { useTicketsStore } from '../store/ticketsStore';
@@ -46,13 +40,6 @@ import {
 const BADGE_PULSE_MS = 160;
 const TICKET_TOAST_DURATION_MS = 2200;
 
-const EMPTY_TRANSFER_INFO: TransferPaymentInfo = {
-  bankName: '',
-  clabe: '',
-  beneficiary: '',
-  qrLocalPath: '',
-};
-
 const router = useRouter();
 const catalogStore = useCatalogStore();
 const promotionsStore = usePromotionsStore();
@@ -62,15 +49,28 @@ const { isPhonePortrait, usesSplitView } = useViewportLayout();
 const ticketSheetOpen = ref(false);
 const listSheetOpen = ref(false);
 const createModalOpen = ref(false);
-const discountSheetOpen = ref(false);
-const checkoutOpen = ref(false);
-const confirmedSale = ref<TicketDetail | null>(null);
-const sharingPdf = ref(false);
-const paymentMethods = ref<readonly PaymentMethod[]>([]);
-const transferInfo = ref<TransferPaymentInfo>(EMPTY_TRANSFER_INFO);
 const pendingDeleteTicket = ref<TicketDetail | null>(null);
 const badgePulsing = ref(false);
 let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+
+const {
+  discountSheetOpen,
+  checkoutOpen,
+  confirmedSale,
+  sharingPdf,
+  paymentMethods,
+  transferInfo,
+  loadCheckoutConfig,
+  openCheckout,
+  handleConfirmSale,
+  handleCloseCheckout,
+  handleShareTicketPdf,
+  handleApplyHouseDiscount,
+  handleApplyManualPromo,
+  handleApplyCourtesy,
+  navigateToPromosAdmin,
+  navigateToSettings,
+} = usePosCheckoutFlow({ router, ticketsStore, ticketSheetOpen });
 
 const containerPaddingClass = computed(() => {
   if (usesSplitView.value) {
@@ -128,16 +128,12 @@ onMounted(async () => {
   if (!hasAppServices()) {
     return;
   }
-  const { repos } = getAppServices();
-  const [, , , methods, transfer] = await Promise.all([
+  await Promise.all([
     catalogStore.loadCatalog(),
     promotionsStore.loadPromotions(),
     ticketsStore.initializeSessionDrafts(),
-    repos.settings.listPaymentMethods(),
-    repos.settings.getTransferPaymentInfo(),
+    loadCheckoutConfig(),
   ]);
-  paymentMethods.value = methods;
-  transferInfo.value = transfer;
 });
 
 onBeforeUnmount(() => {
@@ -189,8 +185,7 @@ async function confirmDeleteFromList(): Promise<void> {
   if (!target) {
     return;
   }
-  const discarded = await ticketsStore.discardDraftTicket(target.ticket.id);
-  if (discarded) {
+  if (await ticketsStore.discardDraftTicket(target.ticket.id)) {
     showToast(formatTicketDeletedToast(target), 'success', TICKET_TOAST_DURATION_MS);
   }
 }
@@ -198,77 +193,6 @@ async function confirmDeleteFromList(): Promise<void> {
 function openCreateFromList(): void {
   listSheetOpen.value = false;
   createModalOpen.value = true;
-}
-
-function openCheckout(): void {
-  if (!ticketsStore.activeTicket || ticketsStore.activeItemCount === 0) {
-    return;
-  }
-  confirmedSale.value = null;
-  ticketSheetOpen.value = false;
-  checkoutOpen.value = true;
-}
-
-async function handleConfirmSale(payments: readonly ConfirmTicketPaymentInput[]): Promise<void> {
-  const confirmed = await ticketsStore.confirmActiveTicket(payments);
-  if (confirmed) {
-    confirmedSale.value = confirmed;
-  }
-}
-
-function handleNextSale(): void {
-  confirmedSale.value = null;
-  checkoutOpen.value = false;
-}
-
-function handleCloseCheckout(): void {
-  confirmedSale.value = null;
-  checkoutOpen.value = false;
-}
-
-async function handleShareTicketPdf(detail: TicketDetail): Promise<void> {
-  sharingPdf.value = true;
-  try {
-    await ticketsStore.shareTicketPdf(detail);
-  } finally {
-    sharingPdf.value = false;
-  }
-}
-
-async function handleApplyHouseDiscount(payload: {
-  readonly mode: 'fixed_cents' | 'percent_bps';
-  readonly value: number;
-  readonly ticketItemId: string | null;
-  readonly reason: string | null;
-}): Promise<void> {
-  const applied = await ticketsStore.applyHouseDiscount(payload);
-  if (applied) {
-    discountSheetOpen.value = false;
-  }
-}
-
-async function handleApplyManualPromo(promotionId: string): Promise<void> {
-  const applied = await ticketsStore.applyManualPromotion(promotionId);
-  if (applied) {
-    discountSheetOpen.value = false;
-  }
-}
-
-async function handleApplyCourtesy(reason: string | null): Promise<void> {
-  const applied = await ticketsStore.applyCourtesy(reason);
-  if (applied) {
-    discountSheetOpen.value = false;
-  }
-}
-
-function navigateToPromosAdmin(): void {
-  discountSheetOpen.value = false;
-  void router.push('/pos/promotions');
-}
-
-function navigateToSettings(): void {
-  checkoutOpen.value = false;
-  void router.push('/settings');
 }
 </script>
 
@@ -423,7 +347,7 @@ function navigateToSettings(): void {
       :sharing-pdf="sharingPdf"
       @confirm="handleConfirmSale"
       @share-pdf="handleShareTicketPdf"
-      @next-sale="handleNextSale"
+      @next-sale="handleCloseCheckout"
       @go-settings="navigateToSettings"
       @close="handleCloseCheckout"
     />

@@ -5,13 +5,69 @@
  * @satisfies RF-32, RNF-06
  */
 import { AppError } from '@/core/domain';
-import type { PromoScopeType, PromoTargetType, PromoType, PromotionWithTargets } from '@/core/domain';
+import type {
+  Category,
+  ProductWithVariants,
+  PromoScopeType,
+  PromoTargetType,
+  PromoType,
+  PromotionWithTargets,
+  Subcategory,
+} from '@/core/domain';
 import { parseMxnInputToCents } from '@/core/services/money';
 import type {
   PromotionTargetInput,
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
+
+/** Opción seleccionable de categoría, subcategoría, producto o variante para reglas promocionales. */
+export interface PromoTargetOption {
+  readonly id: string;
+  readonly label: string;
+}
+
+/** Campos de texto editables para parámetros cuantitativos de cada modalidad promocional. */
+export type PromotionRuleFieldKey =
+  | 'minQty'
+  | 'buyQty'
+  | 'payQty'
+  | 'bundlePriceMxn'
+  | 'discountPercent'
+  | 'discountAmountMxn';
+
+/**
+ * Construye la lista de entidades seleccionables según el tipo de objetivo promocional.
+ *
+ * @param targetType - Tipo de entidad (`category`, `subcategory`, `product`, `variant`).
+ * @param categories - Categorías del catálogo local.
+ * @param subcategories - Subcategorías del catálogo local.
+ * @param products - Productos con sus variantes vendibles.
+ * @returns Arreglo de opciones `{ id, label }` listas para `<select>`.
+ * @satisfies RF-32
+ */
+export function resolvePromoTargetOptions(
+  targetType: PromoTargetType,
+  categories: readonly Category[],
+  subcategories: readonly Subcategory[],
+  products: readonly ProductWithVariants[],
+): readonly PromoTargetOption[] {
+  if (targetType === 'category') {
+    return categories.map((item) => ({ id: item.id, label: item.name }));
+  }
+  if (targetType === 'subcategory') {
+    return subcategories.map((item) => ({ id: item.id, label: item.name }));
+  }
+  if (targetType === 'product') {
+    return products.map((item) => ({ id: item.id, label: item.name }));
+  }
+  return products.flatMap((product) =>
+    product.variants.map((variant) => ({
+      id: variant.id,
+      label: `${product.name} · ${variant.label}`,
+    })),
+  );
+}
 
 /** Etiquetas en español para las 5 modalidades promocionales soportadas localmente. */
 export const PROMO_TYPE_LABELS: Readonly<Record<PromoType, string>> = {
