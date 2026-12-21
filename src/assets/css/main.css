@@ -66,7 +66,7 @@ html.dark {
   html {
     background-color: rgb(var(--color-surface));
     color: rgb(var(--color-ink));
-    font-family: Inter, system-ui, sans-serif;
+    font-family: 'Inter Variable', Inter, system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -173,6 +173,37 @@ html.dark {
 .pos-drawer-leave-to {
   opacity: 0;
   transform: translateX(-100%);
+}
+
+.pos-side-sheet-enter-active {
+  transition:
+    transform 200ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-side-sheet-leave-active {
+  transition:
+    transform 160ms var(--ease-pos),
+    opacity 140ms var(--ease-pos);
+}
+
+.pos-side-sheet-enter-from,
+.pos-side-sheet-leave-to {
+  opacity: 0;
+  transform: translateX(100%);
+}
+
+.pos-rail-enter-active,
+.pos-rail-leave-active {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-rail-enter-from,
+.pos-rail-leave-to {
+  opacity: 0;
+  transform: translateX(-16px);
 }
 
 .pos-toast-enter-active,
