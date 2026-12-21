@@ -11,14 +11,21 @@ import type {
   PromoScopeType,
   PromoTargetType,
   PromoType,
+  Promotion,
+  PromotionTarget,
   PromotionWithTargets,
   Subcategory,
 } from '@/core/domain';
 import { parseMxnInputToCents } from '@/core/services/money';
+import {
+  MAX_PROMOTION_PRIORITY,
+  validatePromotionRule,
+} from '@/core/services/promotionValidator';
 import type {
   PromotionTargetInput,
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/errorMessages';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
 
 /** Opción seleccionable de categoría, subcategoría, producto o variante para reglas promocionales. */
@@ -142,13 +149,19 @@ export function formatPromotionRuleSummary(promo: PromotionWithTargets): string 
   return `Combo · ${formatBpsPercent(promo.discountBps ?? 0)}`;
 }
 
-function parseOptionalInt(raw: string): number | null {
+function parseStrictOptionalInt(raw: string, label: string): number | null {
   const trimmed = raw.trim();
   if (trimmed.length === 0) {
     return null;
   }
+  if (!/^\d+$/.test(trimmed)) {
+    throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidInteger(label));
+  }
   const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) ? parsed : null;
+  if (!Number.isSafeInteger(parsed)) {
+    throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidInteger(label));
+  }
+  return parsed;
 }
 
 /**
@@ -166,6 +179,20 @@ export function parsePercentInputToBps(raw: string): number | null {
   const [wholePart = '0', fracPart = ''] = trimmed.split('.');
   const bps = Number(wholePart) * 100 + Number(fracPart.padEnd(2, '0'));
   return bps >= 0 && bps <= 10_000 ? bps : null;
+}
+
+function parsePercentField(raw: string, required: boolean): number | null {
+  if (raw.trim().length === 0) {
+    if (required) {
+      throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidPercent);
+    }
+    return null;
+  }
+  const bps = parsePercentInputToBps(raw);
+  if (bps === null || bps < 1) {
+    throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidPercent);
+  }
+  return bps;
 }
 
 function buildTargetInput(targetType: PromoTargetType, targetId: string): PromotionTargetInput {
@@ -207,7 +234,76 @@ function parseOptionalMxnField(raw: string, label: string): number | null {
   try {
     return parseMxnInputToCents(raw);
   } catch {
-    throw new AppError('INVALID_PROMOTION_RULE', `El importe de ${label} no es válido`);
+    throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidAmount(label));
+  }
+}
+
+function resolveTargetReferencePriceCents(
+  payload: SavePromotionInput,
+  products: readonly ProductWithVariants[],
+): number {
+  const target = payload.targets[0];
+  if (!target) {
+    return 0;
+  }
+  if (payload.scopeType === 'variant' && target.variantId) {
+    for (const product of products) {
+      const variant = product.variants.find((item) => item.id === target.variantId);
+      if (variant) {
+        return variant.priceCents;
+      }
+    }
+    return 0;
+  }
+  if (payload.scopeType === 'product' && target.productId) {
+    const product = products.find((item) => item.id === target.productId);
+    const activePrices = (product?.variants ?? [])
+      .filter((variant) => variant.isActive)
+      .map((variant) => variant.priceCents);
+    return activePrices.length > 0 ? Math.max(...activePrices) : 0;
+  }
+  return 0;
+}
+
+/**
+ * Comprueba coherencia comercial entre el descuento/paquete y el precio real del objetivo
+ * cuando la promoción apunta a una variante o producto concreto (`RF-32`).
+ */
+export function validatePromotionPriceCoherence(
+  payload: SavePromotionInput,
+  products: readonly ProductWithVariants[],
+): void {
+  const refPriceCents = resolveTargetReferencePriceCents(payload, products);
+  if (refPriceCents <= 0) {
+    return;
+  }
+  if (
+    payload.promoType === 'bundle_price' &&
+    payload.minQty !== null &&
+    payload.minQty !== undefined &&
+    payload.bundlePriceCents !== null &&
+    payload.bundlePriceCents !== undefined
+  ) {
+    const regularTotalCents = payload.minQty * refPriceCents;
+    if (payload.bundlePriceCents >= regularTotalCents) {
+      throw new AppError(
+        'INVALID_PROMOTION_RULE',
+        UI_VALIDATION_MESSAGES.bundleNotCheaper(formatMoney(regularTotalCents)),
+      );
+    }
+  }
+  if (
+    payload.promoType === 'fixed_amount_off' &&
+    payload.discountCents !== null &&
+    payload.discountCents !== undefined
+  ) {
+    const maxBaseCents = refPriceCents * Math.max(1, payload.minQty ?? 1);
+    if (payload.discountCents > maxBaseCents) {
+      throw new AppError(
+        'INVALID_PROMOTION_RULE',
+        UI_VALIDATION_MESSAGES.fixedExceedsTarget(formatMoney(maxBaseCents)),
+      );
+    }
   }
 }
 
@@ -223,6 +319,13 @@ export function buildSavePromotionInput(draft: PromotionFormDraft): SavePromotio
   const isCombo = draft.promoType === 'combo';
   const effectiveScope: PromoScopeType = isCombo ? 'combo' : draft.scopeType;
   const minSubtotalCents = parseOptionalMxnField(draft.minSubtotalMxn, 'subtotal mínimo') ?? 0;
+  const priority = parseStrictOptionalInt(draft.priority, 'prioridad') ?? 100;
+  if (priority < 0 || priority > MAX_PROMOTION_PRIORITY) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      UI_VALIDATION_MESSAGES.priorityOutOfRange(MAX_PROMOTION_PRIORITY),
+    );
+  }
 
   return {
     id: draft.id,
@@ -234,24 +337,26 @@ export function buildSavePromotionInput(draft: PromotionFormDraft): SavePromotio
       draft.promoType === 'bundle_price' ||
       draft.promoType === 'percent_off' ||
       draft.promoType === 'fixed_amount_off'
-        ? parseOptionalInt(draft.minQty)
+        ? parseStrictOptionalInt(draft.minQty, 'cantidad mínima')
         : null,
-    buyQty: draft.promoType === 'buy_x_get_y' ? parseOptionalInt(draft.buyQty) : null,
-    payQty: draft.promoType === 'buy_x_get_y' ? parseOptionalInt(draft.payQty) : null,
+    buyQty:
+      draft.promoType === 'buy_x_get_y' ? parseStrictOptionalInt(draft.buyQty, 'lleva (X)') : null,
+    payQty:
+      draft.promoType === 'buy_x_get_y' ? parseStrictOptionalInt(draft.payQty, 'paga (Y)') : null,
     bundlePriceCents:
       draft.promoType === 'bundle_price' || isCombo
         ? parseOptionalMxnField(draft.bundlePriceMxn, 'precio de paquete')
         : null,
     discountBps:
       draft.promoType === 'percent_off' || isCombo
-        ? parsePercentInputToBps(draft.discountPercent)
+        ? parsePercentField(draft.discountPercent, draft.promoType === 'percent_off')
         : null,
     discountCents:
       draft.promoType === 'fixed_amount_off' || isCombo
         ? parseOptionalMxnField(draft.discountAmountMxn, 'descuento fijo')
         : null,
     minSubtotalCents,
-    priority: parseOptionalInt(draft.priority) ?? 100,
+    priority,
     isStackable: draft.isStackable,
     isAutoApply: draft.isAutoApply,
     isActive: draft.isActive,
@@ -259,6 +364,52 @@ export function buildSavePromotionInput(draft: PromotionFormDraft): SavePromotio
     endsAt: toIsoBoundary(draft.endsDate, true),
     targets: resolveTargets({ ...draft, scopeType: effectiveScope }),
   };
+}
+
+/**
+ * Construye el payload y ejecuta validación estructural (`promotionValidator.ts`) más
+ * coherencia comercial de precios contra el catálogo local antes de enviar a Pinia/SQLite.
+ */
+export function validateAndBuildPromotionInput(
+  draft: PromotionFormDraft,
+  products: readonly ProductWithVariants[],
+): SavePromotionInput {
+  const payload = buildSavePromotionInput(draft);
+  const candidatePromo: Promotion = {
+    id: payload.id ?? 'draft-preview',
+    name: payload.name,
+    description: payload.description ?? null,
+    promoType: payload.promoType,
+    scopeType: payload.scopeType,
+    minQty: payload.minQty ?? null,
+    buyQty: payload.buyQty ?? null,
+    payQty: payload.payQty ?? null,
+    bundlePriceCents: payload.bundlePriceCents ?? null,
+    discountBps: payload.discountBps ?? null,
+    discountCents: payload.discountCents ?? null,
+    minSubtotalCents: payload.minSubtotalCents ?? 0,
+    priority: payload.priority ?? 100,
+    isStackable: payload.isStackable ?? false,
+    isAutoApply: payload.isAutoApply ?? true,
+    isActive: payload.isActive ?? true,
+    startsAt: payload.startsAt ?? null,
+    endsAt: payload.endsAt ?? null,
+    createdAt: '',
+    updatedAt: '',
+  };
+  const candidateTargets: readonly PromotionTarget[] = payload.targets.map((target, index) => ({
+    id: `draft-target-${index}`,
+    promotionId: candidatePromo.id,
+    targetType: target.targetType,
+    categoryId: target.categoryId ?? null,
+    subcategoryId: target.subcategoryId ?? null,
+    productId: target.productId ?? null,
+    variantId: target.variantId ?? null,
+    requiredQty: target.requiredQty ?? 1,
+  }));
+  validatePromotionRule(candidatePromo, candidateTargets);
+  validatePromotionPriceCoherence(payload, products);
+  return payload;
 }
 
 /**

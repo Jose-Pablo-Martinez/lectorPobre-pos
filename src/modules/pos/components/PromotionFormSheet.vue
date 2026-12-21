@@ -17,6 +17,7 @@ import {
   type PromotionWithTargets,
   type Subcategory,
 } from '@/core/domain';
+import { MAX_PROMOTION_NAME_LENGTH } from '@/core/services/promotionValidator';
 import type {
   PromotionTargetInput,
   SavePromotionInput,
@@ -26,14 +27,15 @@ import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRa
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
+import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import {
   PROMO_SCOPE_LABELS,
   PROMO_TYPE_LABELS,
   type PromotionFormDraft,
   type PromotionRuleFieldKey,
-  buildSavePromotionInput,
   createPromotionFormDraft,
   resolvePromoTargetOptions,
+  validateAndBuildPromotionInput,
 } from '../utils/promotionFormHelpers';
 import PromotionComboTargetsField from './PromotionComboTargetsField.vue';
 import PromotionRuleFields from './PromotionRuleFields.vue';
@@ -66,8 +68,10 @@ const nameId = useId();
 const typeId = useId();
 const scopeId = useId();
 const targetIdInput = useId();
+const LOW_REMAINING_NAME_CHARS = 10;
 const errorMsg = ref<string | null>(null);
 const draft = ref<PromotionFormDraft>(createPromotionFormDraft(null));
+const remainingNameChars = computed(() => MAX_PROMOTION_NAME_LENGTH - draft.value.name.length);
 
 watch(
   () => [open, editingPromotion] as const,
@@ -155,9 +159,9 @@ function handleRangeUpdate(range: DateRangeValue): void {
 function handleSubmit(): void {
   errorMsg.value = null;
   try {
-    emit('save', buildSavePromotionInput(draft.value));
+    emit('save', validateAndBuildPromotionInput(draft.value, products));
   } catch (error) {
-    errorMsg.value = error instanceof Error ? error.message : 'Los datos no son válidos';
+    errorMsg.value = getUserErrorMessage(error);
   }
 }
 </script>
@@ -180,12 +184,25 @@ function handleSubmit(): void {
       </p>
 
       <div class="flex flex-col gap-1.5">
-        <label :for="nameId" class="text-xs font-semibold text-ink">Nombre</label>
+        <div class="flex items-center justify-between gap-2">
+          <label :for="nameId" class="text-xs font-semibold text-ink">Nombre</label>
+          <span
+            data-testid="promo-name-counter"
+            class="shrink-0 text-xs tabular-nums"
+            :class="
+              remainingNameChars <= LOW_REMAINING_NAME_CHARS
+                ? 'font-semibold text-status-warn'
+                : 'text-ink-muted'
+            "
+          >
+            {{ draft.name.length }} / {{ MAX_PROMOTION_NAME_LENGTH }}
+          </span>
+        </div>
         <input
           :id="nameId"
           v-model="draft.name"
           type="text"
-          maxlength="60"
+          :maxlength="MAX_PROMOTION_NAME_LENGTH"
           placeholder="Ej. 3 stickers por $50"
           class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted"
         />
@@ -243,6 +260,7 @@ function handleSubmit(): void {
             v-model="draft.priority"
             type="text"
             inputmode="numeric"
+            maxlength="4"
             placeholder="100"
             class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
           />
@@ -256,6 +274,7 @@ function handleSubmit(): void {
             v-model="draft.minSubtotalMxn"
             type="text"
             inputmode="decimal"
+            maxlength="10"
             placeholder="0.00"
             class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
           />

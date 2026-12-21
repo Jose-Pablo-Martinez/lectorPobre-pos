@@ -19,6 +19,7 @@ import {
 
 const QUICK_PERCENT_OPTIONS = [5, 10, 15, 20] as const;
 const MAX_REASON_LENGTH = 40;
+const LOW_REMAINING_REASON_CHARS = 5;
 
 interface Props {
   readonly open: boolean;
@@ -245,6 +246,7 @@ function submitCourtesy(): void {
             v-model="valueRaw"
             type="text"
             inputmode="decimal"
+            maxlength="10"
             :placeholder="discountMode === 'percent_bps' ? 'Ej. 10' : 'Ej. 25.00'"
             class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
           />
@@ -255,7 +257,14 @@ function submitCourtesy(): void {
             <label :for="reasonInputId" class="text-xs font-medium text-ink-muted">
               Motivo (opcional)
             </label>
-            <span class="text-xs tabular-nums text-ink-muted">
+            <span
+              class="shrink-0 text-xs tabular-nums"
+              :class="
+                MAX_REASON_LENGTH - reasonRaw.length <= LOW_REMAINING_REASON_CHARS
+                  ? 'font-semibold text-status-warn'
+                  : 'text-ink-muted'
+              "
+            >
               {{ reasonRaw.length }} / {{ MAX_REASON_LENGTH }}
             </span>
           </div>

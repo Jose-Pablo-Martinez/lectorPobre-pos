@@ -113,6 +113,7 @@ function addComboTarget(): void {
           v-model="comboRequiredQty"
           type="text"
           inputmode="numeric"
+          maxlength="4"
           aria-label="Cantidad requerida"
           placeholder="1"
           class="min-h-touch w-20 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-center text-sm font-semibold tabular-nums text-ink"
