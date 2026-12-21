@@ -46,6 +46,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(cta.get('button').classes()).toContain('w-full');
     expect(cta.get('button').classes()).toContain('border-2');
     expect(cta.get('button').classes()).toContain('rounded-lg');
+    expect(cta.get('button').classes()).toContain('disabled:shadow-none');
 
     const primary = track(
       mount(TouchButton, {
