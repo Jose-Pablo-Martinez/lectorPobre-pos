@@ -3,6 +3,7 @@
  * @satisfies RC-01, RC-07, RNF-05, RNF-09
  */
 import { mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '@/App.vue';
@@ -34,7 +35,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     await router.isReady();
 
     const wrapper = mount(App, {
-      global: { plugins: [router] },
+      global: { plugins: [router, createPinia()] },
     });
     wrappers.push(wrapper);
 
@@ -59,7 +60,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
           VITE_LOW_STOCK_DEFAULT: '5',
         },
       },
-      global: { plugins: [router] },
+      global: { plugins: [router, createPinia()] },
     });
     wrappers.push(wrapper);
 

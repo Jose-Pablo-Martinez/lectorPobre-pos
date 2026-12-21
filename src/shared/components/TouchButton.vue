@@ -7,7 +7,13 @@
  */
 import { computed } from 'vue';
 
-export type TouchButtonVariant = 'primary' | 'cta' | 'secondary' | 'danger' | 'ghost';
+export type TouchButtonVariant =
+  | 'primary'
+  | 'cta'
+  | 'secondary'
+  | 'danger'
+  | 'danger-subtle'
+  | 'ghost';
 
 interface Props {
   readonly variant?: TouchButtonVariant;
@@ -27,17 +33,20 @@ const {
 
 const VARIANT_CLASSES: Record<TouchButtonVariant, string> = {
   primary:
-    'min-h-touch border border-brand-primary bg-brand-primary text-brand-primary-ink active:scale-[0.98]',
-  cta: 'min-h-cta border-2 border-ink bg-brand-cta text-brand-cta-ink shadow-hard-sm active:translate-x-[2px] active:translate-y-[2px] active:shadow-none',
+    'min-h-touch border-[1.5px] border-neopop-outline bg-brand-primary font-display font-bold text-brand-primary-ink shadow-hard-sm hover:brightness-95 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none',
+  cta: 'min-h-cta border-2 border-neopop-outline bg-brand-cta font-display text-base font-bold text-brand-cta-ink shadow-hard-sm hover:brightness-95 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none',
   secondary:
-    'min-h-touch border border-border-subtle bg-surface-elevated text-ink active:scale-[0.98]',
-  danger: 'min-h-touch border border-status-danger bg-status-danger text-white active:scale-[0.98]',
+    'min-h-touch border border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input active:scale-[0.98]',
+  danger:
+    'min-h-touch border-[1.5px] border-neopop-outline bg-status-danger-bg font-display font-bold text-white shadow-hard-sm hover:brightness-95 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none',
+  'danger-subtle':
+    'min-h-touch border-[1.5px] border-status-danger bg-status-danger/10 font-display font-bold text-status-danger shadow-hard-danger hover:bg-status-danger/15 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none dark:bg-status-danger/12 dark:hover:bg-status-danger/18',
   ghost:
     'min-h-touch border border-transparent bg-transparent text-ink hover:bg-surface-input active:scale-[0.98]',
 };
 
 const buttonClasses = computed(() => [
-  'inline-flex min-w-touch items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-50',
+  'inline-flex min-w-touch items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
   VARIANT_CLASSES[variant],
   fullWidth ? 'w-full' : '',
 ]);

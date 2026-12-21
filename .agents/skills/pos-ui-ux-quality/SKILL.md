@@ -15,7 +15,7 @@ description: >-
 
 Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (`src/modules/`), componentes compartidos (`src/shared/components/`), layouts adaptativos o estilos (`tailwind.config.*`, `src/assets/css/`).
 
-> **Jerarquía de skills UI (Precedencia absoluta):** Esta skill (`pos-ui-ux-quality`) y la identidad oficial de `lectorPobre` tienen **prioridad total** sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md). Usa `unslop` únicamente como pasada complementaria *Polish / Redline* (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno y cero decoración gratuita) sin relajar jamás objetivos `>= 48×48 px` (`56 px` CTA), contraste exterior `>= 4.5:1` / bordes `>= 3:1` ni los layouts MD3 del POS.
+> **Jerarquía de skills UI (Precedencia absoluta):** Esta skill (`pos-ui-ux-quality`), complementada por [`.agents/skills/pos-buttons-visual-system/SKILL.md`](../pos-buttons-visual-system/SKILL.md), y la identidad oficial de `lectorPobre` tienen **prioridad total** sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md). Usa `unslop` únicamente como pasada complementaria *Polish / Redline* (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno y cero decoración gratuita) sin relajar jamás objetivos `>= 48×48 px` (`56 px` CTA), contraste exterior `>= 4.5:1` / bordes `>= 3:1` ni los layouts MD3 del POS.
 
 ---
 
@@ -27,8 +27,8 @@ Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (
   - **Acción operativa / navegación / foco:** **Azul Maya** (`#0073a8`, contraste `5.29:1` con texto blanco).
   - **CTA protagonista de cobro y acento de marca (*one bright element*):** **Rosa Mexicano** (`#e4007c` en botón sólido con texto blanco bold; usar variante oscurecida `#c4006a` cuando actúe como texto sobre fondo claro para asegurar `>= 4.5:1`).
   - **Modo Demo (`RC-07`) y alertas de atención:** **Amarillo Cempasúchil** (`#ffd000`) con texto en Tinta (`#18181b`, contraste `12.5:1`).
-  - **Detalle firma sutil:** micro-sombra táctil `2px 2px 0px #18181b` (`shadow-hard-sm`) aplicada con moderación únicamente en el CTA principal o elemento activo, evitando la densidad visual pesada de `variante-clasico`.
-  - **Referencia Dark Mode oficial de `lectorPobre` (si se habilita):** escala de elevación sin negros puros (`#0f1217` L0 → `#181e26` L1 → `#222a36` L2 → `#2d3746` L3, bordes `#2d3542` / `#475569`, texto `#f1f5f9`), conservando el **QR de transferencia siempre sobre fondo blanco** y manteniendo el Modo Claro como predeterminado.
+  - **Detalle firma sutil:** micro-sombra táctil `1.5px 1.5px 0px` (`shadow-hard-sm` y `shadow-hard-danger`) con `border-2` exclusivo en `cta`, `border-[1.5px]` en `primary`/`danger`/`danger-subtle` y **`disabled:shadow-none`** en botones inactivos, evitando la densidad visual pesada de `variante-clasico`.
+  - **Referencia Dark Mode oficial de `lectorPobre`:** escala de elevación sin negros puros (`#0f1217` L0 → `#181e26` L1 → `#222a36` L2 → `#2d3746` L3, bordes `#475569`, texto `#f1f5f9`), sombra Neo-Pop **invertida atenuada** (`1.5px 1.5px 0px rgb(226 232 240 / 0.5)` y contorno `#94a3b8`, nunca blanco puro al `100 %`), botones calibrados (`#22a7e0` + `#020617` `7.37:1`, `#d61f69` + blanco `4.93:1`, `#fca5a5` danger-subtle `6.99:1`), conservando el **QR de transferencia siempre sobre fondo blanco** y manteniendo el Modo Claro como predeterminado.
 - **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `@lucide/vue`.
 - **Tipografía optimizada para escaneo rápido en caja:**
   - `Outfit` para títulos y totales destacados; `Inter` para etiquetas y datos operativos.
@@ -43,11 +43,20 @@ Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (
 
 La interfaz se diseña **primero para operación de pie con una sola mano en smartphone** y se adapta progresivamente mediante *Adaptive Window Size Classes* de Material Design 3:
 
-| Clase / Dispositivo | Ancho / Prioridad | Patrón de Layout Obligatorio | Ergonomía Clave |
+| Clase / Dispositivo | Regla Ancho / Alto (`useViewportLayout`) | Patrón de Layout Obligatorio | Ergonomía Clave |
 |---|---|---|---|
-| **Compact — Smartphone Android** | `< 768 px` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/carrito en **Bottom Sheet** deslizable (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal y CTA `"Cobrar $XX.XX"` siempre al alcance natural del pulgar; prohibido apilar selector y ticket completo lado a lado en 6". |
-| **Medium/Expanded — Tableta XPPen Magic Drawing / Note Pad** | `768–1279 px` (**P1**) | **Navigation Rail** lateral compacto + **Master-Detail / Split View** (selector visual filtrable a la izquierda, ticket activo y total permanente a la derecha, patrón Square/Shopify POS). | Contexto permanente del total sin cambiar de vista; cómodo tanto para **dedo** como para **lápiz óptico (*stylus*)** sin depender de `hover`. |
-| **Escritorio PC (Fase 2 Tauri)** | `>= 1280 px` (**P2**) | Mismo *Split View* con mayor densidad tabular opcional en historial/cortes y `hover:` limpio. | Encapsular atajos de teclado sin romper la experiencia táctil ni requerir refactoring de vistas. |
+| **Compact Portrait — Smartphone Vertical** | `width < 768 && height > 500` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/formularios en **Bottom Sheet** con manija de arrastre (`>= 80 px` cierra) y `CloseButton` (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal, selector compacto multi-ticket y CTA `"Cobrar $XX.XX"` siempre al alcance; prohibido tira horizontal de pestañas que corte etiquetas en `360 px`. |
+| **Compact Height — Smartphone Horizontal** | `height <= 500` (base `800×360 px`, **P1**) | Header delgado + **`AppNavDrawer`** izquierdo (`Menu`) + **Side Sheet derecho** (`h-dvh`, `max-w-[min(420px,88vw)]`) para ticket/modales. | **PROHIBIDO** usar `md:` de Tailwind a ciegas en modales/sheets (ignora la altura); aprovechar todo el alto vertical disponible sin doble tarjeta anidada. |
+| **Medium Portrait — Tableta Vertical** | `768 <= width < 1024 && height > 500` (ej. `768×1024 px`, **P1**) | **Navigation Rail** lateral animado (`pos-rail`) + **1 columna amplia** de contenido/catálogo + **Side Sheet derecho** para ticket activo. | Evita aplastar un *Split View* estrecho en `672 px` útiles; cómodo con dedo y lápiz óptico (*stylus*). |
+| **Expanded Landscape — Tableta Horizontal / PC** | `width >= 1024 && height > 500` (ej. `1024×768`, `1376×1032`, **P1/P2**) | **Navigation Rail** lateral animado (`pos-rail`) + **Master-Detail / Split View** cómodo + contenedor `max-w-[1600px]` (`2xl:grid-cols-4` en catálogo). | Contexto permanente del total sin cambiar de vista; aprovechamiento completo de tabletas grandes y futuros monitores PC (Fase 2). |
+
+- **Regla de iconos, botones y voz gramatical única (`RC-02`, `RC-03`):**
+  - Ver detalle completo en [`.agents/skills/pos-buttons-visual-system/SKILL.md`](../pos-buttons-visual-system/SKILL.md) (6 variantes de `TouchButton`, radios `rounded-lg` en controles vs `rounded-xl`/`rounded-2xl` en contenedores y contraste AA Claro/Oscuro).
+  - El botón de cierre `X` (`CloseButton.vue`) significa **siempre** *cerrar panel/diálogo/notificación*, nunca eliminar datos.
+  - No duplicar icono + texto redundante en acciones secundarias destructivas: usar **solo texto** `"Eliminar"` en cabeceras amplias y **solo icono** `Trash2` (`aria-label` explícito) en filas compactas de listas.
+  - **Voz gramatical única en toda la interfaz:** usar **infinitivo** en botones, acciones y preguntas de modal (`Eliminar` / `Cancelar`, `Vaciar` / `Cancelar`, `Crear ticket` / `Cancelar`, `¿Eliminar el Ticket #9?`, `¿Eliminar el ticket "Mesa 2"?` — nunca `"Aceptar"` genérico) y estilo **impersonal/descriptivo** en subtítulos, ayudas, estados vacíos y mensajes de error (cero imperativos `Toca`/`Elige`/`Revisa`/`Agrega`/`Verifica` y cero tuteo `¿Deseas...?`).
+  - **Sheet vs Dialog centrado:** `ConfirmModal` y micro-formularios breves usan siempre `placement="center"` (`z-50`, ajustados al contenido y sin manija); **prohibido** apilar una *Bottom Sheet* sobre otra *Bottom Sheet* o meter una confirmación corta en un *Side Sheet* `h-dvh`.
+  - Tipografías oficiales empaquetadas 100 % offline (`@fontsource-variable/outfit` + `@fontsource-variable/inter`).
 
 - **Safe Areas / Edge-to-Edge (Android 15/16+):**
   - Aplicar `env(safe-area-inset-top)` en el encabezado y en el banner persistente de Modo Demo.

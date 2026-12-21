@@ -5,8 +5,9 @@
  * del punto de venta (ej. monto copiado o venta confirmada).
  * @satisfies RF-36, RC-02
  */
-import { AlertTriangle, CheckCircle2, Info, X, XCircle } from '@lucide/vue';
+import { AlertTriangle, CheckCircle2, Info, XCircle } from '@lucide/vue';
 import { type ToastVariant, useToast } from '@/shared/composables/useToast';
+import CloseButton from './CloseButton.vue';
 
 const { toasts, dismissToast } = useToast();
 
@@ -56,14 +57,11 @@ const VARIANT_META: Record<ToastVariant, { icon: typeof Info; classes: string }>
           />
           <span class="truncate">{{ item.message }}</span>
         </div>
-        <button
-          type="button"
-          aria-label="Cerrar notificación"
-          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-input hover:text-ink"
+        <CloseButton
+          label="Cerrar notificación"
+          icon-size="sm"
           @click="dismissToast(item.id)"
-        >
-          <X class="h-4 w-4" aria-hidden="true" />
-        </button>
+        />
       </div>
     </TransitionGroup>
   </output>

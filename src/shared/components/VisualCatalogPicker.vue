@@ -11,9 +11,13 @@ import { computed, ref, useId } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
+import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import ProductSelectorCard from './ProductSelectorCard.vue';
 import TouchButton from './TouchButton.vue';
 import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
+
+const DEFAULT_SEARCH_PLACEHOLDER_COMPACT = 'Buscar producto o SKU';
+const DEFAULT_SEARCH_PLACEHOLDER_WIDE = 'Buscar por producto, palabra clave o SKU';
 
 interface Props {
   readonly products: readonly ProductWithVariants[];
@@ -34,8 +38,18 @@ const {
   defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   allowOutOfStockSelection = false,
   pageSize = 24,
-  searchPlaceholder = 'Buscar producto, SKU o palabra clave',
+  searchPlaceholder = undefined,
 } = defineProps<Props>();
+
+const { isPhonePortrait } = useViewportLayout();
+const effectiveSearchPlaceholder = computed(() => {
+  if (searchPlaceholder !== undefined) {
+    return searchPlaceholder;
+  }
+  return isPhonePortrait.value
+    ? DEFAULT_SEARCH_PLACEHOLDER_COMPACT
+    : DEFAULT_SEARCH_PLACEHOLDER_WIDE;
+});
 
 const emit = defineEmits<{
   'select-variant': [product: ProductWithVariants, variant: ProductVariant];
@@ -128,14 +142,14 @@ function handleVariantSelect(variant: ProductVariant): void {
         :id="searchInputId"
         v-model="searchQuery"
         type="search"
-        :placeholder="searchPlaceholder"
-        class="min-h-touch w-full rounded-xl border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
+        :placeholder="effectiveSearchPlaceholder"
+        class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
       />
       <button
         v-if="searchQuery.length > 0"
         type="button"
         aria-label="Limpiar búsqueda"
-        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-xl text-ink-muted hover:text-ink"
+        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg text-ink-muted hover:text-ink"
         @click="searchQuery = ''"
       >
         <X class="h-4 w-4" aria-hidden="true" />
@@ -148,7 +162,7 @@ function handleVariantSelect(variant: ProductVariant): void {
         <button
           type="button"
           :aria-pressed="selectedCategoryId === null"
-          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedCategoryId === null
               ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
@@ -163,7 +177,7 @@ function handleVariantSelect(variant: ProductVariant): void {
           :key="category.id"
           type="button"
           :aria-pressed="selectedCategoryId === category.id"
-          class="min-h-touch shrink-0 rounded-xl border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedCategoryId === category.id
               ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
@@ -184,7 +198,7 @@ function handleVariantSelect(variant: ProductVariant): void {
           :key="sub.id"
           type="button"
           :aria-pressed="selectedSubcategoryIds.includes(sub.id)"
-          class="min-h-touch rounded-xl border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
+          class="min-h-touch rounded-lg border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
           :class="
             selectedSubcategoryIds.includes(sub.id)
               ? 'border-brand-accent bg-brand-accent text-white'
@@ -199,7 +213,7 @@ function handleVariantSelect(variant: ProductVariant): void {
 
     <div
       v-if="paginatedProducts.length > 0"
-      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
     >
       <ProductSelectorCard
         v-for="product in paginatedProducts"
@@ -219,7 +233,7 @@ function handleVariantSelect(variant: ProductVariant): void {
       class="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-6 text-center"
     >
       <p class="text-sm font-medium text-ink-muted">
-        No se encontraron productos con los filtros actuales
+        Lo sentimos, el Periquito no encontró productos con los filtros actuales
       </p>
       <TouchButton
         v-if="searchQuery || selectedCategoryId || selectedSubcategoryIds.length > 0"

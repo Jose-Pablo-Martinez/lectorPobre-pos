@@ -63,34 +63,36 @@ function isActiveRoute(path: string): boolean {
   <div class="flex min-h-dvh flex-col bg-surface text-ink">
     <DemoBanner v-if="isDemoMode" />
 
-    <div class="flex flex-1">
-      <nav
-        v-if="isTabletDesktop && !railCollapsed"
-        aria-label="Navegación lateral"
-        class="pl-safe-rail flex w-24 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-border-subtle/40 bg-surface-elevated px-2 py-4"
-      >
-        <img
-          :src="logoUrl"
-          alt="Lector Pobre"
-          class="mb-1 h-11 w-11 shrink-0 rounded-xl border border-border-subtle/40 object-cover"
-        />
-        <RouterLink
-          v-for="item in NAV_DESTINATIONS"
-          :key="item.to"
-          :to="item.to"
-          :aria-label="item.label"
-          :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
-          class="flex min-h-touch w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
-          :class="
-            isActiveRoute(item.to)
-              ? 'bg-brand-primary text-brand-primary-ink'
-              : 'text-ink-muted hover:bg-surface-input hover:text-ink'
-          "
+    <div class="flex flex-1 overflow-x-clip">
+      <Transition name="pos-rail">
+        <nav
+          v-if="isTabletDesktop && !railCollapsed"
+          aria-label="Navegación lateral"
+          class="pl-safe-rail flex w-24 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-border-subtle/40 bg-surface-elevated px-2 py-4"
         >
-          <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span class="truncate">{{ item.shortLabel }}</span>
-        </RouterLink>
-      </nav>
+          <img
+            :src="logoUrl"
+            alt="Lector Pobre"
+            class="mb-1 h-11 w-11 shrink-0 rounded-xl border border-border-subtle/40 object-cover"
+          />
+          <RouterLink
+            v-for="item in NAV_DESTINATIONS"
+            :key="item.to"
+            :to="item.to"
+            :aria-label="item.label"
+            :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
+            class="flex min-h-touch w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
+            :class="
+              isActiveRoute(item.to)
+                ? 'bg-brand-primary text-brand-primary-ink'
+                : 'text-ink-muted hover:bg-surface-input hover:text-ink'
+            "
+          >
+            <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ item.shortLabel }}</span>
+          </RouterLink>
+        </nav>
+      </Transition>
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header
@@ -104,7 +106,7 @@ function isActiveRoute(path: string): boolean {
                 type="button"
                 aria-label="Abrir menú de navegación"
                 :aria-expanded="drawerOpen"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
                 @click="drawerOpen = true"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -117,7 +119,7 @@ function isActiveRoute(path: string): boolean {
                   railCollapsed ? 'Mostrar menú de navegación' : 'Ocultar menú de navegación'
                 "
                 :aria-expanded="!railCollapsed"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
                 @click="railCollapsed = !railCollapsed"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -139,8 +141,10 @@ function isActiveRoute(path: string): boolean {
                   LectorPobre POS
                 </h1>
                 <p class="truncate text-xs text-ink-muted">
-                  {{ activeTitle }} · Entorno:
-                  <span class="font-medium text-ink">{{ appEnv }}</span>
+                  {{ activeTitle }}
+                  <template v-if="appEnv !== 'production'">
+                    · Entorno: <span class="font-medium text-ink">{{ appEnv }}</span>
+                  </template>
                 </p>
               </div>
             </div>
@@ -152,14 +156,25 @@ function isActiveRoute(path: string): boolean {
               <button
                 type="button"
                 :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                :title="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
                 :aria-pressed="isDark"
-                class="inline-flex min-h-touch min-w-touch items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.96]"
+                class="group inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[1.5px] border-neopop-outline bg-surface-elevated text-ink shadow-hard-sm transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-pos hover:bg-surface-input active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
                 @click="emit('toggle-theme')"
               >
                 <span data-theme-icon class="inline-flex items-center justify-center">
                   <Transition name="pos-icon-swap" mode="out-in">
-                    <Sun v-if="isDark" key="sun" class="h-5 w-5" aria-hidden="true" />
-                    <Moon v-else key="moon" class="h-5 w-5" aria-hidden="true" />
+                    <Sun
+                      v-if="isDark"
+                      key="sun"
+                      class="h-5 w-5 text-status-warn transition-transform duration-200 group-hover:rotate-45"
+                      aria-hidden="true"
+                    />
+                    <Moon
+                      v-else
+                      key="moon"
+                      class="h-5 w-5 -rotate-12 text-ink transition-transform duration-200 group-hover:rotate-0"
+                      aria-hidden="true"
+                    />
                   </Transition>
                 </span>
               </button>
@@ -168,7 +183,7 @@ function isActiveRoute(path: string): boolean {
         </header>
 
         <main
-          class="px-safe-viewport mx-auto w-full max-w-6xl flex-1"
+          class="px-safe-viewport mx-auto w-full max-w-[1600px] flex-1"
           :class="isPhonePortrait ? 'pb-safe-tabs py-4' : 'pb-safe-viewport py-3'"
         >
           <slot />

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import CloseButton from '@/shared/components/CloseButton.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import DemoBanner from '@/shared/components/DemoBanner.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
@@ -43,6 +44,40 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     );
     expect(cta.get('button').classes()).toContain('min-h-cta');
     expect(cta.get('button').classes()).toContain('w-full');
+    expect(cta.get('button').classes()).toContain('border-2');
+    expect(cta.get('button').classes()).toContain('rounded-lg');
+    expect(cta.get('button').classes()).toContain('disabled:shadow-none');
+
+    const primary = track(
+      mount(TouchButton, {
+        props: { variant: 'primary' },
+        slots: { default: 'Crear ticket' },
+      }),
+    );
+    expect(primary.get('button').classes()).toContain('bg-brand-primary');
+    expect(primary.get('button').classes()).toContain('shadow-hard-sm');
+    expect(primary.get('button').classes()).toContain('border-[1.5px]');
+
+    const dangerSolid = track(
+      mount(TouchButton, {
+        props: { variant: 'danger' },
+        slots: { default: 'Eliminar' },
+      }),
+    );
+    expect(dangerSolid.get('button').classes()).toContain('bg-status-danger-bg');
+    expect(dangerSolid.get('button').classes()).toContain('shadow-hard-sm');
+    expect(dangerSolid.get('button').classes()).toContain('rounded-lg');
+
+    const dangerSubtle = track(
+      mount(TouchButton, {
+        props: { variant: 'danger-subtle' },
+        slots: { default: 'Vaciar ticket' },
+      }),
+    );
+    expect(dangerSubtle.get('button').classes()).toContain('bg-status-danger/10');
+    expect(dangerSubtle.get('button').classes()).toContain('border-status-danger');
+    expect(dangerSubtle.get('button').classes()).toContain('shadow-hard-danger');
+    expect(dangerSubtle.get('button').classes()).toContain('text-status-danger');
 
     const loading = track(
       mount(TouchButton, { props: { loading: true }, slots: { default: 'Guardando' } }),
@@ -156,5 +191,81 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(region.text()).toContain('Venta confirmada');
     await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
     expect(region.find('output[aria-label="Notificaciones"]').exists()).toBe(false);
+
+    const closeBtn = track(mount(CloseButton, { props: { label: 'Cerrar hoja', variant: 'bordered' } }));
+    await closeBtn.get('button[aria-label="Cerrar hoja"]').trigger('click');
+    expect(closeBtn.emitted('click')).toHaveLength(1);
+
+    const compactConfirm = track(
+      mount(ConfirmModal, {
+        props: {
+          open: true,
+          title: '¿Eliminar el ticket "Mesa 2"?',
+          confirmLabel: 'Eliminar',
+        },
+      }),
+    );
+    expect(compactConfirm.find('p').exists()).toBe(false);
+    await compactConfirm
+      .findAll('button')
+      .find((btn) => btn.text() === 'Eliminar')!
+      .trigger('click');
+    expect(compactConfirm.emitted('confirm')).toHaveLength(1);
+    await compactConfirm
+      .findAll('button')
+      .find((btn) => btn.text() === 'Cancelar')!
+      .trigger('click');
+    expect(compactConfirm.emitted('cancel')).toHaveLength(1);
+  });
+
+  it('BottomSheet soporta manija arrastrable en vertical y Side Sheet en celular horizontal', async () => {
+    const originalWidth = window.innerWidth;
+    const originalHeight = window.innerHeight;
+    const setSize = (width: number, height: number): void => {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+      window.dispatchEvent(new Event('resize'));
+    };
+
+    try {
+      setSize(360, 800);
+      const bottom = track(
+        mount(BottomSheet, {
+          props: { open: true, title: 'Hoja móvil' },
+          slots: { default: '<p>Contenido</p>' },
+        }),
+      );
+      const handle = bottom.get('[data-testid="sheet-drag-handle"]');
+      await handle.trigger('pointerdown', { clientY: 100 });
+      await handle.trigger('pointermove', { clientY: 130 });
+      await handle.trigger('pointerup');
+      expect(bottom.emitted('close')).toBeUndefined();
+
+      await handle.trigger('pointerdown', { clientY: 100 });
+      await handle.trigger('pointermove', { clientY: 220 });
+      await handle.trigger('pointerup');
+      expect(bottom.emitted('close')).toHaveLength(1);
+
+      setSize(800, 360);
+      await bottom.vm.$nextTick();
+      expect(bottom.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
+      expect(bottom.get('dialog').classes()).toContain('h-dvh');
+
+      const alertDialog = track(
+        mount(ConfirmModal, {
+          props: {
+            open: true,
+            title: '¿Eliminar el Ticket #9?',
+            confirmLabel: 'Eliminar',
+          },
+        }),
+      );
+      expect(alertDialog.get('div.fixed.inset-0').classes()).toContain('z-50');
+      expect(alertDialog.get('dialog').classes()).toContain('max-w-sm');
+      expect(alertDialog.get('dialog').classes()).not.toContain('h-dvh');
+      expect(alertDialog.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
+    } finally {
+      setSize(originalWidth, originalHeight);
+    }
   });
 });

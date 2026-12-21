@@ -1,14 +1,21 @@
 import { mount } from '@vue/test-utils';
-import { createMemoryHistory, createRouter } from 'vue-router';
+import { type RouteRecordRaw, createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { routes } from '@/router';
 import AppShellLayout from '@/shared/components/AppShellLayout.vue';
 import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
 
+const EMPTY_VIEW = { template: '<div />' };
+
 function createTestRouter() {
+  const shellRoutes: RouteRecordRaw[] = routes.map((route) =>
+    route.path === '/pos'
+      ? { path: route.path, name: route.name, meta: route.meta, component: EMPTY_VIEW }
+      : route,
+  );
   return createRouter({
     history: createMemoryHistory(),
-    routes,
+    routes: shellRoutes,
   });
 }
 
@@ -57,7 +64,11 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(wrapper.find('button[aria-label="Ocultar menú de navegación"]').exists()).toBe(false);
     expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
 
-    await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');
+    const themeButton = wrapper.get('button[aria-label="Cambiar a modo oscuro"]');
+    expect(themeButton.attributes('title')).toBe('Cambiar a modo oscuro');
+    expect(themeButton.classes()).toContain('rounded-lg');
+    expect(themeButton.classes()).toContain('shadow-hard-sm');
+    await themeButton.trigger('click');
     expect(wrapper.emitted('toggle-theme')).toHaveLength(1);
   });
 
@@ -74,6 +85,9 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     wrappers.push(wrapper);
 
     expect(wrapper.text()).toContain('MODO DEMO — Datos ficticios');
+    const darkThemeButton = wrapper.get('button[aria-label="Cambiar a modo claro"]');
+    expect(darkThemeButton.attributes('title')).toBe('Cambiar a modo claro');
+    expect(darkThemeButton.find('svg').classes()).toContain('text-status-warn');
     expect(wrapper.find('nav[aria-label="Navegación principal"]').exists()).toBe(false);
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
 
@@ -115,6 +129,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
     expect(wrapper.text()).toContain('Mínimo de piezas: 4');
     expect(wrapper.text()).not.toContain('Stock mínimo:');
+    expect(wrapper.get('main').classes()).toContain('max-w-[1600px]');
 
     const toggleButton = wrapper.get('button[aria-label="Ocultar menú de navegación"]');
     expect(toggleButton.attributes('aria-expanded')).toBe('true');
@@ -125,5 +140,22 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(reopenButton.attributes('aria-expanded')).toBe('false');
     await reopenButton.trigger('click');
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(true);
+  });
+
+  it('oculta la etiqueta "Entorno" en el encabezado cuando appEnv es production', async () => {
+    setViewportSize(360, 800);
+    const router = createTestRouter();
+    await router.push('/pos');
+    await router.isReady();
+
+    const wrapper = mount(AppShellLayout, {
+      props: { activeTitle: 'Punto de venta', isDark: false, appEnv: 'production' },
+      global: { plugins: [router] },
+    });
+    wrappers.push(wrapper);
+
+    expect(wrapper.text()).toContain('Punto de venta');
+    expect(wrapper.text()).not.toContain('Entorno:');
+    expect(wrapper.text()).not.toContain('production');
   });
 });

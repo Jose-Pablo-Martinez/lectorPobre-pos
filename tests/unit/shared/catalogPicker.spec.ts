@@ -229,7 +229,9 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
       .findAll('button')
       .find((btn) => btn.text() === 'Gatos')!
       .trigger('click');
-    expect(wrapper.text()).toContain('No se encontraron productos');
+    expect(wrapper.text()).toContain(
+      'Lo sentimos, el Periquito no encontró productos con los filtros actuales',
+    );
     await wrapper
       .findAll('button')
       .find((btn) => btn.text() === 'Limpiar filtros')!

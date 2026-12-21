@@ -101,5 +101,11 @@ describe('envConfig — lectura y validación de entorno público', () => {
       expect(config.forceDemoMode).toBe(false);
       expect(config.lowStockDefault).toBe(DEFAULT_LOW_STOCK_THRESHOLD);
     });
+
+    it('resuelve production cuando PROD=true y VITE_APP_ENV no está definido', () => {
+      const config = readEnvConfig({ PROD: true });
+      expect(config.appEnv).toBe('production');
+      expect(parseAppEnvironment(undefined, 'production')).toBe('production');
+    });
   });
 });
