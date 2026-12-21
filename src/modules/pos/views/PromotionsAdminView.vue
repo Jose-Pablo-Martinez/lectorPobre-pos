@@ -64,17 +64,17 @@ async function confirmDelete(): Promise<void> {
 <template>
   <div class="flex flex-col gap-4 pb-4">
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex items-center gap-2">
+      <div class="flex min-w-0 items-center gap-2">
         <RouterLink
           to="/pos"
           aria-label="Volver a ventas"
-          class="inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input"
+          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input"
         >
           <ArrowLeft class="h-5 w-5" aria-hidden="true" />
         </RouterLink>
-        <div>
-          <h2 class="font-display text-lg font-bold text-ink">Promociones locales</h2>
-          <p class="text-xs text-ink-muted">Reglas exclusivas del punto de venta</p>
+        <div class="min-w-0">
+          <h2 class="truncate font-display text-lg font-bold text-ink">Promociones locales</h2>
+          <p class="truncate text-xs text-ink-muted">Reglas exclusivas del punto de venta</p>
         </div>
       </div>
 
