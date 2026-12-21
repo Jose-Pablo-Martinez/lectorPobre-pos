@@ -15,7 +15,7 @@ description: >-
 
 Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (`src/modules/`), componentes compartidos (`src/shared/components/`), layouts adaptativos o estilos (`tailwind.config.*`, `src/assets/css/`).
 
-> **Jerarquía de skills UI (Precedencia absoluta):** Esta skill (`pos-ui-ux-quality`) y la identidad oficial de `lectorPobre` tienen **prioridad total** sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md). Usa `unslop` únicamente como pasada complementaria *Polish / Redline* (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno y cero decoración gratuita) sin relajar jamás objetivos `>= 48×48 px` (`56 px` CTA), contraste exterior `>= 4.5:1` / bordes `>= 3:1` ni los layouts MD3 del POS.
+> **Jerarquía de skills UI (Precedencia absoluta):** Esta skill (`pos-ui-ux-quality`), complementada por [`.agents/skills/pos-buttons-visual-system/SKILL.md`](../pos-buttons-visual-system/SKILL.md), y la identidad oficial de `lectorPobre` tienen **prioridad total** sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md). Usa `unslop` únicamente como pasada complementaria *Polish / Redline* (ritmo de `4 px`, radios anidados, *quiet chrome*, copy sin relleno y cero decoración gratuita) sin relajar jamás objetivos `>= 48×48 px` (`56 px` CTA), contraste exterior `>= 4.5:1` / bordes `>= 3:1` ni los layouts MD3 del POS.
 
 ---
 
@@ -50,10 +50,12 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 | **Medium Portrait — Tableta Vertical** | `768 <= width < 1024 && height > 500` (ej. `768×1024 px`, **P1**) | **Navigation Rail** lateral animado (`pos-rail`) + **1 columna amplia** de contenido/catálogo + **Side Sheet derecho** para ticket activo. | Evita aplastar un *Split View* estrecho en `672 px` útiles; cómodo con dedo y lápiz óptico (*stylus*). |
 | **Expanded Landscape — Tableta Horizontal / PC** | `width >= 1024 && height > 500` (ej. `1024×768`, `1376×1032`, **P1/P2**) | **Navigation Rail** lateral animado (`pos-rail`) + **Master-Detail / Split View** cómodo + contenedor `max-w-[1600px]` (`2xl:grid-cols-4` en catálogo). | Contexto permanente del total sin cambiar de vista; aprovechamiento completo de tabletas grandes y futuros monitores PC (Fase 2). |
 
-- **Regla de iconos y verbos claros (`RC-02`, `RC-03`):**
+- **Regla de iconos, botones y voz gramatical única (`RC-02`, `RC-03`):**
+  - Ver detalle completo en [`.agents/skills/pos-buttons-visual-system/SKILL.md`](../pos-buttons-visual-system/SKILL.md) (6 variantes de `TouchButton`, radios `rounded-lg` en controles vs `rounded-xl`/`rounded-2xl` en contenedores y contraste AA Claro/Oscuro).
   - El botón de cierre `X` (`CloseButton.vue`) significa **siempre** *cerrar panel/diálogo/notificación*, nunca eliminar datos.
   - No duplicar icono + texto redundante en acciones secundarias destructivas: usar **solo texto** `"Eliminar"` en cabeceras amplias y **solo icono** `Trash2` (`aria-label` explícito) en filas compactas de listas.
-  - En modales de confirmación, usar **verbos específicos** (`Eliminar` / `Cancelar`, `Vaciar` / `Cancelar`, `Crear ticket` / `Cancelar`) — nunca `"Aceptar"` genérico.
+  - **Voz gramatical única en toda la interfaz:** usar **infinitivo** en botones, acciones y preguntas de modal (`Eliminar` / `Cancelar`, `Vaciar` / `Cancelar`, `Crear ticket` / `Cancelar`, `¿Eliminar el Ticket #9?`, `¿Eliminar el ticket "Mesa 2"?` — nunca `"Aceptar"` genérico) y estilo **impersonal/descriptivo** en subtítulos, ayudas, estados vacíos y mensajes de error (cero imperativos `Toca`/`Elige`/`Revisa`/`Agrega`/`Verifica` y cero tuteo `¿Deseas...?`).
+  - **Sheet vs Dialog centrado:** `ConfirmModal` y micro-formularios breves usan siempre `placement="center"` (`z-50`, ajustados al contenido y sin manija); **prohibido** apilar una *Bottom Sheet* sobre otra *Bottom Sheet* o meter una confirmación corta en un *Side Sheet* `h-dvh`.
   - Tipografías oficiales empaquetadas 100 % offline (`@fontsource-variable/outfit` + `@fontsource-variable/inter`).
 
 - **Safe Areas / Edge-to-Edge (Android 15/16+):**

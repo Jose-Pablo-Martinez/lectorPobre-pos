@@ -1,0 +1,97 @@
+---
+name: pos-buttons-visual-system
+description: >-
+  Sistema visual estandarizado de botones, contraste WCAG AA Claro/Oscuro, consistencia de radios
+  (8 px en controles vs 12/16 px en contenedores), disciplina de iconos, toasts breves y voz
+  gramatical única (infinitivo + impersonal) para lectorpobre-pos. Complementa y detalla
+  pos-ui-ux-quality con prioridad absoluta sobre unslop. Usar siempre al crear, modificar o
+  revisar botones, modales de confirmación, formularios, barras de acción y copy de interfaz.
+---
+
+# Skill `pos-buttons-visual-system` — Sistema Visual de Botones, Copy y Jerarquía (`lectorpobre-pos`)
+
+Esta skill estandariza el diseño, comportamiento, contraste y redacción de todos los botones, controles interactivos, modales de confirmación y notificaciones in-app en `lectorpobre-pos`.
+
+> **Jerarquía de precedencia:** Esta skill complementa y detalla [`.agents/skills/pos-ui-ux-quality/SKILL.md`](../pos-ui-ux-quality/SKILL.md) (**prioridad 1**) y tiene precedencia total sobre [`.agents/skills/unslop/SKILL.md`](../unslop/SKILL.md) (**prioridad 2**).
+
+---
+
+## 1. Jerarquía Oficial de 6 Variantes (`TouchButton.vue`)
+
+Todos los botones de acción deben utilizar `<TouchButton>` (`src/shared/components/TouchButton.vue`) con el tamaño mínimo táctil de `48×48 px` (`min-h-touch min-w-touch`; `56 px` `min-h-cta` en `cta`).
+
+| Variante | Estilo Visual | Contraste Verificado (WCAG AA `>= 4.5:1`) | Uso Permitido |
+|---|---|---|---|
+| **`cta`** | Rosa Mexicano sólido (`bg-brand-cta`), `border-2 border-neopop-outline`, `font-display font-bold` y `shadow-hard-sm`, altura `>= 56 px`. | Claro `#e4007c` + blanco (`4.66:1`) · Oscuro `#db2777` + blanco (`4.62:1`). | **Exclusivo** para la acción protagonista de la pantalla (`Cobrar`, `Confirmar venta`, `Cerrar sesión y hacer corte`). Máximo **1 por vista**. |
+| **`primary`** | Azul Maya sólido (`bg-brand-primary`), `border-2 border-neopop-outline`, `font-display font-bold` y `shadow-hard-sm`. | Claro `#0073a8` + blanco (`5.29:1`) · Oscuro `#38bdf8` + `#0f172a` (`>= 8:1`). | Acción afirmativa principal de creación o guardado (`+ Nuevo ticket` / `+ Nuevo`, `Crear ticket`, `Guardar`, `Aplicar cambios`). La pestaña activa adyacente usa tinte (`bg-brand-primary/15`) + `border-2 border-brand-primary` para evitar ambigüedad. |
+| **`secondary`** | Superficie elevada (`bg-surface-elevated`) + borde **continuo** (`border-border-subtle`). **Prohibido `border-dashed` en botones.** | Texto `text-ink` sobre `bg-surface-elevated` (`>= 12:1`). | Acciones neutras y alternativas (`Cancelar`, `Limpiar filtros`, `Ver todos`). |
+| **`danger`** | Rojo sólido (`bg-status-danger-bg`), `border-2 border-neopop-outline`, `font-display font-bold` y `shadow-hard-sm`. | Claro `#b91c1c` + blanco (`6.47:1`) · Oscuro `#dc2626` + blanco (`4.83:1`). | **Exclusivo** para el botón final irreversible dentro de `ConfirmModal` (`Eliminar`, `Vaciar`, `Purgar`, `Restaurar`). |
+| **`danger-subtle`** | Tinte rojo (`bg-status-danger/10`), `border-2 border-status-danger`, `font-display font-bold`, `text-status-danger` y `shadow-hard-danger` (hundimiento `2px` al presionar). | Texto rojo luminoso en oscuro (`#f87171`) y profundo en claro (`#b91c1c`). | Disparadores destructivos que **abren confirmación** (`Eliminar` en cabecera, `Vaciar ticket`, botón `Trash2` en filas compactas). |
+| **`ghost`** | Fondo transparente con hover `bg-surface-input`. | `text-ink` / `text-ink-muted` con foco visible `outline-brand-primary`. | Controles auxiliares discretos (`CloseButton`, acciones de barra superior). |
+
+- **Prohibido `transition-all`:** animar solo `background-color,border-color,color,transform,box-shadow` (`duration-100 ease-pos`).
+- **Prohibido** colocar un botón `danger` sólido directamente en la vista principal sin confirmación previa (`RC-03`).
+
+---
+
+## 2. Consistencia Geométrica de Radios
+
+Mantener jerarquía predecible y radios anidados coherentes (`inner = outer - padding`):
+
+- **`rounded-lg` (`8 px`):** todos los botones (`TouchButton`, `CloseButton`, `QuantityStepper`, `Trash2`), pestañas/chips de filtro, `<input>` y cajas de alerta internas.
+- **`rounded-xl` (`12 px`):** tarjetas interiores de producto, renglones de ticket y contenedores de segundo nivel.
+- **`rounded-2xl` (`16 px`):** contenedores principales, tarjetas de estado vacío, modales y *Bottom/Side Sheets*.
+
+---
+
+## 3. Voz Gramatical Única y Redacción de Controles (IHC / Material 3 / Apple HIG)
+
+Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de imperativo, tuteo e infinitivo):
+
+1. **Acciones, botones y preguntas de modal — 100 % infinitivo:**
+   - Formato: **`Verbo + objeto`**, *Sentence case*, máximo **`3` palabras**, sin punto final ni exclamaciones.
+   - **Prohibido** `"Aceptar"` u `"OK"` genéricos. Usar pares explícitos: `Cancelar` / `Eliminar`, `Cancelar` / `Vaciar`, `Cancelar` / `Crear ticket`.
+   - Preguntas de modal directas en infinitivo:
+     - Referencia personalizada: `¿Eliminar el ticket "Mesa 2"?`, `¿Vaciar el ticket "Mesa 2"?`.
+     - Folio automático: `¿Eliminar el Ticket #9?`, `¿Vaciar el Ticket #9?` (evitar redundancia *"el ticket Ticket #9"*).
+2. **Subtítulos, ayudas, estados vacíos y mensajes de error — 100 % impersonal/descriptivo:**
+   - Usar frases breves y neutras (`Ticket vacío`, `Sin artículos agregados`, `Borradores activos de la sesión`, `Variantes disponibles`, `Es necesario agregar al menos un artículo antes de confirmar la venta`).
+   - **Prohibido** imperativos (`Toca`, `Elige`, `Revisa`, `Confirma`, `Agrega`, `Verifica`) y tuteo (`¿Deseas...?`, `que ya no necesites`).
+
+---
+
+## 4. Disciplina de Iconos y Cierre Estandarizado
+
+- **No duplicar icono + texto redundante** en acciones destructivas amplias: usar solo texto `"Eliminar"` o `"Vaciar ticket"` en cabeceras/pies de panel.
+- **Solo icono con `aria-label` explícito** en filas compactas repetitivas (ej. `Trash2` en listas de tickets o renglones).
+- **`CloseButton` (`X`)** significa **siempre y únicamente** *cerrar panel/diálogo/notificación*; nunca se usa para borrar datos.
+- **Cero emojis Unicode** en botones, badges o toasts: exclusivamente iconos de `@lucide/vue`.
+
+---
+
+## 5. Sheet vs Dialog, Modales Limpios, Doble Verificación y Toasts Breves
+
+- **Separación estricta *Sheet* vs *Dialog centrado* (Material Design 3 / Apple HIG):**
+  - **Sheet (`placement="auto"` / `z-40`):** exclusivo para listas, selectores y paneles con scroll (`TicketsListSheet`, `ActiveTicketPane`, `VariantQuickPickerModal`, `CheckoutSheet`, formularios largos).
+  - **Dialog centrado (`placement="center"` / `z-50`, altura ajustada al contenido, sin manija de arrastre):** obligatorio para todas las confirmaciones (`ConfirmModal`, `max-width="sm"`) y micro-formularios de 1 campo (`CreateTicketModal`, `max-width="md"`). **Prohibido** apilar una *Bottom Sheet* sobre otra *Bottom Sheet* o renderizar una confirmación breve dentro de un *Side Sheet* `h-dvh`.
+- **Sin cuerpo de relleno en `ConfirmModal`:** el prop `message` es opcional. Si un borrador está vacío, omitir el mensaje y ocultar el cuerpo (`hideBody`) mostrando únicamente la pregunta y los botones `Cancelar` / `Eliminar`. Cuando existan piezas reservadas, mostrar una sola línea cuantificada (`Se liberará 1 pieza reservada.` / `Se liberarán N piezas reservadas.`).
+- **Confirmación simple vs doble verificación (`requireDoubleConfirm`):**
+  - **Confirmación simple:** eliminar/vaciar borradores (`draft`).
+  - **Doble verificación obligatoria (`requireDoubleConfirm`):**
+    1. Purgar sesiones archivadas dentro de la ventana de retención de `60` días (`RF-23`).
+    2. Cancelar un ticket confirmado (obligando además a elegir explícitamente si se devuelve el stock o no, `RF-14`).
+    3. Restaurar un respaldo `.db` sobre la base productiva (`RF-25`).
+- **Sin pulsación larga (`hold 3s`)** en acciones frecuentes sobre borradores; proteger con modal claro y feedback inmediato.
+- **Toasts in-app breves (`2200`–`2400 ms`):** usar `showToast(..., 'success', 2200)` tras crear o eliminar tickets para confirmar sin entorpecer la atención al siguiente cliente (`DEFAULT_TOAST_DURATION_MS = 2400`).
+
+---
+
+## 6. Checklist Rápido Antes de Entregar UI
+
+- [ ] Todos los botones usan `<TouchButton>` (o estilo equivalente con `rounded-lg` y `>= 48×48 px`; `cta >= 56 px`).
+- [ ] Ningún botón usa `border-dashed`.
+- [ ] Contraste `>= 4.5:1` verificado tanto en `:root` (Claro) como en `html.dark` (Oscuro), especialmente `cta` y `danger`.
+- [ ] `variant="danger"` sólido aparece únicamente en la confirmación final dentro de `ConfirmModal`.
+- [ ] Cero imperativos/tuteo en toda la vista; acciones/preguntas en infinitivo y ayudas/errores impersonales.
+- [ ] `ConfirmModal` sin mensaje de relleno cuando el borrador está vacío.
+- [ ] Límites de texto en inputs cortos acompañados de contador `tabular-nums` responsivo (`ej. 0 / 24`).

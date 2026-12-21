@@ -639,22 +639,22 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-14`, `RF-15`, `RF-16`, `RF-17`, `RF-18`, `RF-19`, `RF-20`, `RF-21`, `RF-22`, `RF-23`, `RF-37`, `RC-03`
 - **Pruebas V&V cubiertas:** `IT-DB-06`, `IT-DB-08`, `IT-DB-15`, `UT-DOM-08` integrados en store y UI
 
-> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.11`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro.
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.11`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` y `.agents/skills/pos-buttons-visual-system/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro y reservando `TouchButton` `variant="danger"` sólido únicamente para la confirmación final irreversible dentro de `ConfirmModal`.
 
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/sessions/.gitkeep`)
 1. **`src/modules/sessions/store/sessionStore.ts` (`Setup Store`):**
    - `loadActiveSession()`, `updateSessionMetadata(name, type, location, openingCashFloatCents)`, `cancelConfirmedTicket(ticketId, restoreStock, reason)`, `exportTicketPdf(ticketId)` (`ticketPdfBuilder.ts` + `saveAndShareBinary`), `executeSessionCut(countedPhysicalCashCents?, nextSessionInput?)`, `loadArchivedSessions()`, `getArchivedSessionDetail(sessionId)` y `purgeArchivedSession(sessionId)` (ejecuta `PRAGMA incremental_vacuum` y conserva intactas las tablas de inventario, notas, aliados y promociones).
 2. **Vistas y componentes (`src/modules/sessions/`):**
    - `SessionsView.vue`: conmutador adaptativo (tabs en móvil / paneles en tableta) entre **Sesión Activa** e **Historial Archivado (`>= 60 días`)**; cabecera editable con nombre del evento (*Bazar / Lucha Libre / Taller*) y **Fondo Inicial de Caja (`opening_cash_float_cents`)** (`RF-37`).
-   - `ActiveSessionTicketsList.vue`: historial cronológico de tickets `'confirmed'` y `'cancelled'` mostrando folio, hora local, etiqueta de pago (incluyendo resumen de Pago Mixto), descuentos aplicados y total `tabular-nums`; detalle expandible/modal con acción **"Compartir Ticket PDF"** (`RF-16`) y **"Cancelar ticket"** abriendo `ConfirmModal` con elección obligatoria e inequívoca **`"Devolver piezas al stock"`** vs **`"No devolver al stock"`** (`RF-14`, `RC-03`).
+   - `ActiveSessionTicketsList.vue`: historial cronológico de tickets `'confirmed'` y `'cancelled'` mostrando folio, hora local, etiqueta de pago (incluyendo resumen de Pago Mixto), descuentos aplicados y total `tabular-nums`; detalle expandible/modal con acción **"Compartir Ticket PDF"** (`RF-16`) y **"Cancelar ticket"** abriendo `ConfirmModal` con **doble verificación (`requireDoubleConfirm`)** y elección obligatoria e inequívoca **`"Devolver piezas al stock"`** vs **`"No devolver al stock"`** (`RF-14`, `RC-03`).
    - `SessionCutSummaryCard.vue`: tarjeta financiera clara (`tabular-nums`) separando:
      - **Venta Bruta en Efectivo Físico (`physical_cash_gross_cents`)** *(sin Transferencia, sin Terminal y sin Fondo Inicial)*
      - **Fondo Inicial + Efectivo Esperado en Caja (`expected_physical_cash_cents`)** + campo opcional **Arqueo Contado (`counted_physical_cash_cents`)** mostrando diferencia en vivo (`Sobrante` / `Faltante` / `Cuadre exacto`)
      - Desglose por método (`cash`, `transfer`, `terminal` con comisión descontada)
      - **Ingreso Bruto**, **Descuentos / Cortesías otorgados (`total_discount_cents`)**, **Utilidad Bruta antes de comisión** y **Ganancia Neta**
      - Nota explícita aclarando que el corte excluye movimientos de terceros/consignación
-     - CTA `"Cerrar sesión y hacer corte"` (`>= 56 px`), exigiendo `ConfirmModal` explícito si existen tickets `'draft'` abiertos que se descartarán (`RC-03`).
-   - `ArchivedSessionsView.vue`: listado de sesiones cerradas con `retention_expires_at` visible; vista detallada de corte y tickets históricos con regeneración de PDF (`RF-22`); botón destructivo **"Eliminar sesión"** exigiendo confirmación simple si venció `60 días`, o **doble confirmación obligatoria (`ConfirmModal`)** si aún sigue dentro del periodo de retención vigente (`RF-23`, `RC-03`).
+     - CTA `"Cerrar sesión y hacer corte"` (`>= 56 px`, `variant="cta"`), exigiendo `ConfirmModal` explícito si existen tickets `'draft'` abiertos que se descartarán (`RC-03`).
+   - `ArchivedSessionsView.vue`: listado de sesiones cerradas con `retention_expires_at` visible; vista detallada de corte y tickets históricos con regeneración de PDF (`RF-22`); botón destructivo **"Eliminar sesión"** (`variant="danger-subtle"`) exigiendo confirmación simple si venció `60 días`, o **doble verificación obligatoria (`ConfirmModal` con `requireDoubleConfirm` y `variant="danger"` sólido en el botón final)** si aún sigue dentro del periodo de retención vigente (`RF-23`, `RC-03`).
 3. **Router (`src/router/index.ts`) y pruebas (`tests/unit/modules/sessions/`):**
    - Conectar `/sessions` a `SessionsView.vue`.
    - `sessionStore.spec.ts` (con `FakeClock` y `better-sqlite3` real: corte con fondo inicial + arqueo + Pago Mixto, cancelación con/sin devolución de stock, retención 60 días y purga manteniendo terceros intactos), `SessionCutSummaryCard.spec.ts`, `ArchivedSessionsView.spec.ts` (doble confirmación `< 60 días`).
@@ -682,7 +682,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-03`, `RF-04`, `RF-24`..`RF-27`, `RF-35`, `RF-36`, `RNF-03`, `RNF-05`, `RNF-08`, `RC-07`
 - **Pruebas V&V cubiertas:** `UT-UI-03`, `SEC-04`, `IT-DB-09`, `IT-DB-10`, `IT-DB-11`, `IT-DB-12`, `UT-CSV-07`
 
-> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.12`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca fija del QR).
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.12`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` y `.agents/skills/pos-buttons-visual-system/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca fija del QR).
 
 #### Archivos a crear/modificar (y `.gitkeep` a eliminar: `src/modules/csv-sync/.gitkeep`, `src/modules/settings/.gitkeep`)
 1. **`src/modules/csv-sync/`:**
@@ -695,7 +695,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
      - **Apariencia / Tema (`Claro` predeterminado | `Oscuro` | `Sistema`):** selector táctil conectado a `useTheme.ts` (aplicación instantánea sin *jank* vía `.theme-switching`, persistido en `IPreferencesAdapter` y sincronizado con `StatusBar` nativo)
      - **Comisiones de pago (`RF-35`):** editor con ejemplos rápidos (*5 % plano*, *Clip Tap 2.99 % + $1 + IVA*, *Stripe 3.6 % + $3 + IVA*) y aviso de que solo aplica a ventas futuras
      - **Datos y QR de Transferencia offline (`RF-36`):** banco, beneficiario, CLABE (validación 18 dígitos) y botón `"Seleccionar imagen QR"` + vista previa segura **siempre sobre caja blanca fija (`bg-white p-4 rounded-xl`)** incluso en Modo Oscuro *(usando `<= 512×512 px` nítido y borrando el QR anterior al reemplazarlo)*
-     - **Respaldo y Restauración (`RF-24`, `RF-25`):** botón de 1 toque `"Crear respaldo ahora"` (`>= 56 px`) y `"Restaurar respaldo .db"` protegido con `ConfirmModal`
+     - **Respaldo y Restauración (`RF-24`, `RF-25`):** botón de 1 toque `"Crear respaldo ahora"` (`>= 56 px`) y `"Restaurar respaldo .db"` (`variant="danger-subtle"`) protegido con `ConfirmModal` de **doble verificación obligatoria (`requireDoubleConfirm` y `variant="danger"` sólido en el botón final)** antes de sobrescribir la base productiva.
      - **Modo Demo (`RF-26`, `RC-07`):** switch accesible que activa inmediatamente el banner superior `"MODO DEMO — Datos ficticios"` en toda la app
      - **Diagnóstico local:** conteo de productos, variantes, tickets, sesiones, fecha del último respaldo (`last_backup_at`) y botón ligero `"Limpiar temporales"` para purgar `exports/` e `imports/` antiguos de `Directory.Cache` (`RNF-03`).
 3. **Router (`src/router/index.ts`) + `App.vue` + pruebas (`tests/unit/modules/`):**
