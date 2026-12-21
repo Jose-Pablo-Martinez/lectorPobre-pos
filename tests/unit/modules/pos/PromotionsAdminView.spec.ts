@@ -79,6 +79,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
 
     await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('3 Pines por $150');
+    expect(wrapper.get('[data-testid="promo-name-counter"]').text()).toBe('16 / 60');
     await wrapper.get('input[placeholder="3"]').setValue('4');
     await wrapper.get('input[placeholder="50.00"]').setValue('150');
     await wrapper.get('form').trigger('submit');
@@ -208,6 +209,43 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
       .findAll('button')
       .find((btn) => btn.text() === 'Cancelar')!
       .trigger('click');
+
+    // Coherencia de precios y validación estricta de enteros/porcentaje/prioridad
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Nueva promoción'))!
+      .trigger('click');
+    await flushPromises();
+    await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('Promo incoherente');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Paquete precio fijo');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Producto');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Producto objetivo')}`, 'Pin Zorro');
+    await wrapper.get('input[placeholder="3"]').setValue('2');
+    await wrapper.get('input[placeholder="50.00"]').setValue('200');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('$130.00 MXN');
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Descuento fijo ($ MXN)');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Variante');
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Variante objetivo')}`, 'Pin Zorro');
+    await wrapper.get('input[placeholder="Opcional"]').setValue('1');
+    await wrapper.get('input[placeholder="20.00"]').setValue('200');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('$65.00 MXN');
+
+    await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Porcentaje de descuento');
+    await wrapper.get('input[placeholder="15"]').setValue('0');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('0.01 % y 100 %');
+
+    await wrapper.get('input[placeholder="15"]').setValue('10');
+    await wrapper.get('input[placeholder="100"]').setValue('abc');
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+    expect(wrapper.get('[role="alert"]').text()).toContain('entero válido');
 
     wrapper.unmount();
   });

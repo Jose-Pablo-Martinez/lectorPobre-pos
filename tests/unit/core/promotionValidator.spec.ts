@@ -5,7 +5,15 @@
  * @satisfies RF-32, RF-33
  */
 import { describe, expect, it } from 'vitest';
-import { isPromotionActiveAt, validatePromotionRule } from '@/core/services/promotionValidator';
+import {
+  MAX_PROMOTION_AMOUNT_CENTS,
+  MAX_PROMOTION_DESCRIPTION_LENGTH,
+  MAX_PROMOTION_NAME_LENGTH,
+  MAX_PROMOTION_PRIORITY,
+  MAX_PROMOTION_QTY,
+  isPromotionActiveAt,
+  validatePromotionRule,
+} from '@/core/services/promotionValidator';
 import { expectAppError } from '../../factories/assertAppError';
 import { FakeClock } from '../../factories/fakeClock';
 import { makePromotion, makePromotionTarget } from '../../factories/promotionFactory';
@@ -43,6 +51,46 @@ describe('promotionValidator — reglas estructurales 3FN y vigencias [UT-PROMO-
 
   it.each([
     { label: 'nombre vacío', promo: makePromotion({ name: '   ' }), targets: [] },
+    {
+      label: 'nombre excede 60 caracteres',
+      promo: makePromotion({ name: 'A'.repeat(MAX_PROMOTION_NAME_LENGTH + 1) }),
+      targets: [],
+    },
+    {
+      label: 'descripción excede 160 caracteres',
+      promo: makePromotion({ description: 'D'.repeat(MAX_PROMOTION_DESCRIPTION_LENGTH + 1) }),
+      targets: [],
+    },
+    {
+      label: 'prioridad negativa',
+      promo: makePromotion({ priority: -1 }),
+      targets: [],
+    },
+    {
+      label: 'prioridad excede 9999',
+      promo: makePromotion({ priority: MAX_PROMOTION_PRIORITY + 1 }),
+      targets: [],
+    },
+    {
+      label: 'minQty excede 9999',
+      promo: makePromotion({ minQty: MAX_PROMOTION_QTY + 1 }),
+      targets: [],
+    },
+    {
+      label: 'bundlePriceCents excede límite',
+      promo: makePromotion({ bundlePriceCents: MAX_PROMOTION_AMOUNT_CENTS + 1 }),
+      targets: [],
+    },
+    {
+      label: 'fixed_amount_off supera subtotal mínimo',
+      promo: makePromotion({
+        promoType: 'fixed_amount_off',
+        scopeType: 'all',
+        discountCents: 15_000,
+        minSubtotalCents: 10_000,
+      }),
+      targets: [],
+    },
     {
       label: 'subtotal mínimo negativo',
       promo: makePromotion({ minSubtotalCents: -1 }),

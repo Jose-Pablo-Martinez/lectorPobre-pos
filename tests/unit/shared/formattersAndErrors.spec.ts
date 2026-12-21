@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { APP_ERROR_CODES, AppError } from '@/core/domain';
-import { APP_ERROR_UI_MESSAGES, getUserErrorMessage } from '@/shared/utils/errorMessages';
+import {
+  APP_ERROR_UI_MESSAGES,
+  UI_VALIDATION_MESSAGES,
+  getUserErrorMessage,
+} from '@/shared/utils/errorMessages';
 import { formatLocalDate, formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatBpsPercent, formatMoney, formatPriceRange } from '@/shared/utils/formatMoney';
 
@@ -45,5 +49,11 @@ describe('Utilidades compartidas de formato MXN, fechas UTC y errores UI', () =>
     expect(getUserErrorMessage(new Error('SQLITE_CONSTRAINT: raw stack'))).toBe(
       'Ocurrió un problema inesperado al procesar la operación',
     );
+    expect(UI_VALIDATION_MESSAGES.invalidInteger('prioridad')).toContain('entero');
+    expect(UI_VALIDATION_MESSAGES.invalidAmount('paquete')).toContain('importe');
+    expect(UI_VALIDATION_MESSAGES.invalidPercent).toContain('100 %');
+    expect(UI_VALIDATION_MESSAGES.priorityOutOfRange(9999)).toContain('9999');
+    expect(UI_VALIDATION_MESSAGES.bundleNotCheaper('$130.00')).toContain('$130.00 MXN');
+    expect(UI_VALIDATION_MESSAGES.fixedExceedsTarget('$65.00')).toContain('$65.00 MXN');
   });
 });

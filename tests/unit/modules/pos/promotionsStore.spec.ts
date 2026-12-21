@@ -105,7 +105,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
       targets: [],
     });
     expect(invalid).toBeNull();
-    expect(promosStore.errorMessage).toContain('pay_qty');
+    expect(promosStore.errorMessage).toContain('cantidad a pagar debe ser menor');
 
     // Toggle y eliminación
     expect(await promosStore.togglePromotionActive(created!.id)).toBe(true);
