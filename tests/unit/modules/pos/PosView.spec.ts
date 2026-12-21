@@ -64,9 +64,9 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     wrappers.push(wrapper);
     await flushPromises();
 
-    // Placeholder actualizado y sin scroll horizontal de tabs en móvil
+    // Placeholder compacto en móvil vertical para evitar texto recortado
     expect(wrapper.get('input[type="search"]').attributes('placeholder')).toBe(
-      'Buscar por producto, palabra clave o SKU',
+      'Buscar producto o SKU',
     );
     expect(wrapper.find('button[role="tab"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Ver tickets abiertos"]').exists()).toBe(true);
@@ -246,6 +246,9 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await store.createDraftTicket('Mesa 5');
     await flushPromises();
 
+    expect(wrapper.get('input[type="search"]').attributes('placeholder')).toBe(
+      'Buscar por producto, palabra clave o SKU',
+    );
     expect(wrapper.findAll('button[role="tab"]')).toHaveLength(4);
     expect(wrapper.get('button[aria-label="Nuevo ticket"]').classes()).toContain(
       'bg-brand-primary',
