@@ -272,7 +272,7 @@ html.dark {
 .pos-toast-enter-from,
 .pos-toast-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(-8px);
 }
 
 .pos-route-enter-active,

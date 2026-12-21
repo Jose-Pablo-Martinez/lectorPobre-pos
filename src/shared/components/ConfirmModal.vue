@@ -8,6 +8,7 @@
 import { computed, ref, useId, useSlots, watch } from 'vue';
 import BottomSheet from './BottomSheet.vue';
 import TouchButton from './TouchButton.vue';
+import TouchSwitch from './TouchSwitch.vue';
 
 interface Props {
   readonly open: boolean;
@@ -69,20 +70,14 @@ function handleConfirm(): void {
   >
     <p v-if="message" class="text-sm leading-relaxed text-ink">{{ message }}</p>
 
-    <label
-      v-if="requireDoubleConfirm"
-      :for="checkboxId"
-      class="flex min-h-touch cursor-pointer items-center gap-3 rounded-lg border border-status-danger/40 bg-status-danger/10 p-3 text-sm font-medium text-ink"
-      :class="message ? 'mt-4' : ''"
-    >
-      <input
+    <div v-if="requireDoubleConfirm" :class="message ? 'mt-4' : ''">
+      <TouchSwitch
         :id="checkboxId"
         v-model="acknowledged"
-        type="checkbox"
-        class="h-5 w-5 shrink-0 accent-status-danger"
+        :label="doubleConfirmLabel"
+        tone="danger"
       />
-      <span>{{ doubleConfirmLabel }}</span>
-    </label>
+    </div>
 
     <slot />
 

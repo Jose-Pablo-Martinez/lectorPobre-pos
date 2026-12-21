@@ -36,7 +36,7 @@ const VARIANT_META: Record<ToastVariant, { icon: typeof Info; classes: string }>
     v-if="toasts.length > 0"
     aria-live="polite"
     aria-label="Notificaciones"
-    class="px-safe-viewport pointer-events-none fixed inset-x-0 bottom-20 z-50 md:bottom-6 md:left-auto md:right-6"
+    class="px-safe-viewport pointer-events-none fixed inset-x-0 top-[calc(0.75rem+var(--app-safe-top))] z-[60] md:left-auto md:right-4"
   >
     <TransitionGroup
       name="pos-toast"
@@ -46,16 +46,16 @@ const VARIANT_META: Record<ToastVariant, { icon: typeof Info; classes: string }>
       <div
         v-for="item in toasts"
         :key="item.id"
-        class="pointer-events-auto flex w-full max-w-sm items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-medium shadow-hard-sm"
+        class="pointer-events-auto flex w-full max-w-md items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm font-medium shadow-hard-sm"
         :class="VARIANT_META[item.variant].classes"
       >
-        <div class="flex min-w-0 items-center gap-2">
+        <div class="flex min-w-0 flex-1 items-start gap-2">
           <component
             :is="VARIANT_META[item.variant].icon"
-            class="h-4 w-4 shrink-0"
+            class="mt-0.5 h-4 w-4 shrink-0"
             aria-hidden="true"
           />
-          <span class="truncate">{{ item.message }}</span>
+          <span class="min-w-0 flex-1 break-words leading-snug">{{ item.message }}</span>
         </div>
         <CloseButton
           label="Cerrar notificación"

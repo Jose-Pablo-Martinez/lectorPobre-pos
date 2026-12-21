@@ -42,6 +42,10 @@ export function useFocusTrap(
     if (!isOpen.value || !containerRef.value) {
       return;
     }
+    const openDialogs = document.querySelectorAll('dialog[open]');
+    if (openDialogs.length > 0 && openDialogs[openDialogs.length - 1] !== containerRef.value) {
+      return;
+    }
     if (event.key === 'Escape') {
       event.preventDefault();
       onEscape();
