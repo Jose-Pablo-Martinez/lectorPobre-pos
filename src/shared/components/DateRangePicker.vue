@@ -2,9 +2,9 @@
 /**
  * @file DateRangePicker.vue
  * @description Selector moderno de rango de fechas en diálogo centrado táctil (`<= 360 px` hasta
- * tableta): nombres de día de 2 letras (`Lu..Do`), día de hoy destacado, días pasados
- * deshabilitados, banda visual de rango, resumen humano (`"5 días · 21 dic – 25 dic"`) y botón
- * contextual en infinitivo (`"Aplicar N días"`).
+ * tableta): ranuras explícitas `Inicio` y `Fin` con estado activo inequívoco, nombres de día de
+ * 2 letras (`Lu..Do`), hoy destacado, días pasados deshabilitados, resumen informativo puro
+ * (`"5 días · 21 dic – 25 dic"`) y botón contextual en infinitivo (`"Aplicar N días"`).
  * @satisfies RF-32, RC-01, RC-02
  */
 import { Calendar, ChevronLeft, ChevronRight } from '@lucide/vue';
@@ -26,6 +26,8 @@ export interface DateRangeValue {
   readonly startDate: string;
   readonly endDate: string;
 }
+
+type DateSlot = 'start' | 'end';
 
 interface Props {
   readonly startDate: string;
@@ -55,6 +57,7 @@ const triggerId = useId();
 const open = ref(false);
 const draftStart = ref('');
 const draftEnd = ref('');
+const activeSlot = ref<DateSlot>('start');
 const viewYear = ref(new Date().getFullYear());
 const viewMonth = ref(new Date().getMonth());
 
@@ -95,13 +98,10 @@ const draftDaysCount = computed(() => {
 });
 
 const liveSummary = computed(() => {
-  if (draftStart.value && draftEnd.value) {
-    return formatDateRangeSummary(draftStart.value, draftEnd.value);
+  if (!draftStart.value) {
+    return 'Sin vigencia límite';
   }
-  if (draftStart.value) {
-    return `Inicio: ${formatShortDateEs(draftStart.value)} · Seleccionar fecha final`;
-  }
-  return 'Sin vigencia límite';
+  return formatDateRangeSummary(draftStart.value, draftEnd.value || draftStart.value);
 });
 
 const applyButtonLabel = computed(() => {
@@ -129,6 +129,7 @@ watch(open, (isOpen) => {
   if (isOpen) {
     draftStart.value = startDate;
     draftEnd.value = endDate;
+    activeSlot.value = 'start';
     syncViewFromDraft();
   }
 });
@@ -149,9 +150,16 @@ function handleDayClick(iso: string, isPast: boolean): void {
   if (disablePast && isPast) {
     return;
   }
-  if (!draftStart.value || draftEnd.value) {
+  if (activeSlot.value === 'start') {
     draftStart.value = iso;
-    draftEnd.value = '';
+    if (draftEnd.value && iso > draftEnd.value) {
+      draftEnd.value = '';
+    }
+    activeSlot.value = 'end';
+    return;
+  }
+  if (!draftStart.value) {
+    draftStart.value = iso;
     return;
   }
   if (iso < draftStart.value) {
@@ -164,6 +172,7 @@ function handleDayClick(iso: string, isPast: boolean): void {
 function clearDraft(): void {
   draftStart.value = '';
   draftEnd.value = '';
+  activeSlot.value = 'start';
 }
 
 function applyRange(): void {
@@ -179,7 +188,12 @@ function applyRange(): void {
   open.value = false;
 }
 
-function getDayCellClasses(iso: string, inCurrentMonth: boolean, isToday: boolean, isPast: boolean): string[] {
+function getDayCellClasses(
+  iso: string,
+  inCurrentMonth: boolean,
+  isToday: boolean,
+  isPast: boolean,
+): string[] {
   const isDisabled = disablePast && isPast;
   const isStart = draftStart.value === iso;
   const isEnd = draftEnd.value === iso;
@@ -199,7 +213,9 @@ function getDayCellClasses(iso: string, inCurrentMonth: boolean, isToday: boolea
   if (isDisabled) {
     classes.push('cursor-not-allowed text-ink-muted/45 line-through opacity-45');
   } else {
-    classes.push(inCurrentMonth ? 'text-ink hover:bg-surface-input' : 'text-ink-muted/65 hover:bg-surface-input');
+    classes.push(
+      inCurrentMonth ? 'text-ink hover:bg-surface-input' : 'text-ink-muted/65 hover:bg-surface-input',
+    );
   }
   if (isToday) {
     classes.push('border-2 border-brand-primary font-bold');
@@ -238,6 +254,47 @@ function getDayCellClasses(iso: string, inCurrentMonth: boolean, isToday: boolea
       @close="open = false"
     >
       <div class="flex flex-col gap-3">
+        <fieldset class="grid grid-cols-2 gap-2 border-0 p-0">
+          <legend class="sr-only">Ranura de fecha activa</legend>
+          <button
+            type="button"
+            :aria-pressed="activeSlot === 'start'"
+            class="flex min-h-touch flex-col items-start justify-center rounded-lg border px-3 py-1.5 text-left transition-[background-color,border-color] duration-150 ease-pos"
+            :class="
+              activeSlot === 'start'
+                ? 'border-2 border-brand-primary bg-brand-primary/10 text-ink'
+                : 'border-border-subtle/60 bg-surface-elevated text-ink-muted hover:bg-surface-input'
+            "
+            @click="activeSlot = 'start'"
+          >
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Inicio
+            </span>
+            <span class="text-sm font-bold tabular-nums text-ink">
+              {{ draftStart ? formatShortDateEs(draftStart) : 'Sin elegir' }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            :aria-pressed="activeSlot === 'end'"
+            class="flex min-h-touch flex-col items-start justify-center rounded-lg border px-3 py-1.5 text-left transition-[background-color,border-color] duration-150 ease-pos"
+            :class="
+              activeSlot === 'end'
+                ? 'border-2 border-brand-primary bg-brand-primary/10 text-ink'
+                : 'border-border-subtle/60 bg-surface-elevated text-ink-muted hover:bg-surface-input'
+            "
+            @click="activeSlot = 'end'"
+          >
+            <span class="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+              Fin
+            </span>
+            <span class="text-sm font-bold tabular-nums text-ink">
+              {{ draftEnd ? formatShortDateEs(draftEnd) : 'Sin elegir' }}
+            </span>
+          </button>
+        </fieldset>
+
         <output
           aria-live="polite"
           class="rounded-xl border border-border-subtle/50 bg-surface-input px-3 py-2 text-center text-sm font-semibold tabular-nums text-ink"
