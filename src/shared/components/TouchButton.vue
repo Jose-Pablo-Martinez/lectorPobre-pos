@@ -46,7 +46,7 @@ const VARIANT_CLASSES: Record<TouchButtonVariant, string> = {
 };
 
 const buttonClasses = computed(() => [
-  'inline-flex min-w-touch items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-55',
+  'inline-flex min-w-touch items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
   VARIANT_CLASSES[variant],
   fullWidth ? 'w-full' : '',
 ]);

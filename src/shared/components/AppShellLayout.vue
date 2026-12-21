@@ -106,7 +106,7 @@ function isActiveRoute(path: string): boolean {
                 type="button"
                 aria-label="Abrir menú de navegación"
                 :aria-expanded="drawerOpen"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
                 @click="drawerOpen = true"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -119,7 +119,7 @@ function isActiveRoute(path: string): boolean {
                   railCollapsed ? 'Mostrar menú de navegación' : 'Ocultar menú de navegación'
                 "
                 :aria-expanded="!railCollapsed"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
                 @click="railCollapsed = !railCollapsed"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -156,14 +156,25 @@ function isActiveRoute(path: string): boolean {
               <button
                 type="button"
                 :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
+                :title="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
                 :aria-pressed="isDark"
-                class="inline-flex min-h-touch min-w-touch items-center justify-center rounded-xl border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.96]"
+                class="group inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[1.5px] border-neopop-outline bg-surface-elevated text-ink shadow-hard-sm transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-pos hover:bg-surface-input active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
                 @click="emit('toggle-theme')"
               >
                 <span data-theme-icon class="inline-flex items-center justify-center">
                   <Transition name="pos-icon-swap" mode="out-in">
-                    <Sun v-if="isDark" key="sun" class="h-5 w-5" aria-hidden="true" />
-                    <Moon v-else key="moon" class="h-5 w-5" aria-hidden="true" />
+                    <Sun
+                      v-if="isDark"
+                      key="sun"
+                      class="h-5 w-5 text-status-warn transition-transform duration-200 group-hover:rotate-45"
+                      aria-hidden="true"
+                    />
+                    <Moon
+                      v-else
+                      key="moon"
+                      class="h-5 w-5 -rotate-12 text-ink transition-transform duration-200 group-hover:rotate-0"
+                      aria-hidden="true"
+                    />
                   </Transition>
                 </span>
               </button>

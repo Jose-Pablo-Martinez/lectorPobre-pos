@@ -27,8 +27,8 @@
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --color-neopop-outline: 24 24 27;
-  --shadow-hard-sm: 1px 1.5px 0px rgb(24 24 27 / 0.85);
-  --shadow-hard-danger: 1px 1.5px 0px rgb(185 28 28 / 0.6);
+  --shadow-hard-sm: 1.5px 1.5px 0px rgb(24 24 27 / 0.85);
+  --shadow-hard-danger: 1.5px 1.5px 0px rgb(185 28 28 / 0.6);
   --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -56,9 +56,9 @@ html.dark {
   --color-status-danger-bg: 220 38 38;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
-  --color-neopop-outline: 2 6 23;
-  --shadow-hard-sm: 1px 1.5px 0px rgb(2 6 23 / 0.9);
-  --shadow-hard-danger: 1px 1.5px 0px rgb(252 165 165 / 0.35);
+  --color-neopop-outline: 148 163 184;
+  --shadow-hard-sm: 1.5px 1.5px 0px rgb(226 232 240 / 0.5);
+  --shadow-hard-danger: 1.5px 1.5px 0px rgb(252 165 165 / 0.55);
 }
 
 /* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
