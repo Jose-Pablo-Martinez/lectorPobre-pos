@@ -156,14 +156,25 @@ describe('Controles táctiles Neo-Pop y utilidades de calendario', () => {
     const todayBtn = wrapper.get('button[aria-label="21 dic 2026, hoy"]');
     expect(todayBtn.attributes('aria-current')).toBe('date');
 
-    // Seleccionar 1 día -> botón contextual "Aplicar 1 día"
+    // Ranuras explícitas Inicio / Fin y resumen informativo puro
+    const getSlotButton = (label: string) =>
+      wrapper
+        .findAll('dialog fieldset button')
+        .find((btn) => btn.text().includes(label))!;
+    expect(getSlotButton('Inicio').attributes('aria-pressed')).toBe('true');
+    expect(getSlotButton('Fin').attributes('aria-pressed')).toBe('false');
+    expect(wrapper.get('dialog output').text()).toBe('Sin vigencia límite');
+
+    // Seleccionar 1 día -> avanza automáticamente a ranura Fin y el resumen es solo informativo
     await todayBtn.trigger('click');
     expect(wrapper.text()).toContain('Aplicar 1 día');
-    expect(wrapper.text()).toContain('Inicio: 21 dic · Seleccionar fecha final');
+    expect(wrapper.get('dialog output').text()).toBe('1 día · 21 dic');
+    expect(getSlotButton('Inicio').text()).toContain('21 dic');
+    expect(getSlotButton('Fin').attributes('aria-pressed')).toBe('true');
 
     // Seleccionar fecha final -> 5 días
     await wrapper.get('button[aria-label="25 dic 2026"]').trigger('click');
-    expect(wrapper.text()).toContain('5 días · 21 dic – 25 dic');
+    expect(wrapper.get('dialog output').text()).toBe('5 días · 21 dic – 25 dic');
     expect(wrapper.text()).toContain('Aplicar 5 días');
 
     await wrapper
@@ -193,17 +204,22 @@ describe('Controles táctiles Neo-Pop y utilidades de calendario', () => {
       .trigger('click');
     expect(wrapper.emitted('update:range')?.[1]).toEqual([{ startDate: '', endDate: '' }]);
 
-    // Con fecha previa elegida, seleccionar un día menor reemplaza el inicio
+    // Con ranura Inicio/Fin explícita: cambiar inicio y elegir fin menor reasigna inicio
     await wrapper.get('button').trigger('click');
+    await getSlotButton('Fin').trigger('click');
     await wrapper.get('button[aria-label="25 dic 2026"]').trigger('click');
+    expect(wrapper.get('dialog output').text()).toBe('1 día · 25 dic');
     await wrapper.get('button[aria-label="22 dic 2026"]').trigger('click');
-    expect(wrapper.text()).toContain('Inicio: 22 dic · Seleccionar fecha final');
+    expect(wrapper.get('dialog output').text()).toBe('1 día · 22 dic');
+    await getSlotButton('Inicio').trigger('click');
+    await wrapper.get('button[aria-label="26 dic 2026"]').trigger('click');
+    expect(wrapper.get('dialog output').text()).toBe('1 día · 26 dic');
     await wrapper
       .findAll('button')
       .find((btn) => btn.text() === 'Aplicar 1 día')!
       .trigger('click');
     expect(wrapper.emitted('update:range')?.[2]).toEqual([
-      { startDate: '2026-12-22', endDate: '2026-12-22' },
+      { startDate: '2026-12-26', endDate: '2026-12-26' },
     ]);
   });
 });
