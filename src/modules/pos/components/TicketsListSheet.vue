@@ -35,7 +35,7 @@ const emit = defineEmits<{
   <BottomSheet
     :open="open"
     title="Tickets abiertos"
-    description="Cambia de ticket o elimina los borradores que ya no necesites"
+    description="Borradores activos de la sesión"
     @close="emit('close')"
   >
     <ul class="flex flex-col gap-2" aria-label="Lista de tickets abiertos">
@@ -43,7 +43,7 @@ const emit = defineEmits<{
         <button
           type="button"
           :aria-current="detail.ticket.id === activeTicketId ? 'true' : undefined"
-          class="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors duration-150 ease-pos active:scale-[0.98]"
+          class="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left transition-colors duration-150 ease-pos active:scale-[0.98]"
           :class="
             detail.ticket.id === activeTicketId
               ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
@@ -86,7 +86,7 @@ const emit = defineEmits<{
           type="button"
           :disabled="busy"
           :aria-label="`Eliminar ${getTicketDisplayLabel(detail, index)}`"
-          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-status-danger/40 bg-surface-elevated text-status-danger transition-colors duration-150 ease-pos hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-2 border-status-danger bg-status-danger/10 text-status-danger shadow-hard-danger transition-[background-color,transform,box-shadow] duration-100 ease-pos hover:bg-status-danger/15 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-status-danger/15 dark:hover:bg-status-danger/20"
           @click="emit('request-delete', detail)"
         >
           <Trash2 class="h-5 w-5" aria-hidden="true" />

@@ -24,9 +24,16 @@ import MultiTicketTabs from '../components/MultiTicketTabs.vue';
 import TicketsListSheet from '../components/TicketsListSheet.vue';
 import { useCatalogStore } from '../store/catalogStore';
 import { useTicketsStore } from '../store/ticketsStore';
-import { getTicketDisplayLabel } from '../utils/ticketDisplay';
+import {
+  formatDeleteTicketTitle,
+  formatReleasedPiecesMessage,
+  formatTicketCreatedToast,
+  formatTicketDeletedToast,
+  getTicketItemsCount,
+} from '../utils/ticketDisplay';
 
 const BADGE_PULSE_MS = 160;
+const TICKET_TOAST_DURATION_MS = 2200;
 
 const catalogStore = useCatalogStore();
 const ticketsStore = useTicketsStore();
@@ -52,13 +59,17 @@ const ticketPaneProps = computed(() => ({
   busy: ticketsStore.mutating,
 }));
 
-const pendingDeleteLabel = computed(() =>
-  pendingDeleteTicket.value ? getTicketDisplayLabel(pendingDeleteTicket.value) : '',
+const pendingDeleteTitle = computed(() =>
+  pendingDeleteTicket.value ? formatDeleteTicketTitle(pendingDeleteTicket.value) : '',
 );
 
-const pendingDeleteIsEmpty = computed(
-  () => (pendingDeleteTicket.value?.items.length ?? 0) === 0,
-);
+const pendingDeleteMessage = computed(() => {
+  if (!pendingDeleteTicket.value) {
+    return undefined;
+  }
+  const units = getTicketItemsCount(pendingDeleteTicket.value);
+  return units === 0 ? undefined : formatReleasedPiecesMessage(units);
+});
 
 function clearPulseTimer(): void {
   if (pulseTimer !== null) {
@@ -107,9 +118,14 @@ async function handleSelectVariant(
 
 async function handleCreateConfirm(customerLabel: string): Promise<void> {
   const createdId = await ticketsStore.createDraftTicket(customerLabel);
-  if (createdId) {
-    createModalOpen.value = false;
-    listSheetOpen.value = false;
+  if (!createdId) {
+    return;
+  }
+  createModalOpen.value = false;
+  listSheetOpen.value = false;
+  const created = ticketsStore.draftTickets.find((detail) => detail.ticket.id === createdId);
+  if (created) {
+    showToast(formatTicketCreatedToast(created), 'success', TICKET_TOAST_DURATION_MS);
   }
 }
 
@@ -119,9 +135,16 @@ function handleSelectFromList(ticketId: string): void {
 }
 
 async function handleDiscardTicket(ticketId: string): Promise<void> {
+  const target = ticketsStore.draftTickets.find((detail) => detail.ticket.id === ticketId) ?? null;
   const discarded = await ticketsStore.discardDraftTicket(ticketId);
-  if (discarded && !usesSplitView.value) {
+  if (!discarded) {
+    return;
+  }
+  if (!usesSplitView.value) {
     ticketSheetOpen.value = false;
+  }
+  if (target) {
+    showToast(formatTicketDeletedToast(target), 'success', TICKET_TOAST_DURATION_MS);
   }
 }
 
@@ -131,7 +154,10 @@ async function confirmDeleteFromList(): Promise<void> {
   if (!target) {
     return;
   }
-  await ticketsStore.discardDraftTicket(target.ticket.id);
+  const discarded = await ticketsStore.discardDraftTicket(target.ticket.id);
+  if (discarded) {
+    showToast(formatTicketDeletedToast(target), 'success', TICKET_TOAST_DURATION_MS);
+  }
 }
 
 function openCreateFromList(): void {
@@ -204,7 +230,7 @@ function handleCheckoutPlaceholder(): void {
       >
         <button
           type="button"
-          class="flex min-h-cta min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-input px-3 text-left text-sm font-semibold text-ink transition-colors duration-150 ease-pos active:scale-[0.98]"
+          class="flex min-h-cta min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-input px-3 text-left text-sm font-semibold text-ink transition-colors duration-150 ease-pos active:scale-[0.98]"
           @click="ticketSheetOpen = true"
         >
           <span class="flex min-w-0 items-center gap-2">
@@ -234,7 +260,6 @@ function handleCheckoutPlaceholder(): void {
       <BottomSheet
         :open="ticketSheetOpen && ticketsStore.activeTicket !== null"
         title="Ticket activo"
-        description="Revisa o ajusta cantidades antes de cobrar"
         @close="ticketSheetOpen = false"
       >
         <ActiveTicketPane
@@ -271,12 +296,8 @@ function handleCheckoutPlaceholder(): void {
 
     <ConfirmModal
       :open="pendingDeleteTicket !== null"
-      :title="`¿Deseas eliminar ${pendingDeleteLabel}?`"
-      :message="
-        pendingDeleteIsEmpty
-          ? 'Se eliminará este borrador vacío de la sesión actual.'
-          : 'Se eliminará este borrador junto con sus artículos y se liberará el stock reservado.'
-      "
+      :title="pendingDeleteTitle"
+      :message="pendingDeleteMessage"
       confirm-label="Eliminar"
       cancel-label="Cancelar"
       @confirm="confirmDeleteFromList"

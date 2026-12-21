@@ -12,6 +12,7 @@ import { ChevronDown, Plus } from '@lucide/vue';
 import { computed } from 'vue';
 import type { TicketDetail } from '@/core/domain';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import TouchButton from '@/shared/components/TouchButton.vue';
 import { getTicketDisplayLabel, getTicketItemsCount } from '../utils/ticketDisplay';
 
 const MAX_INLINE_TABS = 4;
@@ -74,7 +75,7 @@ function handleTabKeydown(event: KeyboardEvent, currentIndex: number): void {
     <button
       type="button"
       aria-label="Ver tickets abiertos"
-      class="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-border-subtle bg-surface-elevated px-3 py-2 text-left text-sm font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+      class="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-elevated px-3 py-2 text-left text-sm font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
       @click="emit('open-list')"
     >
       <span class="flex min-w-0 items-center gap-2">
@@ -96,16 +97,16 @@ function handleTabKeydown(event: KeyboardEvent, currentIndex: number): void {
       </span>
     </button>
 
-    <button
-      type="button"
+    <TouchButton
+      variant="primary"
       :disabled="disabled"
       aria-label="Nuevo ticket"
-      class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-subtle bg-surface-elevated px-3 text-sm font-semibold text-ink transition-colors duration-150 ease-pos hover:border-brand-primary hover:bg-surface-input active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+      class="shrink-0 px-3"
       @click="emit('request-create')"
     >
       <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="whitespace-nowrap">Nuevo</span>
-    </button>
+    </TouchButton>
   </div>
 
   <div v-else class="flex flex-wrap items-center gap-2">
@@ -117,11 +118,11 @@ function handleTabKeydown(event: KeyboardEvent, currentIndex: number): void {
         role="tab"
         :aria-selected="detail.ticket.id === activeTicketId"
         :tabindex="detail.ticket.id === activeTicketId ? 0 : -1"
-        class="flex min-h-touch shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
+        class="flex min-h-touch shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
         :class="
           detail.ticket.id === activeTicketId
-            ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
-            : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+            ? 'border-2 border-brand-primary bg-brand-primary/15 text-ink dark:bg-brand-primary/20'
+            : 'border border-border-subtle bg-surface-elevated text-ink-muted hover:bg-surface-input hover:text-ink'
         "
         @click="emit('select', detail.ticket.id)"
         @keydown="handleTabKeydown($event, index)"
@@ -132,7 +133,7 @@ function handleTabKeydown(event: KeyboardEvent, currentIndex: number): void {
           class="rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums"
           :class="
             detail.ticket.id === activeTicketId
-              ? 'bg-brand-primary-ink/20 text-brand-primary-ink'
+              ? 'bg-brand-primary text-brand-primary-ink'
               : 'bg-surface-input text-ink'
           "
         >
@@ -147,22 +148,22 @@ function handleTabKeydown(event: KeyboardEvent, currentIndex: number): void {
     <button
       v-if="tickets.length > MAX_INLINE_TABS"
       type="button"
-      class="inline-flex min-h-touch shrink-0 items-center gap-1 rounded-xl border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input"
+      class="inline-flex min-h-touch shrink-0 items-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input"
       @click="emit('open-list')"
     >
       <span>Ver todos ({{ tickets.length }})</span>
       <ChevronDown class="h-4 w-4 text-ink-muted" aria-hidden="true" />
     </button>
 
-    <button
-      type="button"
+    <TouchButton
+      variant="primary"
       :disabled="disabled"
       aria-label="Nuevo ticket"
-      class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:border-brand-primary hover:bg-surface-input active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+      class="shrink-0 px-3 text-xs"
       @click="emit('request-create')"
     >
       <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span class="whitespace-nowrap">Nuevo ticket</span>
-    </button>
+    </TouchButton>
   </div>
 </template>

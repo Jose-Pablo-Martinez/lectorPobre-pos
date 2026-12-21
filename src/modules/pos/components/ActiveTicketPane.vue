@@ -14,7 +14,13 @@ import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
-import { getTicketDisplayLabel, getTicketItemsCount } from '../utils/ticketDisplay';
+import {
+  formatClearTicketTitle,
+  formatDeleteTicketTitle,
+  formatReleasedPiecesMessage,
+  getTicketDisplayLabel,
+  getTicketItemsCount,
+} from '../utils/ticketDisplay';
 
 interface Props {
   readonly ticketDetail: TicketDetail;
@@ -80,16 +86,15 @@ function confirmDiscard(): void {
         </p>
       </div>
 
-      <button
+      <TouchButton
         v-if="canDiscard"
-        type="button"
+        variant="danger-subtle"
         :disabled="busy"
         :aria-label="`Eliminar ${ticketLabel}`"
-        class="inline-flex min-h-touch shrink-0 items-center justify-center rounded-xl border border-status-danger/40 bg-surface-elevated px-3 text-xs font-semibold text-status-danger transition-colors duration-150 ease-pos hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
         @click="discardModalOpen = true"
       >
         Eliminar
-      </button>
+      </TouchButton>
     </header>
 
     <div
@@ -98,7 +103,7 @@ function confirmDiscard(): void {
     >
       <ReceiptText class="h-8 w-8 text-ink-muted" aria-hidden="true" />
       <p class="text-sm font-semibold text-ink">Ticket vacío</p>
-      <p class="text-xs text-ink-muted">Toca un producto del catálogo para agregarlo aquí</p>
+      <p class="text-xs text-ink-muted">Sin artículos agregados</p>
     </div>
 
     <ul v-else class="flex flex-col gap-3" aria-label="Artículos del ticket">
@@ -139,7 +144,7 @@ function confirmDiscard(): void {
               type="button"
               :disabled="busy"
               :aria-label="`Eliminar ${item.productNameSnapshot}`"
-              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl border border-status-danger/40 bg-surface-elevated text-status-danger transition-colors duration-150 ease-pos hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-2 border-status-danger bg-status-danger/10 text-status-danger shadow-hard-danger transition-[background-color,transform,box-shadow] duration-100 ease-pos hover:bg-status-danger/15 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50 dark:bg-status-danger/15 dark:hover:bg-status-danger/20"
               @click="emit('remove-item', item.variantId)"
             >
               <Trash2 class="h-5 w-5" aria-hidden="true" />
@@ -174,20 +179,20 @@ function confirmDiscard(): void {
 
         <TouchButton
           v-if="!isEmpty"
-          variant="secondary"
+          variant="danger-subtle"
           full-width
           :disabled="busy"
           @click="clearModalOpen = true"
         >
-          <span class="text-status-danger">Vaciar ticket</span>
+          Vaciar ticket
         </TouchButton>
       </div>
     </footer>
 
     <ConfirmModal
       :open="clearModalOpen"
-      :title="`¿Deseas vaciar ${ticketLabel}?`"
-      message="Se quitarán todos los artículos de este borrador y se liberará su stock reservado."
+      :title="formatClearTicketTitle(ticketDetail)"
+      :message="formatReleasedPiecesMessage(totalUnits)"
       confirm-label="Vaciar"
       cancel-label="Cancelar"
       @confirm="confirmClear"
@@ -196,12 +201,8 @@ function confirmDiscard(): void {
 
     <ConfirmModal
       :open="discardModalOpen"
-      :title="`¿Deseas eliminar ${ticketLabel}?`"
-      :message="
-        isEmpty
-          ? 'Se eliminará este borrador vacío de la sesión actual.'
-          : 'Se eliminará este borrador junto con sus artículos y se liberará el stock reservado.'
-      "
+      :title="formatDeleteTicketTitle(ticketDetail)"
+      :message="isEmpty ? undefined : formatReleasedPiecesMessage(totalUnits)"
       confirm-label="Eliminar"
       cancel-label="Cancelar"
       @confirm="confirmDiscard"
