@@ -11,9 +11,13 @@ import { computed, ref, useId } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
+import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import ProductSelectorCard from './ProductSelectorCard.vue';
 import TouchButton from './TouchButton.vue';
 import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
+
+const DEFAULT_SEARCH_PLACEHOLDER_COMPACT = 'Buscar producto o SKU';
+const DEFAULT_SEARCH_PLACEHOLDER_WIDE = 'Buscar por producto, palabra clave o SKU';
 
 interface Props {
   readonly products: readonly ProductWithVariants[];
@@ -34,8 +38,18 @@ const {
   defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   allowOutOfStockSelection = false,
   pageSize = 24,
-  searchPlaceholder = 'Buscar por producto, palabra clave o SKU',
+  searchPlaceholder = undefined,
 } = defineProps<Props>();
+
+const { isPhonePortrait } = useViewportLayout();
+const effectiveSearchPlaceholder = computed(() => {
+  if (searchPlaceholder !== undefined) {
+    return searchPlaceholder;
+  }
+  return isPhonePortrait.value
+    ? DEFAULT_SEARCH_PLACEHOLDER_COMPACT
+    : DEFAULT_SEARCH_PLACEHOLDER_WIDE;
+});
 
 const emit = defineEmits<{
   'select-variant': [product: ProductWithVariants, variant: ProductVariant];
@@ -128,7 +142,7 @@ function handleVariantSelect(variant: ProductVariant): void {
         :id="searchInputId"
         v-model="searchQuery"
         type="search"
-        :placeholder="searchPlaceholder"
+        :placeholder="effectiveSearchPlaceholder"
         class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
       />
       <button
@@ -219,7 +233,7 @@ function handleVariantSelect(variant: ProductVariant): void {
       class="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-6 text-center"
     >
       <p class="text-sm font-medium text-ink-muted">
-        No se encontraron productos con los filtros actuales
+        Lo sentimos, el Periquito no encontró productos con los filtros actuales
       </p>
       <TouchButton
         v-if="searchQuery || selectedCategoryId || selectedSubcategoryIds.length > 0"
