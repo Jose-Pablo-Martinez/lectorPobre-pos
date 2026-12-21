@@ -6,13 +6,13 @@
  * `safe-area-inset-left`, `useFocusTrap` y registro en `useModalStack` para botón Atrás Android.
  * @satisfies RC-01, RC-02, RNF-09
  */
-import { X } from '@lucide/vue';
 import { onBeforeUnmount, toRef, useId, useTemplateRef, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
 import { NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
+import CloseButton from './CloseButton.vue';
 
 interface Props {
   readonly open: boolean;
@@ -92,14 +92,7 @@ onBeforeUnmount(() => {
                 Menú
               </span>
             </div>
-            <button
-              type="button"
-              aria-label="Cerrar menú de navegación"
-              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-xl text-ink-muted transition-colors duration-150 ease-pos hover:bg-surface-input hover:text-ink"
-              @click="handleClose"
-            >
-              <X class="h-5 w-5" aria-hidden="true" />
-            </button>
+            <CloseButton label="Cerrar menú de navegación" @click="handleClose" />
           </header>
 
           <nav aria-label="Menú de secciones" class="flex-1 overflow-y-auto px-2 py-2">

@@ -34,7 +34,7 @@ const {
   defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   allowOutOfStockSelection = false,
   pageSize = 24,
-  searchPlaceholder = 'Buscar producto, SKU o palabra clave',
+  searchPlaceholder = 'Buscar por producto, palabra clave o SKU',
 } = defineProps<Props>();
 
 const emit = defineEmits<{
@@ -199,7 +199,7 @@ function handleVariantSelect(variant: ProductVariant): void {
 
     <div
       v-if="paginatedProducts.length > 0"
-      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+      class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
     >
       <ProductSelectorCard
         v-for="product in paginatedProducts"

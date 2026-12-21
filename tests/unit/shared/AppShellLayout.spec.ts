@@ -122,6 +122,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
     expect(wrapper.text()).toContain('Mínimo de piezas: 4');
     expect(wrapper.text()).not.toContain('Stock mínimo:');
+    expect(wrapper.get('main').classes()).toContain('max-w-[1600px]');
 
     const toggleButton = wrapper.get('button[aria-label="Ocultar menú de navegación"]');
     expect(toggleButton.attributes('aria-expanded')).toBe('true');

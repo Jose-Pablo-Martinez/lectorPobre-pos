@@ -64,33 +64,35 @@ function isActiveRoute(path: string): boolean {
     <DemoBanner v-if="isDemoMode" />
 
     <div class="flex flex-1">
-      <nav
-        v-if="isTabletDesktop && !railCollapsed"
-        aria-label="Navegación lateral"
-        class="pl-safe-rail flex w-24 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-border-subtle/40 bg-surface-elevated px-2 py-4"
-      >
-        <img
-          :src="logoUrl"
-          alt="Lector Pobre"
-          class="mb-1 h-11 w-11 shrink-0 rounded-xl border border-border-subtle/40 object-cover"
-        />
-        <RouterLink
-          v-for="item in NAV_DESTINATIONS"
-          :key="item.to"
-          :to="item.to"
-          :aria-label="item.label"
-          :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
-          class="flex min-h-touch w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
-          :class="
-            isActiveRoute(item.to)
-              ? 'bg-brand-primary text-brand-primary-ink'
-              : 'text-ink-muted hover:bg-surface-input hover:text-ink'
-          "
+      <Transition name="pos-rail">
+        <nav
+          v-if="isTabletDesktop && !railCollapsed"
+          aria-label="Navegación lateral"
+          class="pl-safe-rail flex w-24 shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-border-subtle/40 bg-surface-elevated px-2 py-4"
         >
-          <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
-          <span class="truncate">{{ item.shortLabel }}</span>
-        </RouterLink>
-      </nav>
+          <img
+            :src="logoUrl"
+            alt="Lector Pobre"
+            class="mb-1 h-11 w-11 shrink-0 rounded-xl border border-border-subtle/40 object-cover"
+          />
+          <RouterLink
+            v-for="item in NAV_DESTINATIONS"
+            :key="item.to"
+            :to="item.to"
+            :aria-label="item.label"
+            :aria-current="isActiveRoute(item.to) ? 'page' : undefined"
+            class="flex min-h-touch w-full shrink-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
+            :class="
+              isActiveRoute(item.to)
+                ? 'bg-brand-primary text-brand-primary-ink'
+                : 'text-ink-muted hover:bg-surface-input hover:text-ink'
+            "
+          >
+            <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span class="truncate">{{ item.shortLabel }}</span>
+          </RouterLink>
+        </nav>
+      </Transition>
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header
@@ -170,7 +172,7 @@ function isActiveRoute(path: string): boolean {
         </header>
 
         <main
-          class="px-safe-viewport mx-auto w-full max-w-6xl flex-1"
+          class="px-safe-viewport mx-auto w-full max-w-[1600px] flex-1"
           :class="isPhonePortrait ? 'pb-safe-tabs py-4' : 'pb-safe-viewport py-3'"
         >
           <slot />

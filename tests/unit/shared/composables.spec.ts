@@ -184,10 +184,12 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
     expect(idB).toBeGreaterThan(idA);
   });
 
-  it('useViewportLayout clasifica celular vertical, horizontal compacto y tableta y limpia resize', () => {
+  it('useViewportLayout clasifica las 4 clases MD3 (vertical/horizontal en celular y tableta) y limpia resize', () => {
     expect(classifyViewport(360, 800)).toBe('phone-portrait');
-    expect(classifyViewport(800, 360)).toBe('compact-height');
-    expect(classifyViewport(1024, 768)).toBe('tablet-desktop');
+    expect(classifyViewport(800, 360)).toBe('phone-landscape');
+    expect(classifyViewport(768, 1024)).toBe('tablet-portrait');
+    expect(classifyViewport(1024, 768)).toBe('tablet-landscape');
+    expect(classifyViewport(1376, 1032)).toBe('tablet-landscape');
 
     const originalWidth = window.innerWidth;
     const originalHeight = window.innerHeight;
@@ -205,16 +207,25 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
         api = useViewportLayout();
       });
       expect(api!.isPhonePortrait.value).toBe(true);
+      expect(api!.usesSplitView.value).toBe(false);
 
       setSize(800, 360);
+      expect(api!.isPhoneLandscape.value).toBe(true);
       expect(api!.isCompactHeight.value).toBe(true);
+      expect(api!.hasNavRail.value).toBe(false);
+
+      setSize(768, 1024);
+      expect(api!.isTabletPortrait.value).toBe(true);
+      expect(api!.hasNavRail.value).toBe(true);
+      expect(api!.usesSplitView.value).toBe(false);
 
       setSize(1024, 768);
-      expect(api!.isTabletDesktop.value).toBe(true);
+      expect(api!.isTabletLandscape.value).toBe(true);
+      expect(api!.usesSplitView.value).toBe(true);
 
       scope.stop();
       setSize(360, 800);
-      expect(api!.isTabletDesktop.value).toBe(true);
+      expect(api!.isTabletLandscape.value).toBe(true);
     } finally {
       setSize(originalWidth, originalHeight);
     }
