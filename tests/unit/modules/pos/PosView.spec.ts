@@ -136,6 +136,9 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     const deleteDialog = wrapper.findAll('dialog').at(-1)!;
     expect(deleteDialog.text()).toContain('¿Eliminar el ticket "Mesa 2"?');
     expect(deleteDialog.find('p').exists()).toBe(false);
+    expect(deleteDialog.classes()).toContain('max-w-sm');
+    expect(deleteDialog.classes()).not.toContain('h-dvh');
+    expect(deleteDialog.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
     await confirmModalAction(wrapper, 'Eliminar');
     expect(wrapper.text()).not.toContain('Mesa 2');
     expect(useToast().toasts.value.at(-1)?.message).toBe('Ticket "Mesa 2" eliminado');
@@ -205,6 +208,18 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
       .trigger('click');
     await flushPromises();
     expect(wrapper.get('dialog').classes()).toContain('h-dvh');
+
+    // En 800×360 CreateTicketModal abre como diálogo compacto centrado (no Side Sheet h-dvh)
+    await wrapper.get('button[aria-label="Nuevo ticket"]').trigger('click');
+    await flushPromises();
+    const createDialog = wrapper.findAll('dialog').at(-1)!;
+    expect(createDialog.classes()).toContain('max-w-md');
+    expect(createDialog.classes()).not.toContain('h-dvh');
+    await createDialog
+      .findAll('button')
+      .find((btn) => btn.text() === 'Cancelar')!
+      .trigger('click');
+    await flushPromises();
 
     setViewport(768, 1024);
     await flushPromises();
