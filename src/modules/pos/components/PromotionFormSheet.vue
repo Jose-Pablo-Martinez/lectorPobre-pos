@@ -167,6 +167,7 @@ function handleSubmit(): void {
     :open="open"
     :title="editingPromotion ? 'Editar promoción' : 'Nueva promoción'"
     placement="form"
+    max-width="xl"
     @close="emit('cancel')"
   >
     <form :id="formId" class="flex flex-col gap-3" @submit.prevent="handleSubmit">
@@ -248,7 +249,7 @@ function handleSubmit(): void {
         </div>
         <div class="flex flex-col gap-1.5">
           <label :for="`${formId}-min-subtotal`" class="text-xs font-semibold text-ink">
-            Subtotal mín. ($)
+            Subtotal mín. ($ MXN)
           </label>
           <input
             :id="`${formId}-min-subtotal`"

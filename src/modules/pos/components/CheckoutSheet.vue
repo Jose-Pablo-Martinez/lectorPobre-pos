@@ -210,6 +210,7 @@ function handleGoSettings(): void {
     :open="open"
     :title="confirmedTicket ? 'Venta registrada' : 'Cobrar ticket'"
     placement="form"
+    max-width="xl"
     @close="emit('close')"
   >
     <CheckoutPostSaleSummary v-if="confirmedTicket" :confirmed-ticket="confirmedTicket" />
@@ -234,6 +235,7 @@ function handleGoSettings(): void {
           <span class="text-sm font-semibold text-ink">Total a cobrar</span>
           <output class="font-display text-2xl font-bold tabular-nums text-ink">
             {{ formatMoney(grossTotalCents) }}
+            <span class="ml-1 text-xs font-semibold text-ink-muted">MXN</span>
           </output>
         </div>
       </section>

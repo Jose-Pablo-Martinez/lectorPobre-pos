@@ -65,6 +65,7 @@ async function copyClabe(): Promise<void> {
         <span class="text-xs font-medium text-ink-muted">Monto a transferir</span>
         <output class="font-display text-lg font-bold tabular-nums text-ink">
           {{ formatMoney(amountCents) }}
+          <span class="ml-1 text-xs font-semibold text-ink-muted">MXN</span>
         </output>
       </div>
 

@@ -33,6 +33,7 @@ const { confirmedTicket } = defineProps<Props>();
 
     <output class="font-display text-3xl font-bold tabular-nums text-ink">
       {{ formatMoney(confirmedTicket.totals.grossTotalCents) }}
+      <span class="ml-1 text-sm font-semibold text-ink-muted">MXN</span>
     </output>
 
     <ul

@@ -92,7 +92,7 @@ async function confirmDelete(): Promise<void> {
       <p class="text-sm font-semibold text-ink">Sin promociones registradas</p>
     </div>
 
-    <ul v-else class="grid grid-cols-1 gap-3 md:grid-cols-2" aria-label="Lista de promociones">
+    <ul v-else class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Lista de promociones">
       <li
         v-for="promo in promotionsStore.promotions"
         :key="promo.id"

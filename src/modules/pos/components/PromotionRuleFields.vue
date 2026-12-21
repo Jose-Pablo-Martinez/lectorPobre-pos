@@ -39,7 +39,7 @@ function handleInput(field: PromotionRuleFieldKey, event: Event): void {
     </div>
     <div class="flex flex-col gap-1.5">
       <label :for="`${formId}-bundle-price`" class="text-xs font-semibold text-ink">
-        Precio paquete ($)
+        Precio paquete ($ MXN)
       </label>
       <input
         :id="`${formId}-bundle-price`"

@@ -212,6 +212,7 @@ function confirmDiscard(): void {
           class="font-display text-2xl font-bold tabular-nums text-ink"
         >
           {{ formatMoney(ticketDetail.totals.grossTotalCents) }}
+          <span class="ml-1 text-xs font-semibold text-ink-muted">MXN</span>
         </output>
       </div>
 

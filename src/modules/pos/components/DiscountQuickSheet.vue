@@ -142,6 +142,7 @@ function submitCourtesy(): void {
     :open="open"
     title="Descuentos y promociones"
     placement="form"
+    max-width="xl"
     @close="emit('close')"
   >
     <div class="flex flex-col gap-4">
