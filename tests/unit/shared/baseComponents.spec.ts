@@ -44,6 +44,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     );
     expect(cta.get('button').classes()).toContain('min-h-cta');
     expect(cta.get('button').classes()).toContain('w-full');
+    expect(cta.get('button').classes()).toContain('border-2');
     expect(cta.get('button').classes()).toContain('rounded-lg');
 
     const primary = track(
@@ -54,7 +55,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     );
     expect(primary.get('button').classes()).toContain('bg-brand-primary');
     expect(primary.get('button').classes()).toContain('shadow-hard-sm');
-    expect(primary.get('button').classes()).toContain('border-2');
+    expect(primary.get('button').classes()).toContain('border-[1.5px]');
 
     const dangerSolid = track(
       mount(TouchButton, {
