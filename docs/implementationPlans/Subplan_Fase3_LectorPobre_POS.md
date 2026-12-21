@@ -515,7 +515,7 @@ Cada una de las **13 subfases** sigue este ciclo estricto sin saltarse pasos:
 - **Requisitos cubiertos:** `RF-13`, `RF-32`, `RF-33`, `RF-34`, `RF-35`, `RF-36`, `RF-38`, `RNF-04`, `RNF-05`, `RNF-06`, `RC-01`, `RC-02`, `RC-03`
 - **Pruebas V&V cubiertas:** `UT-UI-04` (`CheckoutSheet` con `cash`/`transfer`/`terminal` + Pago Mixto), integración `promotionEngine` + `ticketsStore`
 
-> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.8`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca obligatoria del QR).
+> **Chequeo previo obligatorio UI/UX y Anti-Diseño IA:** Antes de implementar en `3.8`, auditar contra `.agents/skills/pos-ui-ux-quality/SKILL.md` (prioridad 1) y `.agents/skills/unslop/SKILL.md` / `references/signs.md` (prioridad 2), usando exclusivamente tokens semánticos compatibles con Modo Claro y Modo Oscuro (excepto la caja blanca obligatoria del QR), respetando las **4 clases responsivas de `useViewportLayout.ts`** (`phone-portrait`, `phone-landscape` con Side Sheet, `tablet-portrait` sin *Split View* aplastado y `tablet-landscape` `>= 1024 px` con `max-w-[1600px]`), `CloseButton.vue`, `BottomSheet.vue` (`placement="auto"`) y verbos claros en modales (nunca `"Aceptar"`).
 
 #### Archivos a crear/modificar
 1. **`src/modules/pos/store/promotionsStore.ts` (`Setup Store`):**

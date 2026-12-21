@@ -43,11 +43,18 @@ Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (
 
 La interfaz se diseña **primero para operación de pie con una sola mano en smartphone** y se adapta progresivamente mediante *Adaptive Window Size Classes* de Material Design 3:
 
-| Clase / Dispositivo | Ancho / Prioridad | Patrón de Layout Obligatorio | Ergonomía Clave |
+| Clase / Dispositivo | Regla Ancho / Alto (`useViewportLayout`) | Patrón de Layout Obligatorio | Ergonomía Clave |
 |---|---|---|---|
-| **Compact — Smartphone Android** | `< 768 px` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/carrito en **Bottom Sheet** deslizable (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal y CTA `"Cobrar $XX.XX"` siempre al alcance natural del pulgar; prohibido apilar selector y ticket completo lado a lado en 6". |
-| **Medium/Expanded — Tableta XPPen Magic Drawing / Note Pad** | `768–1279 px` (**P1**) | **Navigation Rail** lateral compacto + **Master-Detail / Split View** (selector visual filtrable a la izquierda, ticket activo y total permanente a la derecha, patrón Square/Shopify POS). | Contexto permanente del total sin cambiar de vista; cómodo tanto para **dedo** como para **lápiz óptico (*stylus*)** sin depender de `hover`. |
-| **Escritorio PC (Fase 2 Tauri)** | `>= 1280 px` (**P2**) | Mismo *Split View* con mayor densidad tabular opcional en historial/cortes y `hover:` limpio. | Encapsular atajos de teclado sin romper la experiencia táctil ni requerir refactoring de vistas. |
+| **Compact Portrait — Smartphone Vertical** | `width < 768 && height > 500` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/formularios en **Bottom Sheet** con manija de arrastre (`>= 80 px` cierra) y `CloseButton` (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal, selector compacto multi-ticket y CTA `"Cobrar $XX.XX"` siempre al alcance; prohibido tira horizontal de pestañas que corte etiquetas en `360 px`. |
+| **Compact Height — Smartphone Horizontal** | `height <= 500` (base `800×360 px`, **P1**) | Header delgado + **`AppNavDrawer`** izquierdo (`Menu`) + **Side Sheet derecho** (`h-dvh`, `max-w-[min(420px,88vw)]`) para ticket/modales. | **PROHIBIDO** usar `md:` de Tailwind a ciegas en modales/sheets (ignora la altura); aprovechar todo el alto vertical disponible sin doble tarjeta anidada. |
+| **Medium Portrait — Tableta Vertical** | `768 <= width < 1024 && height > 500` (ej. `768×1024 px`, **P1**) | **Navigation Rail** lateral animado (`pos-rail`) + **1 columna amplia** de contenido/catálogo + **Side Sheet derecho** para ticket activo. | Evita aplastar un *Split View* estrecho en `672 px` útiles; cómodo con dedo y lápiz óptico (*stylus*). |
+| **Expanded Landscape — Tableta Horizontal / PC** | `width >= 1024 && height > 500` (ej. `1024×768`, `1376×1032`, **P1/P2**) | **Navigation Rail** lateral animado (`pos-rail`) + **Master-Detail / Split View** cómodo + contenedor `max-w-[1600px]` (`2xl:grid-cols-4` en catálogo). | Contexto permanente del total sin cambiar de vista; aprovechamiento completo de tabletas grandes y futuros monitores PC (Fase 2). |
+
+- **Regla de iconos y verbos claros (`RC-02`, `RC-03`):**
+  - El botón de cierre `X` (`CloseButton.vue`) significa **siempre** *cerrar panel/diálogo/notificación*, nunca eliminar datos.
+  - No duplicar icono + texto redundante en acciones secundarias destructivas: usar **solo texto** `"Eliminar"` en cabeceras amplias y **solo icono** `Trash2` (`aria-label` explícito) en filas compactas de listas.
+  - En modales de confirmación, usar **verbos específicos** (`Eliminar` / `Cancelar`, `Vaciar` / `Cancelar`, `Crear ticket` / `Cancelar`) — nunca `"Aceptar"` genérico.
+  - Tipografías oficiales empaquetadas 100 % offline (`@fontsource-variable/outfit` + `@fontsource-variable/inter`).
 
 - **Safe Areas / Edge-to-Edge (Android 15/16+):**
   - Aplicar `env(safe-area-inset-top)` en el encabezado y en el banner persistente de Modo Demo.
