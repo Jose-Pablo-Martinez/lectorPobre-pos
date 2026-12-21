@@ -1,18 +1,37 @@
 /**
  * @file ticketsStore.ts
  * @description Setup Store Pinia para gestión multi-ticket concurrente (`'draft'`): toda mutación
- * se persiste primero en SQLite 3FN antes de actualizar Pinia (`RNF-09`), refresca disponibilidad
- * en vivo (`v_variant_available_stock`) y emite retroalimentación háptica diferenciada (`RC-03`).
- * @satisfies RF-08, RF-09, RF-10, RF-11, RF-12, RNF-09, RC-03
+ * se persiste primero en SQLite 3FN antes de actualizar Pinia (`RNF-09`), recalcula promociones
+ * automáticas (`RF-33`), refresca disponibilidad (`v_variant_available_stock`) y emite hápticos (`RC-03`).
+ * @satisfies RF-08, RF-09, RF-10, RF-11, RF-12, RF-13, RF-16, RF-33, RF-34, RF-38, RNF-09, RC-03
  */
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
-import type { TicketDetail } from '@/core/domain';
+import type { ConfirmTicketPaymentInput, TicketDetail } from '@/core/domain';
 import type { HapticImpact } from '@/core/ports';
+import { validateSplitPayments } from '@/core/services/money';
+import { evaluateAutoPromotions } from '@/core/services/promotionEngine';
+import { buildTicketPdf } from '@/core/services/ticketPdfBuilder';
 import { getAppServices } from '@/platform/appServices';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
+import {
+  buildCourtesyDiscountPayload,
+  buildHouseDiscountPayload,
+  buildManualPromotionPayload,
+  buildPromoCartLines,
+  buildTicketPdfFilename,
+  computeManualDiscountsCents,
+} from '../utils/ticketPromoHelpers';
 import { useCatalogStore } from './catalogStore';
+import { usePromotionsStore } from './promotionsStore';
+
+export interface ApplyHouseDiscountActionInput {
+  readonly mode: 'fixed_cents' | 'percent_bps';
+  readonly value: number;
+  readonly ticketItemId?: string | null;
+  readonly reason?: string | null;
+}
 
 async function emitHaptic(style: HapticImpact): Promise<void> {
   try {
@@ -34,6 +53,19 @@ async function fetchHydratedDrafts(sessionId: string): Promise<readonly TicketDe
   return details.filter((detail): detail is TicketDetail => detail !== null);
 }
 
+async function pruneOverflowManualDiscounts(detail: TicketDetail): Promise<number> {
+  const manualTotal = computeManualDiscountsCents(detail.discounts);
+  if (manualTotal <= detail.totals.subtotalCents) {
+    return manualTotal;
+  }
+  const { repos } = getAppServices();
+  const manualRows = detail.discounts.filter((discount) => discount.sourceType !== 'auto_promo');
+  for (const discount of manualRows) {
+    await repos.tickets.removeTicketDiscount(detail.ticket.id, discount.id);
+  }
+  return 0;
+}
+
 export const useTicketsStore = defineStore('tickets', () => {
   const activeSessionId = ref<string | null>(null);
   const draftTickets = shallowRef<readonly TicketDetail[]>([]);
@@ -41,6 +73,7 @@ export const useTicketsStore = defineStore('tickets', () => {
   const loading = ref(false);
   const mutating = ref(false);
   const catalogStore = useCatalogStore();
+  const promotionsStore = usePromotionsStore();
 
   const activeTicket = computed<TicketDetail | null>(
     () => draftTickets.value.find((detail) => detail.ticket.id === activeTicketId.value) ?? null,
@@ -62,11 +95,55 @@ export const useTicketsStore = defineStore('tickets', () => {
     await catalogStore.refreshAvailability();
   }
 
+  async function syncDraftAutoPromotions(ticketId: string): Promise<void> {
+    const { repos, clock } = getAppServices();
+    const detail = await repos.tickets.getTicketDetail(ticketId);
+    if (!detail) {
+      return;
+    }
+    if (detail.items.length === 0) {
+      if (detail.discounts.length > 0) {
+        await repos.tickets.clearDraftTicket(ticketId);
+      }
+      return;
+    }
+    const manualDiscountCents = await pruneOverflowManualDiscounts(detail);
+    const promos = promotionsStore.loaded
+      ? promotionsStore.activePromotions
+      : await repos.promotions.listPromotions(true);
+    const lines = buildPromoCartLines(detail.items, catalogStore.findVariantSnapshot);
+    const evaluated = evaluateAutoPromotions({
+      lines,
+      promotions: promos,
+      nowIso: clock.nowIso(),
+      existingManualDiscountCents: manualDiscountCents,
+    });
+    await repos.tickets.syncAutoPromotions(ticketId, evaluated);
+  }
+
   async function reportMutationFailure(error: unknown): Promise<false> {
     await emitHaptic('heavy');
     showToast(getUserErrorMessage(error), 'error');
     await catalogStore.refreshAvailability();
     return false;
+  }
+
+  async function runDraftMutation(
+    ticketId: string,
+    operation: () => Promise<void>,
+  ): Promise<boolean> {
+    mutating.value = true;
+    try {
+      await operation();
+      await syncDraftAutoPromotions(ticketId);
+      await reloadDrafts(ticketId);
+      await emitHaptic('light');
+      return true;
+    } catch (error) {
+      return reportMutationFailure(error);
+    } finally {
+      mutating.value = false;
+    }
   }
 
   async function initializeSessionDrafts(): Promise<void> {
@@ -128,21 +205,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (quantity <= 0) {
       return removeItem(variantId);
     }
-    mutating.value = true;
-    try {
+    return runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.upsertTicketItem({
         ticketId: current.ticket.id,
         variantId,
         quantity,
       });
-      await reloadDrafts(current.ticket.id);
-      await emitHaptic('light');
-      return true;
-    } catch (error) {
-      return reportMutationFailure(error);
-    } finally {
-      mutating.value = false;
-    }
+    });
   }
 
   async function addVariantToActiveTicket(variantId: string, quantity = 1): Promise<boolean> {
@@ -163,17 +232,9 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    mutating.value = true;
-    try {
+    return runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.removeTicketItem(current.ticket.id, variantId);
-      await reloadDrafts(current.ticket.id);
-      await emitHaptic('light');
-      return true;
-    } catch (error) {
-      return reportMutationFailure(error);
-    } finally {
-      mutating.value = false;
-    }
+    });
   }
 
   async function clearActiveTicket(): Promise<boolean> {
@@ -192,6 +253,88 @@ export const useTicketsStore = defineStore('tickets', () => {
     } finally {
       mutating.value = false;
     }
+  }
+
+  async function applyHouseDiscount(input: ApplyHouseDiscountActionInput): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    return runDraftMutation(current.ticket.id, async () => {
+      const targetItem = input.ticketItemId
+        ? current.items.find((item) => item.id === input.ticketItemId)
+        : undefined;
+      const baseAmountCents = targetItem
+        ? targetItem.unitPriceCentsSnapshot * targetItem.quantity
+        : current.totals.grossTotalCents;
+      const payload = buildHouseDiscountPayload({
+        ticketId: current.ticket.id,
+        mode: input.mode,
+        value: input.value,
+        baseAmountCents,
+        ticketItemId: targetItem?.id ?? null,
+        reason: input.reason,
+      });
+      await getAppServices().repos.tickets.addManualDiscount(payload);
+    });
+  }
+
+  async function applyManualPromotion(promotionId: string): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    return runDraftMutation(current.ticket.id, async () => {
+      const { repos } = getAppServices();
+      const promo =
+        promotionsStore.promotions.find((item) => item.id === promotionId) ??
+        (await repos.promotions.getPromotionById(promotionId));
+      if (!promo) {
+        return;
+      }
+      const lines = buildPromoCartLines(current.items, catalogStore.findVariantSnapshot);
+      const payload = buildManualPromotionPayload(
+        current.ticket.id,
+        promo,
+        lines,
+        current.totals.grossTotalCents,
+      );
+      await repos.tickets.addManualDiscount(payload);
+    });
+  }
+
+  async function applyCourtesy(reason?: string | null): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    mutating.value = true;
+    try {
+      const { repos } = getAppServices();
+      const payload = buildCourtesyDiscountPayload(
+        current.ticket.id,
+        current.totals.grossTotalCents,
+        reason,
+      );
+      await repos.tickets.addManualDiscount(payload);
+      await reloadDrafts(current.ticket.id);
+      await emitHaptic('light');
+      return true;
+    } catch (error) {
+      return reportMutationFailure(error);
+    } finally {
+      mutating.value = false;
+    }
+  }
+
+  async function removeDiscount(discountId: string): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    return runDraftMutation(current.ticket.id, async () => {
+      await getAppServices().repos.tickets.removeTicketDiscount(current.ticket.id, discountId);
+    });
   }
 
   async function discardDraftTicket(ticketId: string): Promise<boolean> {
@@ -221,6 +364,59 @@ export const useTicketsStore = defineStore('tickets', () => {
     }
   }
 
+  async function confirmActiveTicket(
+    payments: readonly ConfirmTicketPaymentInput[],
+    notes?: string | null,
+  ): Promise<TicketDetail | null> {
+    const current = activeTicket.value;
+    if (!current) {
+      return null;
+    }
+    mutating.value = true;
+    try {
+      validateSplitPayments(current.totals.grossTotalCents, payments);
+      const { repos } = getAppServices();
+      const confirmed = await repos.tickets.confirmTicket({
+        ticketId: current.ticket.id,
+        payments,
+        notes: notes ?? null,
+      });
+      await emitHaptic('medium');
+      const remaining = activeSessionId.value
+        ? await fetchHydratedDrafts(activeSessionId.value)
+        : [];
+      if (remaining.length === 0 && activeSessionId.value) {
+        const next = await repos.tickets.createDraftTicket({ sessionId: activeSessionId.value });
+        await reloadDrafts(next.id);
+      } else {
+        await reloadDrafts(remaining[0]?.ticket.id);
+      }
+      return confirmed;
+    } catch (error) {
+      await reportMutationFailure(error);
+      return null;
+    } finally {
+      mutating.value = false;
+    }
+  }
+
+  async function shareTicketPdf(detail: TicketDetail): Promise<boolean> {
+    try {
+      const pdfBytes = buildTicketPdf(detail);
+      const filename = buildTicketPdfFilename(detail.ticket.folio);
+      await getAppServices().fileTransfer.saveAndShareBinary(
+        filename,
+        pdfBytes,
+        'application/pdf',
+        `Ticket ${detail.ticket.folio}`,
+      );
+      return true;
+    } catch (error) {
+      showToast(getUserErrorMessage(error), 'error');
+      return false;
+    }
+  }
+
   function reset(): void {
     activeSessionId.value = null;
     draftTickets.value = [];
@@ -245,7 +441,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     updateItemQuantity,
     removeItem,
     clearActiveTicket,
+    applyHouseDiscount,
+    applyManualPromotion,
+    applyCourtesy,
+    removeDiscount,
     discardDraftTicket,
+    confirmActiveTicket,
+    shareTicketPdf,
     reset,
   };
 });
