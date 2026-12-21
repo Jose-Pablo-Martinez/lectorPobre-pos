@@ -46,42 +46,46 @@ function createFakeExternalPorts(
   copiedTexts: string[],
   sharedBinaries: SharedBinaryRecord[],
 ) {
+  const resolveVoid = (): Promise<void> => Promise.resolve();
+  const resolveNull = (): Promise<null> => Promise.resolve(null);
   const feedback: IDeviceFeedbackAdapter = {
-    impact: async (style = 'light') => {
+    impact: (style = 'light') => {
       haptics.push(style);
+      return Promise.resolve();
     },
-    notifySuccess: async () => undefined,
-    notifyWarning: async () => undefined,
-    notifyError: async () => undefined,
-    copyText: async (text: string) => {
+    notifySuccess: resolveVoid,
+    notifyWarning: resolveVoid,
+    notifyError: resolveVoid,
+    copyText: (text: string) => {
       copiedTexts.push(text);
-      return true;
+      return Promise.resolve(true);
     },
   };
   const preferences: IPreferencesAdapter = {
-    get: async () => null,
-    set: async () => undefined,
-    remove: async () => undefined,
+    get: resolveNull,
+    set: resolveVoid,
+    remove: resolveVoid,
   };
   const fileTransfer: IFileTransferAdapter = {
-    pickCsvFile: async () => null,
-    pickDatabaseBackupFile: async () => null,
-    pickImageFile: async () => null,
-    saveAndShareCsv: async () => undefined,
-    saveAndShareBinary: async (
+    pickCsvFile: resolveNull,
+    pickDatabaseBackupFile: resolveNull,
+    pickImageFile: resolveNull,
+    saveAndShareCsv: resolveVoid,
+    saveAndShareBinary: (
       filename: string,
       bytes: Uint8Array,
       mimeType: string,
       _title: string,
     ) => {
       sharedBinaries.push({ filename, bytes, mimeType });
+      return Promise.resolve();
     },
-    shareExistingFile: async () => undefined,
-    cacheThumbnail: async () => null,
+    shareExistingFile: resolveVoid,
+    cacheThumbnail: resolveNull,
   };
   const appLifecycle: IAppLifecycleAdapter = {
-    onBackButton: async () => () => undefined,
-    setStatusBarTheme: async () => undefined,
+    onBackButton: () => Promise.resolve(() => undefined),
+    setStatusBarTheme: resolveVoid,
   };
   return { feedback, preferences, fileTransfer, appLifecycle };
 }

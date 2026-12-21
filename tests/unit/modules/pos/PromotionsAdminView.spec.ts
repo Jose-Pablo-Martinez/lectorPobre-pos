@@ -60,12 +60,13 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
 
     await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('3 Pines por $150');
+    await wrapper.get('input[placeholder="3"]').setValue('4');
     await wrapper.get('input[placeholder="50.00"]').setValue('150');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
 
     expect(wrapper.text()).toContain('3 Pines por $150');
-    expect(wrapper.text()).toContain('3 × $150.00');
+    expect(wrapper.text()).toContain('4 × $150.00');
     expect(wrapper.text()).toContain('Activa');
 
     // Desactivar
@@ -110,22 +111,36 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     const typeSelect = wrapper.get('select');
     await typeSelect.setValue('buy_x_get_y');
     expect(wrapper.text()).toContain('Lleva (X)');
+    await wrapper.get('input[placeholder="3"]').setValue('3');
+    await wrapper.get('input[placeholder="2"]').setValue('2');
     await typeSelect.setValue('percent_off');
     expect(wrapper.text()).toContain('Porcentaje (%)');
+    await wrapper.get('input[placeholder="15"]').setValue('15');
+    await wrapper.get('input[placeholder="Opcional"]').setValue('2');
     await typeSelect.setValue('fixed_amount_off');
     expect(wrapper.text()).toContain('Descuento ($ MXN)');
+    await wrapper.get('input[placeholder="20.00"]').setValue('25');
+    await wrapper.get('input[placeholder="Opcional"]').setValue('3');
     await typeSelect.setValue('combo');
     await wrapper.get('input[placeholder="120.00"]').setValue('invalido');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
 
-    // Agregar y quitar objetivo de combo y guardar combo válido
+    // Agregar (validando no-op vacío, cambio de tipo y cantidad) y quitar objetivo de combo
     await wrapper.get('input[placeholder="120.00"]').setValue('120');
+    const addTargetBtn = wrapper.get('button[aria-label="Agregar objetivo"]');
+    await addTargetBtn.trigger('click');
+    expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(false);
+
+    const comboTypeSelect = wrapper.get('select[aria-label="Tipo de objetivo"]');
+    await comboTypeSelect.setValue('product');
+    await comboTypeSelect.setValue('category');
+    const comboQtyInput = wrapper.get('input[aria-label="Cantidad requerida"]');
+    await comboQtyInput.setValue('2');
     const comboEntitySelect = wrapper.get('select[aria-label="Entidad objetivo"]');
     const firstOptionVal = comboEntitySelect.findAll('option')[1]!.attributes('value')!;
     await comboEntitySelect.setValue(firstOptionVal);
-    const addTargetBtn = wrapper.findAll('button').find((btn) => btn.find('svg').exists() && btn.classes().includes('bg-surface-elevated'))!;
     await addTargetBtn.trigger('click');
     await flushPromises();
     expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(true);
