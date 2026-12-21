@@ -51,7 +51,16 @@ const moduleRoutes: RouteRecordRaw[] = NAV_DESTINATIONS.map((destination) => ({
   meta: { title: destination.label },
 }));
 
-export const routes: RouteRecordRaw[] = [{ path: '/', redirect: '/pos' }, ...moduleRoutes];
+export const routes: RouteRecordRaw[] = [
+  { path: '/', redirect: '/pos' },
+  ...moduleRoutes,
+  {
+    path: '/pos/promotions',
+    name: 'pos-promotions',
+    component: () => import('@/modules/pos/views/PromotionsAdminView.vue'),
+    meta: { title: 'Promociones' },
+  },
+];
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),

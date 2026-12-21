@@ -6,9 +6,9 @@
  * confirmadas explícitamente con verbos claros (`RC-03`). Sin buscador libre interno (`RF-07`).
  * @satisfies RF-07, RF-08, RF-11, RF-12, RC-01, RC-02, RC-03
  */
-import { ReceiptText, Trash2 } from '@lucide/vue';
+import { ReceiptText, Tag, Trash2 } from '@lucide/vue';
 import { computed, ref } from 'vue';
-import type { TicketDetail, TicketItem } from '@/core/domain';
+import type { DiscountSourceType, TicketDetail, TicketItem } from '@/core/domain';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -22,12 +22,20 @@ import {
   getTicketItemsCount,
 } from '../utils/ticketDisplay';
 
+const DISCOUNT_SOURCE_LABELS: Readonly<Record<DiscountSourceType, string>> = {
+  auto_promo: 'Auto',
+  manual_promo: 'Promo',
+  house_discount: 'Casa',
+  courtesy: 'Cortesía',
+};
+
 interface Props {
   readonly ticketDetail: TicketDetail;
   readonly availableStockByVariantId: Readonly<Record<string, number>>;
   readonly canDiscard?: boolean;
   readonly busy?: boolean;
   readonly embedded?: boolean;
+  readonly showDiscountsAction?: boolean;
 }
 
 const {
@@ -36,11 +44,14 @@ const {
   canDiscard = false,
   busy = false,
   embedded = false,
+  showDiscountsAction = true,
 } = defineProps<Props>();
 
 const emit = defineEmits<{
   'update-quantity': [variantId: string, quantity: number];
   'remove-item': [variantId: string];
+  'open-discounts': [];
+  'remove-discount': [discountId: string];
   clear: [];
   discard: [ticketId: string];
   checkout: [];
@@ -154,7 +165,44 @@ function confirmDiscard(): void {
       </li>
     </ul>
 
-    <footer class="flex flex-col gap-4 border-t border-border-subtle/30 pt-3">
+    <footer class="flex flex-col gap-3 border-t border-border-subtle/30 pt-3">
+      <div
+        v-if="ticketDetail.discounts.length > 0"
+        class="flex flex-col gap-1.5 rounded-xl border border-status-ok/35 bg-status-ok/10 p-2.5 text-xs"
+      >
+        <div class="flex items-center justify-between text-ink-muted">
+          <span>Subtotal</span>
+          <span class="tabular-nums">{{ formatMoney(ticketDetail.totals.subtotalCents) }}</span>
+        </div>
+        <div
+          v-for="discount in ticketDetail.discounts"
+          :key="discount.id"
+          class="flex items-center justify-between gap-2 text-ink"
+        >
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="rounded bg-surface-elevated px-1.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+              {{ DISCOUNT_SOURCE_LABELS[discount.sourceType] }}
+            </span>
+            <span class="truncate font-medium">{{ discount.labelSnapshot }}</span>
+          </span>
+          <span class="flex shrink-0 items-center gap-1">
+            <span class="font-bold tabular-nums text-status-ok">
+              -{{ formatMoney(discount.appliedAmountCents) }}
+            </span>
+            <button
+              v-if="discount.sourceType !== 'auto_promo'"
+              type="button"
+              :disabled="busy"
+              :aria-label="`Quitar ${discount.labelSnapshot}`"
+              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg text-status-danger transition-colors duration-150 ease-pos hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
+              @click="emit('remove-discount', discount.id)"
+            >
+              <Trash2 class="h-4 w-4" aria-hidden="true" />
+            </button>
+          </span>
+        </div>
+      </div>
+
       <div class="flex items-baseline justify-between gap-2">
         <span class="text-sm font-medium text-ink-muted">
           Total ({{ totalUnits }} {{ totalUnits === 1 ? 'pieza' : 'piezas' }})
@@ -168,6 +216,17 @@ function confirmDiscard(): void {
       </div>
 
       <div class="flex flex-col gap-3">
+        <TouchButton
+          v-if="!isEmpty && showDiscountsAction"
+          variant="secondary"
+          full-width
+          :disabled="busy"
+          @click="emit('open-discounts')"
+        >
+          <Tag class="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Descuento o promoción</span>
+        </TouchButton>
+
         <TouchButton
           variant="cta"
           full-width

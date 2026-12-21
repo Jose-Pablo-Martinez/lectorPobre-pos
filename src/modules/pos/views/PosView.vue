@@ -9,8 +9,16 @@
  */
 import { ReceiptText } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { ProductVariant, ProductWithVariants, TicketDetail } from '@/core/domain';
-import { hasAppServices } from '@/platform/appServices';
+import { useRouter } from 'vue-router';
+import type {
+  ConfirmTicketPaymentInput,
+  PaymentMethod,
+  ProductVariant,
+  ProductWithVariants,
+  TicketDetail,
+  TransferPaymentInfo,
+} from '@/core/domain';
+import { getAppServices, hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -19,10 +27,13 @@ import { showToast } from '@/shared/composables/useToast';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import ActiveTicketPane from '../components/ActiveTicketPane.vue';
+import CheckoutSheet from '../components/CheckoutSheet.vue';
 import CreateTicketModal from '../components/CreateTicketModal.vue';
+import DiscountQuickSheet from '../components/DiscountQuickSheet.vue';
 import MultiTicketTabs from '../components/MultiTicketTabs.vue';
 import TicketsListSheet from '../components/TicketsListSheet.vue';
 import { useCatalogStore } from '../store/catalogStore';
+import { usePromotionsStore } from '../store/promotionsStore';
 import { useTicketsStore } from '../store/ticketsStore';
 import {
   formatDeleteTicketTitle,
@@ -35,13 +46,28 @@ import {
 const BADGE_PULSE_MS = 160;
 const TICKET_TOAST_DURATION_MS = 2200;
 
+const EMPTY_TRANSFER_INFO: TransferPaymentInfo = {
+  bankName: '',
+  clabe: '',
+  beneficiary: '',
+  qrLocalPath: '',
+};
+
+const router = useRouter();
 const catalogStore = useCatalogStore();
+const promotionsStore = usePromotionsStore();
 const ticketsStore = useTicketsStore();
 const { isPhonePortrait, usesSplitView } = useViewportLayout();
 
 const ticketSheetOpen = ref(false);
 const listSheetOpen = ref(false);
 const createModalOpen = ref(false);
+const discountSheetOpen = ref(false);
+const checkoutOpen = ref(false);
+const confirmedSale = ref<TicketDetail | null>(null);
+const sharingPdf = ref(false);
+const paymentMethods = ref<readonly PaymentMethod[]>([]);
+const transferInfo = ref<TransferPaymentInfo>(EMPTY_TRANSFER_INFO);
 const pendingDeleteTicket = ref<TicketDetail | null>(null);
 const badgePulsing = ref(false);
 let pulseTimer: ReturnType<typeof setTimeout> | null = null;
@@ -102,7 +128,16 @@ onMounted(async () => {
   if (!hasAppServices()) {
     return;
   }
-  await Promise.all([catalogStore.loadCatalog(), ticketsStore.initializeSessionDrafts()]);
+  const { repos } = getAppServices();
+  const [, , , methods, transfer] = await Promise.all([
+    catalogStore.loadCatalog(),
+    promotionsStore.loadPromotions(),
+    ticketsStore.initializeSessionDrafts(),
+    repos.settings.listPaymentMethods(),
+    repos.settings.getTransferPaymentInfo(),
+  ]);
+  paymentMethods.value = methods;
+  transferInfo.value = transfer;
 });
 
 onBeforeUnmount(() => {
@@ -165,8 +200,75 @@ function openCreateFromList(): void {
   createModalOpen.value = true;
 }
 
-function handleCheckoutPlaceholder(): void {
-  showToast('El cobro y Pago Mixto se conectan en la siguiente subfase', 'info');
+function openCheckout(): void {
+  if (!ticketsStore.activeTicket || ticketsStore.activeItemCount === 0) {
+    return;
+  }
+  confirmedSale.value = null;
+  ticketSheetOpen.value = false;
+  checkoutOpen.value = true;
+}
+
+async function handleConfirmSale(payments: readonly ConfirmTicketPaymentInput[]): Promise<void> {
+  const confirmed = await ticketsStore.confirmActiveTicket(payments);
+  if (confirmed) {
+    confirmedSale.value = confirmed;
+  }
+}
+
+function handleNextSale(): void {
+  confirmedSale.value = null;
+  checkoutOpen.value = false;
+}
+
+function handleCloseCheckout(): void {
+  confirmedSale.value = null;
+  checkoutOpen.value = false;
+}
+
+async function handleShareTicketPdf(detail: TicketDetail): Promise<void> {
+  sharingPdf.value = true;
+  try {
+    await ticketsStore.shareTicketPdf(detail);
+  } finally {
+    sharingPdf.value = false;
+  }
+}
+
+async function handleApplyHouseDiscount(payload: {
+  readonly mode: 'fixed_cents' | 'percent_bps';
+  readonly value: number;
+  readonly ticketItemId: string | null;
+  readonly reason: string | null;
+}): Promise<void> {
+  const applied = await ticketsStore.applyHouseDiscount(payload);
+  if (applied) {
+    discountSheetOpen.value = false;
+  }
+}
+
+async function handleApplyManualPromo(promotionId: string): Promise<void> {
+  const applied = await ticketsStore.applyManualPromotion(promotionId);
+  if (applied) {
+    discountSheetOpen.value = false;
+  }
+}
+
+async function handleApplyCourtesy(reason: string | null): Promise<void> {
+  const applied = await ticketsStore.applyCourtesy(reason);
+  if (applied) {
+    discountSheetOpen.value = false;
+  }
+}
+
+function navigateToPromosAdmin(): void {
+  discountSheetOpen.value = false;
+  void router.push('/pos/promotions');
+}
+
+function navigateToSettings(): void {
+  checkoutOpen.value = false;
+  void router.push('/settings');
 }
 </script>
 
@@ -213,9 +315,11 @@ function handleCheckoutPlaceholder(): void {
           v-bind="ticketPaneProps"
           @update-quantity="ticketsStore.updateItemQuantity"
           @remove-item="ticketsStore.removeItem"
+          @open-discounts="discountSheetOpen = true"
+          @remove-discount="ticketsStore.removeDiscount"
           @clear="ticketsStore.clearActiveTicket"
           @discard="handleDiscardTicket"
-          @checkout="handleCheckoutPlaceholder"
+          @checkout="openCheckout"
         />
       </aside>
     </div>
@@ -251,7 +355,7 @@ function handleCheckoutPlaceholder(): void {
         <TouchButton
           variant="cta"
           :disabled="ticketsStore.activeItemCount === 0 || ticketsStore.mutating"
-          @click="handleCheckoutPlaceholder"
+          @click="openCheckout"
         >
           Cobrar
         </TouchButton>
@@ -269,9 +373,11 @@ function handleCheckoutPlaceholder(): void {
           v-bind="ticketPaneProps"
           @update-quantity="ticketsStore.updateItemQuantity"
           @remove-item="ticketsStore.removeItem"
+          @open-discounts="discountSheetOpen = true"
+          @remove-discount="ticketsStore.removeDiscount"
           @clear="ticketsStore.clearActiveTicket"
           @discard="handleDiscardTicket"
-          @checkout="handleCheckoutPlaceholder"
+          @checkout="openCheckout"
         />
       </BottomSheet>
     </template>
@@ -292,6 +398,34 @@ function handleCheckoutPlaceholder(): void {
       @request-create="openCreateFromList"
       @request-delete="pendingDeleteTicket = $event"
       @close="listSheetOpen = false"
+    />
+
+    <DiscountQuickSheet
+      v-if="ticketsStore.activeTicket"
+      :open="discountSheetOpen"
+      :ticket-detail="ticketsStore.activeTicket"
+      :manual-promotions="promotionsStore.manualPromotions"
+      :busy="ticketsStore.mutating"
+      @apply-house="handleApplyHouseDiscount"
+      @apply-manual-promo="handleApplyManualPromo"
+      @apply-courtesy="handleApplyCourtesy"
+      @open-promos-admin="navigateToPromosAdmin"
+      @close="discountSheetOpen = false"
+    />
+
+    <CheckoutSheet
+      :open="checkoutOpen"
+      :ticket-detail="ticketsStore.activeTicket"
+      :confirmed-ticket="confirmedSale"
+      :payment-methods="paymentMethods"
+      :transfer-info="transferInfo"
+      :busy="ticketsStore.mutating"
+      :sharing-pdf="sharingPdf"
+      @confirm="handleConfirmSale"
+      @share-pdf="handleShareTicketPdf"
+      @next-sale="handleNextSale"
+      @go-settings="navigateToSettings"
+      @close="handleCloseCheckout"
     />
 
     <ConfirmModal
