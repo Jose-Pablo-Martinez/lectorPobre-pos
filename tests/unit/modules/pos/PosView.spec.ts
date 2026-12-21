@@ -94,24 +94,51 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await radios[1]!.setValue(true);
     await flushPromises();
 
-    // Crear 2º ticket mediante CreateTicketModal con referencia opcional
+    // Botón "+ Nuevo" en móvil usa variante primaria azul para no perderse
+    expect(wrapper.get('button[aria-label="Nuevo ticket"]').classes()).toContain(
+      'bg-brand-primary',
+    );
+    // Crear 2º ticket mediante CreateTicketModal: primero probar cancelar, luego límite de 24 chars
+    await wrapper.get('button[aria-label="Nuevo ticket"]').trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('dialog')
+      .at(-1)!
+      .findAll('button')
+      .find((btn) => btn.text() === 'Cancelar')!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.find('dialog').exists()).toBe(false);
+
     await wrapper.get('button[aria-label="Nuevo ticket"]').trigger('click');
     await flushPromises();
     const labelInput = wrapper.get('input[type="text"]');
+    expect(labelInput.attributes('maxlength')).toBe('24');
+    expect(wrapper.get('[data-testid="ticket-label-counter"]').text()).toBe('0 / 24');
+    await labelInput.setValue('Referencia bastante!!');
+    expect(wrapper.get('[data-testid="ticket-label-counter"]').classes()).toContain(
+      'text-status-warn',
+    );
     await labelInput.setValue('Mesa 2');
+    expect(wrapper.get('[data-testid="ticket-label-counter"]').text()).toBe('6 / 24');
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.get('button[aria-label="Ver tickets abiertos"]').text()).toContain('Mesa 2');
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Ticket "Mesa 2" creado');
+    expect(useToast().toasts.value.at(-1)?.variant).toBe('success');
 
-    // Abrir TicketsListSheet, eliminar el borrador vacío con botón Trash + ConfirmModal obligatorio
+    // Abrir TicketsListSheet, eliminar borrador vacío sin mensaje de relleno y validar toast
     await wrapper.get('button[aria-label="Ver tickets abiertos"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('ul[aria-label="Lista de tickets abiertos"]').exists()).toBe(true);
     await wrapper.get('button[aria-label="Eliminar Mesa 2"]').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('¿Deseas eliminar Mesa 2?');
+    const deleteDialog = wrapper.findAll('dialog').at(-1)!;
+    expect(deleteDialog.text()).toContain('¿Eliminar el ticket "Mesa 2"?');
+    expect(deleteDialog.find('p').exists()).toBe(false);
     await confirmModalAction(wrapper, 'Eliminar');
     expect(wrapper.text()).not.toContain('Mesa 2');
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Ticket "Mesa 2" eliminado');
 
     // Cerrar lista y abrir BottomSheet embebido del ticket activo (sin borde duplicado ni buscador)
     await wrapper
@@ -153,12 +180,16 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
       .trigger('click');
     expect(useToast().toasts.value.at(-1)?.variant).toBe('info');
 
-    // Botón texto "Eliminar" en ticket activo abre ConfirmModal y cierra sheet
+    // Botón texto "Eliminar" en ticket activo muestra pieza reservada en singular y cierra sheet
     const deleteActiveBtn = ticketPane.findAll('button').find((btn) => btn.text() === 'Eliminar')!;
     await deleteActiveBtn.trigger('click');
     await flushPromises();
+    const activeDeleteDialog = wrapper.findAll('dialog').at(-1)!;
+    expect(activeDeleteDialog.text()).toContain('¿Eliminar el Ticket #');
+    expect(activeDeleteDialog.text()).toContain('Se liberará 1 pieza reservada.');
     await confirmModalAction(wrapper, 'Eliminar');
     expect(wrapper.find('dialog').exists()).toBe(false);
+    expect(useToast().toasts.value.at(-1)?.message).toMatch(/^Ticket #\d+ eliminado$/);
   });
 
   it('en celular horizontal 800×360 y tableta vertical 768×1024 abre el ticket en Side Sheet sin Split View apretado', async () => {
@@ -201,6 +232,12 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await flushPromises();
 
     expect(wrapper.findAll('button[role="tab"]')).toHaveLength(4);
+    expect(wrapper.get('button[aria-label="Nuevo ticket"]').classes()).toContain(
+      'bg-brand-primary',
+    );
+    expect(wrapper.get('button[role="tab"][aria-selected="true"]').classes()).toContain(
+      'bg-brand-primary/15',
+    );
     const showAllBtn = wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Ver todos (5)'))!;
@@ -216,19 +253,26 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await flushPromises();
     expect(wrapper.findAll('button[role="tab"]')[0]!.attributes('aria-selected')).toBe('true');
 
-    // Agregar 1 pieza y vaciar con ConfirmModal usando verbos claros
-    await wrapper
+    // Agregar 2 piezas y vaciar con ConfirmModal en plural + estado vacío impersonal
+    const pinZorroBtn = wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Pin Zorro'))!
-      .trigger('click');
+      .find((btn) => btn.text().includes('Pin Zorro'))!;
+    await pinZorroBtn.trigger('click');
+    await flushPromises();
+    await pinZorroBtn.trigger('click');
     await flushPromises();
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Vaciar ticket'))!
       .trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('¿Deseas vaciar');
+    const clearDialog = wrapper.findAll('dialog').at(-1)!;
+    expect(clearDialog.text()).toContain('¿Vaciar el Ticket #');
+    expect(clearDialog.text()).toContain('Se liberarán 2 piezas reservadas.');
     await confirmModalAction(wrapper, 'Vaciar');
     expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Ticket vacío');
+    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain(
+      'Sin artículos agregados',
+    );
   });
 });
