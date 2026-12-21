@@ -13,8 +13,8 @@
  */
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { readFileSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { delimiter, join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 
 const APP_ID = 'com.lectorpobre.pos';
@@ -229,8 +229,39 @@ function insertDemoFixtures(db) {
   return { productsCount: catalog.length, variantsCount, promotionsCount: 3 };
 }
 
+/**
+ * Resuelve la ruta absoluta de `adb` priorizando `ANDROID_HOME`/`ANDROID_SDK_ROOT`
+ * para evitar búsquedas implícitas sobre `PATH` (`javascript:S4036`).
+ */
+function resolveAdbBinary() {
+  const adbName = process.platform === 'win32' ? 'adb.exe' : 'adb';
+  const candidates = [];
+  for (const sdkVar of [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT]) {
+    if (sdkVar?.trim()) {
+      candidates.push(join(sdkVar.trim(), 'platform-tools', adbName));
+    }
+  }
+  if (process.platform === 'win32' && process.env.LOCALAPPDATA?.trim()) {
+    candidates.push(join(process.env.LOCALAPPDATA.trim(), 'Android', 'Sdk', 'platform-tools', adbName));
+  }
+  for (const entry of (process.env.PATH ?? '').split(delimiter)) {
+    const trimmed = entry.trim();
+    if (trimmed) {
+      candidates.push(join(trimmed, adbName));
+    }
+  }
+  const found = candidates.find((candidate) => existsSync(candidate));
+  if (!found) {
+    throw new Error(
+      'No se encontró el binario adb. Configura ANDROID_HOME / Android SDK Platform-Tools.',
+    );
+  }
+  return found;
+}
+
 function pushDatabaseToAndroid(outPath, targetMode) {
-  const devicesOut = execFileSync('adb', ['devices'], { encoding: 'utf8' });
+  const adbPath = resolveAdbBinary();
+  const devicesOut = execFileSync(adbPath, ['devices'], { encoding: 'utf8' });
   const hasDevice = devicesOut
     .split(/\r?\n/)
     .slice(1)
@@ -239,9 +270,9 @@ function pushDatabaseToAndroid(outPath, targetMode) {
     throw new Error('No hay dispositivo Android autorizado conectado vía adb.');
   }
   const targetDbFile = targetMode === 'demo' ? 'lectorpobre_demoSQLite.db' : 'lectorpobre_prodSQLite.db';
-  execFileSync('adb', ['shell', 'am', 'force-stop', APP_ID], { stdio: 'inherit' });
+  execFileSync(adbPath, ['shell', 'am', 'force-stop', APP_ID], { stdio: 'inherit' });
   execFileSync(
-    'adb',
+    adbPath,
     [
       'shell',
       `run-as ${APP_ID} sh -c "mkdir -p databases && rm -f databases/${targetDbFile}-wal databases/${targetDbFile}-shm"`,
@@ -250,11 +281,11 @@ function pushDatabaseToAndroid(outPath, targetMode) {
   );
   const bytes = readFileSync(outPath);
   execFileSync(
-    'adb',
+    adbPath,
     ['exec-in', `run-as ${APP_ID} sh -c "cat > databases/${targetDbFile}"`],
     { input: bytes },
   );
-  execFileSync('adb', ['shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`], {
+  execFileSync(adbPath, ['shell', 'am', 'start', '-n', `${APP_ID}/.MainActivity`], {
     stdio: 'inherit',
   });
   console.log(`[OK] Base de prueba sembrada en Android: databases/${targetDbFile}`);
@@ -280,7 +311,8 @@ function main() {
     db.pragma('user_version = 1');
     const integrity = db.pragma('integrity_check', { simple: true });
     if (integrity !== 'ok') {
-      throw new Error(`PRAGMA integrity_check falló: ${String(integrity)}`);
+      const detail = typeof integrity === 'string' ? integrity : JSON.stringify(integrity);
+      throw new Error(`PRAGMA integrity_check falló: ${detail}`);
     }
     db.pragma('wal_checkpoint(TRUNCATE)');
   } finally {
