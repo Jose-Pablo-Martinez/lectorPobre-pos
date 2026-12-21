@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * @file PromotionFormSheet.vue
- * @description Formulario táctil para crear o editar reglas promocionales locales (`promotions`
- * + `promotion_targets`) en cualquiera de las 5 modalidades (`RF-32`), delegando parámetros
- * dinámicos a `PromotionRuleFields` y objetivos de combo a `PromotionComboTargetsField`.
+ * @description Formulario táctil Neo-Pop para crear o editar reglas promocionales locales
+ * (`promotions` + `promotion_targets`) usando `TouchSelect`, `TouchSwitch`, `DateRangePicker`
+ * y `placement="form"` (cero controles nativos genéricos).
  * @satisfies RF-32, RC-01, RC-02, RNF-06
  */
 import { computed, ref, useId, watch } from 'vue';
@@ -13,6 +13,7 @@ import {
   type Category,
   type ProductWithVariants,
   type PromoScopeType,
+  type PromoType,
   type PromotionWithTargets,
   type Subcategory,
 } from '@/core/domain';
@@ -21,7 +22,10 @@ import type {
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
+import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import {
   PROMO_SCOPE_LABELS,
   PROMO_TYPE_LABELS,
@@ -76,16 +80,32 @@ watch(
   { immediate: true },
 );
 
+const promoTypeOptions = computed<readonly TouchSelectOption[]>(() =>
+  PROMO_TYPES.map((type) => ({
+    value: type,
+    label: PROMO_TYPE_LABELS[type],
+  })),
+);
+
 const availableScopes = computed<readonly PromoScopeType[]>(() =>
   draft.value.promoType === 'combo'
     ? ['combo']
     : PROMO_SCOPE_TYPES.filter((scope) => scope !== 'combo'),
 );
 
-const scopeTargetOptions = computed(() =>
+const scopeOptions = computed<readonly TouchSelectOption[]>(() =>
+  availableScopes.value.map((scope) => ({
+    value: scope,
+    label: PROMO_SCOPE_LABELS[scope],
+  })),
+);
+
+const scopeTargetOptions = computed<readonly TouchSelectOption[]>(() =>
   draft.value.scopeType === 'all' || draft.value.scopeType === 'combo'
     ? []
-    : resolvePromoTargetOptions(draft.value.scopeType, categories, subcategories, products),
+    : resolvePromoTargetOptions(draft.value.scopeType, categories, subcategories, products).map(
+        (option) => ({ value: option.id, label: option.label }),
+      ),
 );
 
 function handleRuleFieldUpdate(field: PromotionRuleFieldKey, value: string): void {
@@ -106,13 +126,29 @@ function handleRemoveComboTarget(index: number): void {
   };
 }
 
-function handleTypeChange(event: Event): void {
-  const nextType = (event.target as HTMLSelectElement).value as PromotionFormDraft['promoType'];
+function handleTypeChange(nextValue: string): void {
+  const nextType = nextValue as PromoType;
   draft.value = {
     ...draft.value,
     promoType: nextType,
     scopeType: nextType === 'combo' ? 'combo' : 'all',
     targetId: '',
+  };
+}
+
+function handleScopeChange(nextValue: string): void {
+  draft.value = {
+    ...draft.value,
+    scopeType: nextValue as PromoScopeType,
+    targetId: '',
+  };
+}
+
+function handleRangeUpdate(range: DateRangeValue): void {
+  draft.value = {
+    ...draft.value,
+    startsDate: range.startDate,
+    endsDate: range.endDate,
   };
 }
 
@@ -130,7 +166,7 @@ function handleSubmit(): void {
   <BottomSheet
     :open="open"
     :title="editingPromotion ? 'Editar promoción' : 'Nueva promoción'"
-    placement="auto"
+    placement="form"
     @close="emit('cancel')"
   >
     <form :id="formId" class="flex flex-col gap-3" @submit.prevent="handleSubmit">
@@ -155,32 +191,21 @@ function handleSubmit(): void {
       </div>
 
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div class="flex flex-col gap-1.5">
-          <label :for="typeId" class="text-xs font-semibold text-ink">Tipo</label>
-          <select
-            :id="typeId"
-            :value="draft.promoType"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm text-ink"
-            @change="handleTypeChange"
-          >
-            <option v-for="type in PROMO_TYPES" :key="type" :value="type">
-              {{ PROMO_TYPE_LABELS[type] }}
-            </option>
-          </select>
-        </div>
+        <TouchSelect
+          :id="typeId"
+          :model-value="draft.promoType"
+          :options="promoTypeOptions"
+          label="Tipo"
+          @update:model-value="handleTypeChange"
+        />
 
-        <div class="flex flex-col gap-1.5">
-          <label :for="scopeId" class="text-xs font-semibold text-ink">Alcance</label>
-          <select
-            :id="scopeId"
-            v-model="draft.scopeType"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm text-ink"
-          >
-            <option v-for="scope in availableScopes" :key="scope" :value="scope">
-              {{ PROMO_SCOPE_LABELS[scope] }}
-            </option>
-          </select>
-        </div>
+        <TouchSelect
+          :id="scopeId"
+          :model-value="draft.scopeType"
+          :options="scopeOptions"
+          label="Alcance"
+          @update:model-value="handleScopeChange"
+        />
       </div>
 
       <PromotionRuleFields
@@ -199,24 +224,15 @@ function handleSubmit(): void {
         @remove="handleRemoveComboTarget"
       />
 
-      <div
+      <TouchSelect
         v-if="draft.scopeType !== 'all' && draft.scopeType !== 'combo'"
-        class="flex flex-col gap-1.5"
-      >
-        <label :for="targetIdInput" class="text-xs font-semibold text-ink">
-          {{ PROMO_SCOPE_LABELS[draft.scopeType] }} objetivo
-        </label>
-        <select
-          :id="targetIdInput"
-          v-model="draft.targetId"
-          class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm text-ink"
-        >
-          <option value="">Seleccionar...</option>
-          <option v-for="opt in scopeTargetOptions" :key="opt.id" :value="opt.id">
-            {{ opt.label }}
-          </option>
-        </select>
-      </div>
+        :id="targetIdInput"
+        v-model="draft.targetId"
+        :options="scopeTargetOptions"
+        :label="`${PROMO_SCOPE_LABELS[draft.scopeType]} objetivo`"
+        placeholder="Seleccionar objetivo"
+        empty-message="Sin elementos disponibles en este alcance"
+      />
 
       <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-1.5">
@@ -245,40 +261,17 @@ function handleSubmit(): void {
         </div>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-starts`" class="text-xs font-semibold text-ink">
-            Inicio (opcional)
-          </label>
-          <input
-            :id="`${formId}-starts`"
-            v-model="draft.startsDate"
-            type="date"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-xs text-ink"
-          />
-        </div>
-        <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-ends`" class="text-xs font-semibold text-ink">
-            Fin (opcional)
-          </label>
-          <input
-            :id="`${formId}-ends`"
-            v-model="draft.endsDate"
-            type="date"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-xs text-ink"
-          />
-        </div>
-      </div>
+      <DateRangePicker
+        :start-date="draft.startsDate"
+        :end-date="draft.endsDate"
+        label="Vigencia"
+        placeholder="Sin fecha límite"
+        @update:range="handleRangeUpdate"
+      />
 
       <div class="flex flex-col gap-2 pt-1">
-        <label class="flex min-h-touch cursor-pointer items-center gap-3 rounded-lg border border-border-subtle/50 bg-surface-input px-3 text-sm font-medium text-ink">
-          <input v-model="draft.isAutoApply" type="checkbox" class="h-5 w-5 accent-brand-primary" />
-          <span>Aplicación automática en caja</span>
-        </label>
-        <label class="flex min-h-touch cursor-pointer items-center gap-3 rounded-lg border border-border-subtle/50 bg-surface-input px-3 text-sm font-medium text-ink">
-          <input v-model="draft.isStackable" type="checkbox" class="h-5 w-5 accent-brand-primary" />
-          <span>Acumulable con otras promociones</span>
-        </label>
+        <TouchSwitch v-model="draft.isAutoApply" label="Aplicación automática en caja" />
+        <TouchSwitch v-model="draft.isStackable" label="Acumulable con otras promociones" />
       </div>
     </form>
 

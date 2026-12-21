@@ -209,7 +209,7 @@ function handleGoSettings(): void {
   <BottomSheet
     :open="open"
     :title="confirmedTicket ? 'Venta registrada' : 'Cobrar ticket'"
-    placement="auto"
+    placement="form"
     @close="emit('close')"
   >
     <CheckoutPostSaleSummary v-if="confirmedTicket" :confirmed-ticket="confirmedTicket" />

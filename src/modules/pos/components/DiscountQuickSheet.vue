@@ -141,7 +141,7 @@ function submitCourtesy(): void {
   <BottomSheet
     :open="open"
     title="Descuentos y promociones"
-    placement="auto"
+    placement="form"
     @close="emit('close')"
   >
     <div class="flex flex-col gap-4">

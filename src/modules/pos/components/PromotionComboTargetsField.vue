@@ -2,11 +2,11 @@
 /**
  * @file PromotionComboTargetsField.vue
  * @description Constructor táctil de objetivos requeridos para promociones de tipo `combo`,
- * permitiendo agregar y retirar categorías, subcategorías, productos o variantes.
+ * usando `TouchSelect` en español para seleccionar tipo y entidad sin `<select>` genéricos.
  * @satisfies RF-32, RC-01, RC-02
  */
 import { Plus, Trash2 } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import {
   PROMO_TARGET_TYPES,
   type Category,
@@ -16,7 +16,8 @@ import {
 } from '@/core/domain';
 import type { PromotionTargetInput } from '@/database/repositories/promotionRepository';
 import TouchButton from '@/shared/components/TouchButton.vue';
-import { resolvePromoTargetOptions } from '../utils/promotionFormHelpers';
+import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
+import { PROMO_SCOPE_LABELS, resolvePromoTargetOptions } from '../utils/promotionFormHelpers';
 
 interface Props {
   readonly targets: readonly PromotionTargetInput[];
@@ -36,9 +37,26 @@ const comboTargetType = ref<PromoTargetType>('category');
 const comboTargetId = ref('');
 const comboRequiredQty = ref('1');
 
-const comboTargetOptions = computed(() =>
-  resolvePromoTargetOptions(comboTargetType.value, categories, subcategories, products),
+const targetTypeOptions = computed<readonly TouchSelectOption[]>(() =>
+  PROMO_TARGET_TYPES.map((type) => ({
+    value: type,
+    label: PROMO_SCOPE_LABELS[type],
+  })),
 );
+
+const comboTargetOptions = computed<readonly TouchSelectOption[]>(() =>
+  resolvePromoTargetOptions(comboTargetType.value, categories, subcategories, products).map(
+    (option) => ({ value: option.id, label: option.label }),
+  ),
+);
+
+watch(comboTargetType, () => {
+  comboTargetId.value = '';
+});
+
+function handleTargetTypeUpdate(value: string): void {
+  comboTargetType.value = value as PromoTargetType;
+}
 
 function resolveTargetLabel(target: PromotionTargetInput): string {
   const id =
@@ -69,35 +87,44 @@ function addComboTarget(): void {
 <template>
   <div class="rounded-xl border border-border-subtle/50 bg-surface-input p-3">
     <p class="mb-2 text-xs font-semibold text-ink-muted">Objetivos del combo</p>
-    <div class="flex flex-wrap gap-2">
-      <select
-        v-model="comboTargetType"
-        aria-label="Tipo de objetivo"
-        class="min-h-touch rounded-lg border border-border-subtle bg-surface-elevated px-2 text-xs text-ink"
-      >
-        <option v-for="type in PROMO_TARGET_TYPES" :key="type" :value="type">{{ type }}</option>
-      </select>
-      <select
-        v-model="comboTargetId"
-        aria-label="Entidad objetivo"
-        class="min-h-touch min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface-elevated px-2 text-xs text-ink"
-      >
-        <option value="">Seleccionar...</option>
-        <option v-for="opt in comboTargetOptions" :key="opt.id" :value="opt.id">
-          {{ opt.label }}
-        </option>
-      </select>
-      <input
-        v-model="comboRequiredQty"
-        type="text"
-        inputmode="numeric"
-        aria-label="Cantidad requerida"
-        class="min-h-touch w-14 rounded-lg border border-border-subtle bg-surface-elevated px-2 text-center text-xs tabular-nums text-ink"
-      />
-      <TouchButton variant="secondary" aria-label="Agregar objetivo" @click="addComboTarget">
-        <Plus class="h-4 w-4" aria-hidden="true" />
-      </TouchButton>
+    <div class="flex flex-col gap-2">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <TouchSelect
+          :model-value="comboTargetType"
+          :options="targetTypeOptions"
+          label="Tipo de objetivo"
+          aria-label="Tipo de objetivo"
+          hide-label
+          @update:model-value="handleTargetTypeUpdate"
+        />
+        <TouchSelect
+          v-model="comboTargetId"
+          :options="comboTargetOptions"
+          label="Entidad objetivo"
+          aria-label="Entidad objetivo"
+          placeholder="Seleccionar entidad"
+          empty-message="Sin elementos en esta categoría"
+          hide-label
+        />
+      </div>
+
+      <div class="flex items-center gap-2">
+        <input
+          v-model="comboRequiredQty"
+          type="text"
+          inputmode="numeric"
+          aria-label="Cantidad requerida"
+          placeholder="1"
+          class="min-h-touch w-20 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-center text-sm font-semibold tabular-nums text-ink"
+        />
+        <span class="min-w-0 flex-1 text-xs text-ink-muted">Piezas requeridas</span>
+        <TouchButton variant="secondary" aria-label="Agregar objetivo" @click="addComboTarget">
+          <Plus class="h-4 w-4" aria-hidden="true" />
+          <span>Agregar</span>
+        </TouchButton>
+      </div>
     </div>
+
     <ul v-if="targets.length > 0" class="mt-2 flex flex-col gap-1">
       <li
         v-for="(target, index) in targets"

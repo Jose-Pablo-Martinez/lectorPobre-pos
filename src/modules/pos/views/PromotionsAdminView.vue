@@ -62,8 +62,8 @@ async function confirmDelete(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex flex-col gap-4">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+  <div class="flex flex-col gap-4 pb-4">
+    <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="flex items-center gap-2">
         <RouterLink
           to="/pos"
@@ -78,7 +78,7 @@ async function confirmDelete(): Promise<void> {
         </div>
       </div>
 
-      <TouchButton variant="primary" @click="openCreate">
+      <TouchButton variant="primary" class="w-full sm:w-auto" @click="openCreate">
         <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Nueva promoción</span>
       </TouchButton>

@@ -6,6 +6,7 @@
  * @satisfies RF-35, RF-38, RC-01, RC-02, RNF-06
  */
 import { PAYMENT_METHOD_CODES, type PaymentMethodCode } from '@/core/domain';
+import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import { PAYMENT_METHOD_LABELS } from '../utils/checkoutHelpers';
 
@@ -40,18 +41,16 @@ function handleAmountInput(code: PaymentMethodCode, event: Event): void {
       class="flex flex-col gap-2 rounded-xl border border-border-subtle/50 bg-surface-input p-3"
     >
       <div class="flex items-center justify-between gap-2">
-        <label class="flex min-h-touch cursor-pointer items-center gap-2 text-sm font-semibold text-ink">
-          <input
-            type="checkbox"
-            :checked="enabledMethods.includes(code)"
-            class="h-5 w-5 accent-brand-primary"
-            @change="emit('toggle-method', code)"
+        <div class="min-w-0 flex-1">
+          <TouchSwitch
+            :model-value="enabledMethods.includes(code)"
+            :label="PAYMENT_METHOD_LABELS[code]"
+            @update:model-value="emit('toggle-method', code)"
           />
-          <span>{{ PAYMENT_METHOD_LABELS[code] }}</span>
-        </label>
+        </div>
         <span
           v-if="enabledMethods.includes(code) && feeByCode[code] > 0"
-          class="text-xs tabular-nums text-ink-muted"
+          class="shrink-0 text-xs tabular-nums text-ink-muted"
         >
           Comisión: {{ formatMoney(feeByCode[code]) }}
         </span>
