@@ -27,8 +27,8 @@ Aplica esta guía obligatoria al diseñar, crear, modificar o auditar módulos (
   - **Acción operativa / navegación / foco:** **Azul Maya** (`#0073a8`, contraste `5.29:1` con texto blanco).
   - **CTA protagonista de cobro y acento de marca (*one bright element*):** **Rosa Mexicano** (`#e4007c` en botón sólido con texto blanco bold; usar variante oscurecida `#c4006a` cuando actúe como texto sobre fondo claro para asegurar `>= 4.5:1`).
   - **Modo Demo (`RC-07`) y alertas de atención:** **Amarillo Cempasúchil** (`#ffd000`) con texto en Tinta (`#18181b`, contraste `12.5:1`).
-  - **Detalle firma sutil:** micro-sombra táctil `2px 2px 0px #18181b` (`shadow-hard-sm`) aplicada con moderación únicamente en el CTA principal o elemento activo, evitando la densidad visual pesada de `variante-clasico`.
-  - **Referencia Dark Mode oficial de `lectorPobre` (si se habilita):** escala de elevación sin negros puros (`#0f1217` L0 → `#181e26` L1 → `#222a36` L2 → `#2d3746` L3, bordes `#2d3542` / `#475569`, texto `#f1f5f9`), conservando el **QR de transferencia siempre sobre fondo blanco** y manteniendo el Modo Claro como predeterminado.
+  - **Detalle firma sutil:** micro-sombra táctil refinada `1px 1.5px 0px` (`shadow-hard-sm` y `shadow-hard-danger`) con `border-2` exclusivo en `cta` y `border-[1.5px]` en `primary`/`danger`/`danger-subtle`, evitando la densidad visual pesada de `variante-clasico`.
+  - **Referencia Dark Mode oficial de `lectorPobre`:** escala de elevación sin negros puros (`#0f1217` L0 → `#181e26` L1 → `#222a36` L2 → `#2d3746` L3, bordes `#475569`, texto `#f1f5f9`), botones calibrados (`#22a7e0` + `#020617` `7.37:1`, `#d61f69` + blanco `4.93:1`, `#fca5a5` danger-subtle `6.99:1`), conservando el **QR de transferencia siempre sobre fondo blanco** y manteniendo el Modo Claro como predeterminado.
 - **Cero emojis de sistema:** terminantemente prohibido usar emojis Unicode en botones, badges, alertas, pestañas o títulos; usa exclusivamente iconos SVG de `@lucide/vue`.
 - **Tipografía optimizada para escaneo rápido en caja:**
   - `Outfit` para títulos y totales destacados; `Inter` para etiquetas y datos operativos.
