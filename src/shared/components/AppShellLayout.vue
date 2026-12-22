@@ -7,7 +7,7 @@
  * - Tableta XPPen (`tablet-desktop`): Navigation Rail visible con botón opcional para colapsar.
  * @satisfies RC-01, RC-02, RC-06, RC-07, RF-26
  */
-import { Menu, Moon, Sun } from '@lucide/vue';
+import { Menu, Moon, Sun, Tag } from '@lucide/vue';
 import { ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
@@ -153,6 +153,21 @@ function isActiveRoute(path: string): boolean {
               <span class="hidden text-xs font-medium tabular-nums text-ink-muted sm:inline">
                 Mínimo de piezas: <span class="text-ink">{{ lowStockDefault }}</span>
               </span>
+              <RouterLink
+                v-if="isPhonePortrait"
+                to="/promotions"
+                aria-label="Promociones"
+                title="Promociones"
+                :aria-current="isActiveRoute('/promotions') ? 'page' : undefined"
+                class="inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[1.5px] transition-colors duration-150 ease-pos active:scale-[0.98]"
+                :class="
+                  isActiveRoute('/promotions')
+                    ? 'border-neopop-outline bg-brand-primary text-brand-primary-ink shadow-hard-sm'
+                    : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+                "
+              >
+                <Tag class="h-5 w-5" aria-hidden="true" />
+              </RouterLink>
               <button
                 type="button"
                 :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"

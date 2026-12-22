@@ -11,6 +11,7 @@ import {
   Package,
   Settings,
   Store,
+  Tag,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
@@ -23,7 +24,7 @@ export interface NavDestination {
   readonly mobileVisible: boolean;
 }
 
-/** Los 6 destinos operativos completos (Navigation Rail y Drawer horizontal). */
+/** Los 7 destinos operativos completos (Navigation Rail y Drawer horizontal). */
 export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     to: '/pos',
@@ -38,6 +39,13 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     shortLabel: 'Catálogo',
     icon: Package,
     mobileVisible: true,
+  },
+  {
+    to: '/promotions',
+    label: 'Promociones',
+    shortLabel: 'Promos',
+    icon: Tag,
+    mobileVisible: false,
   },
   {
     to: '/partners',

@@ -62,7 +62,7 @@ const selectedSubcategoryIds = ref<string[]>([]);
 const visibleLimit = ref(pageSize);
 const activeProductForVariants = ref<ProductWithVariants | null>(null);
 
-const searchIndex = computed(() => buildCatalogSearchIndex(products));
+const searchIndex = computed(() => buildCatalogSearchIndex(products, categories, subcategories));
 
 const categoryNameMap = computed(() => {
   const map = new Map<string, string>();

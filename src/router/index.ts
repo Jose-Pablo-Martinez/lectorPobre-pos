@@ -1,8 +1,8 @@
 /**
  * @file index.ts
- * @description Enrutador principal del shell POS con las 6 secciones operativas (`/pos`,
- * `/inventory`, `/partners`, `/sessions`, `/csv-sync`, `/settings`).
- * @satisfies RC-01, RNF-01
+ * @description Enrutador principal del shell POS con las 7 secciones operativas (`/pos`,
+ * `/inventory`, `/promotions`, `/partners`, `/sessions`, `/csv-sync`, `/settings`).
+ * @satisfies RC-01, RNF-01, RF-32
  */
 import { defineComponent, h } from 'vue';
 import { type RouteRecordRaw, createRouter, createWebHistory } from 'vue-router';
@@ -11,6 +11,7 @@ import { NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
 const MODULE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   '/pos': 'Selector visual y multi-ticket listos para conectarse en la siguiente subfase.',
   '/inventory': 'Gestión de inventario, variantes, entradas y existencias locales.',
+  '/promotions': 'Reglas promocionales locales, paquetes y combos del punto de venta.',
   '/partners': 'Remisiones en consignación, compras en firme y liquidaciones independientes.',
   '/sessions': 'Apertura de bazar, cortes de caja, arqueo y archivo histórico de 60 días.',
   '/csv-sync':
@@ -38,28 +39,27 @@ function createModulePlaceholder(title: string, description: string) {
   });
 }
 
+function resolveRouteComponent(path: string, label: string) {
+  if (path === '/pos') {
+    return () => import('@/modules/pos/views/PosView.vue');
+  }
+  if (path === '/promotions') {
+    return () => import('@/modules/pos/views/PromotionsAdminView.vue');
+  }
+  return createModulePlaceholder(label, MODULE_DESCRIPTIONS[path] ?? label);
+}
+
 const moduleRoutes: RouteRecordRaw[] = NAV_DESTINATIONS.map((destination) => ({
   path: destination.to,
   name: destination.to.slice(1),
-  component:
-    destination.to === '/pos'
-      ? () => import('@/modules/pos/views/PosView.vue')
-      : createModulePlaceholder(
-          destination.label,
-          MODULE_DESCRIPTIONS[destination.to] ?? destination.label,
-        ),
+  component: resolveRouteComponent(destination.to, destination.label),
   meta: { title: destination.label },
 }));
 
 export const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/pos' },
   ...moduleRoutes,
-  {
-    path: '/pos/promotions',
-    name: 'pos-promotions',
-    component: () => import('@/modules/pos/views/PromotionsAdminView.vue'),
-    meta: { title: 'Promociones' },
-  },
+  { path: '/pos/promotions', redirect: '/promotions' },
 ];
 
 const router = createRouter({

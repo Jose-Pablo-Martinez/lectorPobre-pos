@@ -1,10 +1,10 @@
 <script setup lang="ts">
 /**
  * @file StockBadge.vue
- * @description Semáforo multimodal de existencias (texto explícito + icono Lucide + color contrastado).
+ * @description Indicador compacto y legible de existencias en español interno (`Disponible`,
+ * `Existencia baja`, `Agotado`) con color contrastado y `tabular-nums`, sin iconos redundantes.
  * @satisfies RF-05, RC-02
  */
-import { AlertTriangle, CheckCircle2, XCircle } from '@lucide/vue';
 import { computed } from 'vue';
 import type { StockStatus } from '@/core/domain';
 
@@ -19,18 +19,15 @@ const { status, quantity = undefined, compact = false } = defineProps<Props>();
 const STATUS_META = {
   available: {
     label: 'Disponible',
-    icon: CheckCircle2,
-    classes: 'border-status-ok/40 bg-status-ok/10 text-status-ok',
+    classes: 'border-status-ok/45 bg-status-ok/10 text-status-ok',
   },
   low_stock: {
-    label: 'Stock bajo',
-    icon: AlertTriangle,
-    classes: 'border-status-warn/40 bg-status-warn/10 text-status-warn',
+    label: 'Existencia baja',
+    classes: 'border-status-warn/45 bg-status-warn/10 text-status-warn',
   },
   out_of_stock: {
     label: 'Agotado',
-    icon: XCircle,
-    classes: 'border-status-danger/40 bg-status-danger/10 text-status-danger',
+    classes: 'border-status-danger/45 bg-status-danger/10 text-status-danger',
   },
 } as const;
 
@@ -48,10 +45,9 @@ const displayText = computed(() => {
 
 <template>
   <span
-    class="inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold tabular-nums leading-none"
+    class="inline-flex items-center rounded-lg border px-2.5 py-1 text-sm font-bold tabular-nums leading-none"
     :class="meta.classes"
   >
-    <component :is="meta.icon" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-    <span>{{ displayText }}</span>
+    {{ displayText }}
   </span>
 </template>
