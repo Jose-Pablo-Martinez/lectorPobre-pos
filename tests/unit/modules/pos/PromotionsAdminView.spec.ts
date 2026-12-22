@@ -7,7 +7,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PromotionsAdminView from '@/modules/pos/views/PromotionsAdminView.vue';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
 import { clearToasts } from '@/shared/composables/useToast';
@@ -22,7 +22,8 @@ function createTestRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/pos', component: { template: '<div />' } },
-      { path: '/pos/promotions', component: PromotionsAdminView },
+      { path: '/promotions', component: PromotionsAdminView },
+      { path: '/pos/promotions', redirect: '/promotions' },
     ],
   });
 }
@@ -64,7 +65,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
 
   it('crea, desactiva, edita y elimina promociones locales usando controles Neo-Pop', async () => {
     const router = createTestRouter();
-    await router.push('/pos/promotions');
+    await router.push('/promotions');
     await router.isReady();
 
     const wrapper = mount(PromotionsAdminView, { global: { plugins: [router] } });
@@ -246,6 +247,25 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await wrapper.get('form').trigger('submit');
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain('entero válido');
+
+    // Al editar un campo, el error de validación se limpia de inmediato
+    await wrapper.get('input[placeholder="100"]').setValue('100');
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+    // Y sin editar, el error se oculta automáticamente después de 4500 ms
+    vi.useFakeTimers();
+    try {
+      await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('');
+      await wrapper.get('form').trigger('submit');
+      await flushPromises();
+      expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+      vi.advanceTimersByTime(4500);
+      await flushPromises();
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
 
     wrapper.unmount();
   });

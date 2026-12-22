@@ -85,17 +85,24 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(loading.get('button').attributes('disabled')).toBeDefined();
     expect(loading.get('button').attributes('aria-busy')).toBe('true');
 
-    expect(
-      track(mount(StockBadge, { props: { status: 'available', quantity: 10 } })).text(),
-    ).toContain('Disponible (10)');
+    const availableBadge = track(mount(StockBadge, { props: { status: 'available', quantity: 10 } }));
+    expect(availableBadge.text()).toContain('Disponible (10)');
+    expect(availableBadge.find('svg').exists()).toBe(false);
+    expect(availableBadge.get('span').classes()).toContain('text-sm');
+
+    const lowBadge = track(mount(StockBadge, { props: { status: 'low_stock', quantity: 2 } }));
+    expect(lowBadge.text()).toBe('Existencia baja (2)');
+    expect(lowBadge.find('svg').exists()).toBe(false);
+
     expect(
       track(
         mount(StockBadge, { props: { status: 'low_stock', quantity: 2, compact: true } }),
       ).text(),
     ).toBe('2');
-    expect(track(mount(StockBadge, { props: { status: 'out_of_stock' } })).text()).toContain(
-      'Agotado',
-    );
+
+    const soldOutBadge = track(mount(StockBadge, { props: { status: 'out_of_stock' } }));
+    expect(soldOutBadge.text()).toContain('Agotado');
+    expect(soldOutBadge.find('svg').exists()).toBe(false);
   });
 
   it('QuantityStepper actualiza v-model respetando límites min/max y disabled', async () => {
@@ -191,8 +198,16 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(region.text()).toContain('Venta confirmada');
     expect(region.get('output[aria-label="Notificaciones"]').classes()).toContain('z-[60]');
     expect(region.find('span.truncate').exists()).toBe(false);
+    expect(region.get('div.pointer-events-auto').classes()).toContain('bg-toast-ok');
+    expect(region.get('div.pointer-events-auto').classes()).toContain('border-status-ok');
     await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
     expect(region.find('output[aria-label="Notificaciones"]').exists()).toBe(false);
+
+    showToast('Error al guardar', 'error', 0);
+    await region.vm.$nextTick();
+    expect(region.get('div.pointer-events-auto').classes()).toContain('bg-toast-danger');
+    expect(region.get('div.pointer-events-auto').classes()).toContain('border-status-danger');
+    await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
 
     const closeBtn = track(mount(CloseButton, { props: { label: 'Cerrar hoja', variant: 'bordered' } }));
     await closeBtn.get('button[aria-label="Cerrar hoja"]').trigger('click');

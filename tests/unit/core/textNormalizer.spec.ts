@@ -97,6 +97,7 @@ describe('textNormalizer — búsqueda difusa y filtros combinados AND [UT-DOM-0
     expect(matchesCatalogFilters(product, { query: '', categoryId: 'cat-keychains' })).toBe(true);
 
     const inactiveProduct = makeProductWithVariants({
+      id: 'prod-inactive',
       slug: null,
       isActive: false,
       variants: [makeVariant({ sku: null, isActive: true, attributes: undefined })],
@@ -106,9 +107,29 @@ describe('textNormalizer — búsqueda difusa y filtros combinados AND [UT-DOM-0
       matchesCatalogFilters(inactiveProduct, { query: 'llavero', includeInactive: true }),
     ).toBe(true);
 
-    const searchIndex = buildCatalogSearchIndex([product, inactiveProduct]);
+    const searchIndex = buildCatalogSearchIndex(
+      [product, inactiveProduct],
+      [{ id: 'cat-keychains', name: 'Llaveros Mérida' }],
+      [
+        { id: 'sub-acrylic', name: 'Acrílico Tornasol' },
+        { id: 'sub-lucha', name: 'Edición Especial' },
+      ],
+    );
     expect(
       filterCatalogProducts([product, inactiveProduct], { query: 'dragon' }, searchIndex),
+    ).toEqual([product]);
+    // Etiquetas/keywords, categoría, subcategoría, mayúsculas/tildes y typo de hasta 2 letras en >= 7 chars
+    expect(
+      filterCatalogProducts([product, inactiveProduct], { query: 'FANTASÍA' }, searchIndex),
+    ).toEqual([product]);
+    expect(
+      filterCatalogProducts([product, inactiveProduct], { query: 'merida' }, searchIndex),
+    ).toEqual([product]);
+    expect(
+      filterCatalogProducts([product, inactiveProduct], { query: 'tornasol' }, searchIndex),
+    ).toEqual([product]);
+    expect(
+      filterCatalogProducts([product, inactiveProduct], { query: 'hologrfic' }, searchIndex),
     ).toEqual([product]);
     expect(filterCatalogProducts([product, inactiveProduct], { query: '' })).toEqual([product]);
   });

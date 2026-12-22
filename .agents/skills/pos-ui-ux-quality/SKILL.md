@@ -120,7 +120,7 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 - **Modales y Bottom Sheets (`dialog` APG):** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, mover foco al abrir, **focus trap** (`Tab` / `Shift+Tab`), cierre con `Escape` y restauración exacta del foco al disparador original. En *Bottom Sheets* arrastrables, incluir siempre botón de cierre o alternativa de toque simple (**WCAG 2.2 `2.5.7 Dragging Movements`**).
 - **Feedback dinámico (`aria-live`):** cambios de total del ticket, alertas de stock insuficiente/límite y confirmación de venta deben anunciarse mediante `aria-live="polite"` (`role="status"` / `role="alert"`).
 - **Foco visible no obstruido (`2.4.11`):** aplicar `scroll-margin-top` / `scroll-margin-bottom` para que banners sticky o la *Bottom Tab Bar* jamás tapen el elemento enfocado.
-- **Codificación multimodal (`RC-02`):** nunca comunicar stock agotado, stock bajo, método de pago o Modo Demo solo por color; combinar **texto explícito + icono Lucide + color**.
+- **Indicador de existencias (`StockBadge.vue`):** sin iconos redundantes para priorizar lectura rápida con tipografía `text-sm font-bold tabular-nums` y terminología interna en español (`Disponible (N)`, `Existencia baja (N)`, `Agotado`).
 
 ---
 

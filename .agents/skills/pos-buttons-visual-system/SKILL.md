@@ -85,7 +85,12 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
     2. Cancelar un ticket confirmado (obligando además a elegir explícitamente si se devuelve el stock o no, `RF-14`).
     3. Restaurar un respaldo `.db` sobre la base productiva (`RF-25`).
 - **Sin pulsación larga (`hold 3s`)** en acciones frecuentes sobre borradores; proteger con modal claro y feedback inmediato.
-- **Toasts in-app breves y sin truncamiento (`2200`–`2400 ms`):** ubicar `ToastRegion` en la **zona superior** (`top-[calc(0.75rem+var(--app-safe-top))]`, `z-[60]`) para nunca tapar botones primarios inferiores ni la *Bottom Tab Bar*, y permitir ajuste de línea (`break-words`, `max-w-md`) evitando `truncate` que corte mensajes de error (`showToast(..., 'success', 2200)` / `DEFAULT_TOAST_DURATION_MS = 2400`).
+- **Toasts in-app discretos y semánticos (`2200`–`2400 ms`):** ubicar `ToastRegion` en la **zona superior** (`top-[calc(0.625rem+var(--app-safe-top))]`, `z-[60]`), compacto (`w-auto max-w-[min(21rem,calc(100vw-2rem))]`), con **tinte semántico opaco** (`bg-toast-ok` verde éxito, `bg-toast-danger` rojo error, `bg-toast-warn` ámbar, `bg-toast-info` azul) y ajuste de línea (`break-words`, cero `truncate`).
+- **Separación de catálogos de mensajes (`src/shared/utils/`):**
+  - `errorMessages.ts`: los 19 códigos de dominio `AppErrorCode` y `getUserErrorMessage()`.
+  - `validationMessages.ts`: mensajes de validación inline de formularios (auto-ocultados tras `4.5 s` o al editar).
+  - `toastMessages.ts`: confirmaciones operativas breves in-app (`TOAST_MESSAGES`, `TOAST_DURATION_SHORT_MS`).
+- **`StockBadge.vue` en español interno sin iconos:** mostrar exclusivamente texto legible (`text-sm font-bold tabular-nums`) con color contrastado: `Disponible (N)`, `Existencia baja (N)` y `Agotado` (sin *"Stock bajo"* ni iconos redundantes).
 
 ---
 

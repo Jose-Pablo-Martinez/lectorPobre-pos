@@ -63,6 +63,8 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(wrapper.find('button[aria-label="Abrir menú de navegación"]').exists()).toBe(false);
     expect(wrapper.find('button[aria-label="Ocultar menú de navegación"]').exists()).toBe(false);
     expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
+    const promosShortcut = wrapper.get('a[aria-label="Promociones"]');
+    expect(promosShortcut.attributes('href')).toBe('/promotions');
 
     const themeButton = wrapper.get('button[aria-label="Cambiar a modo oscuro"]');
     expect(themeButton.attributes('title')).toBe('Cambiar a modo oscuro');
@@ -96,7 +98,8 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(drawer.text()).toContain('Menú');
     expect(drawer.text()).not.toContain('Navegación');
     const drawerLinks = drawer.findAll('nav[aria-label="Menú de secciones"] a');
-    expect(drawerLinks).toHaveLength(6);
+    expect(drawerLinks).toHaveLength(7);
+    expect(drawerLinks.map((link) => link.text())).toContain('Promociones');
     expect(drawerLinks.map((link) => link.text())).toContain('Importar y exportar');
     expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
     const overlay = wrapper.get('div.fixed.inset-0');
@@ -125,7 +128,8 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     wrappers.push(wrapper);
 
     const railLinks = wrapper.findAll('nav[aria-label="Navegación lateral"] a');
-    expect(railLinks).toHaveLength(6);
+    expect(railLinks).toHaveLength(7);
+    expect(railLinks.some((link) => link.attributes('href') === '/promotions')).toBe(true);
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
     expect(wrapper.text()).toContain('Mínimo de piezas: 4');
     expect(wrapper.text()).not.toContain('Stock mínimo:');

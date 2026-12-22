@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { APP_ERROR_CODES, AppError } from '@/core/domain';
-import {
-  APP_ERROR_UI_MESSAGES,
-  UI_VALIDATION_MESSAGES,
-  getUserErrorMessage,
-} from '@/shared/utils/errorMessages';
+import { APP_ERROR_UI_MESSAGES, getUserErrorMessage } from '@/shared/utils/errorMessages';
 import { formatLocalDate, formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatBpsPercent, formatMoney, formatPriceRange } from '@/shared/utils/formatMoney';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 
 describe('Utilidades compartidas de formato MXN, fechas UTC y errores UI', () => {
   it('formatea centavos MXN, tasas bps y rangos de precio de forma consistente', () => {
@@ -55,5 +53,11 @@ describe('Utilidades compartidas de formato MXN, fechas UTC y errores UI', () =>
     expect(UI_VALIDATION_MESSAGES.priorityOutOfRange(9999)).toContain('9999');
     expect(UI_VALIDATION_MESSAGES.bundleNotCheaper('$130.00')).toContain('$130.00 MXN');
     expect(UI_VALIDATION_MESSAGES.fixedExceedsTarget('$65.00')).toContain('$65.00 MXN');
+    expect(TOAST_DURATION_SHORT_MS).toBe(2200);
+    expect(TOAST_MESSAGES.promoCreated).toBe('Promoción creada');
+    expect(TOAST_MESSAGES.promoUpdated).toBe('Promoción actualizada');
+    expect(TOAST_MESSAGES.promoDeleted).toBe('Promoción eliminada');
+    expect(TOAST_MESSAGES.amountCopied).toBe('Monto copiado');
+    expect(TOAST_MESSAGES.clabeCopied).toBe('CLABE copiada');
   });
 });

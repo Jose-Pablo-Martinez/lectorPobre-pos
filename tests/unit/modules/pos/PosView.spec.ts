@@ -24,7 +24,8 @@ function createPosTestRouter() {
     history: createMemoryHistory(),
     routes: [
       { path: '/pos', component: PosView },
-      { path: '/pos/promotions', component: { template: '<div />' } },
+      { path: '/promotions', component: { template: '<div />' } },
+      { path: '/pos/promotions', redirect: '/promotions' },
       { path: '/settings', component: { template: '<div />' } },
     ],
   });
@@ -323,7 +324,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
 
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
@@ -331,6 +332,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
       .find((btn) => btn.text() === '10 %')!
       .trigger('click');
     await wrapper
+      .get('dialog')
       .findAll('button')
       .find((btn) => btn.text() === 'Aplicar descuento')!
       .trigger('click');
@@ -346,7 +348,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     );
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
@@ -359,7 +361,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await flushPromises();
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
@@ -367,6 +369,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
       .find((btn) => btn.text() === '10 %')!
       .trigger('click');
     await wrapper
+      .get('dialog')
       .findAll('button')
       .find((btn) => btn.text() === 'Aplicar descuento')!
       .trigger('click');
@@ -409,7 +412,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     // Probar promoción manual, cancelar hoja y accesos rápidos a Promociones y Ajustes
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
@@ -421,12 +424,12 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
 
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
       .findAll('dialog')
-      .find((dialog) => dialog.text().includes('Descuentos y promociones'))!
+      .find((dialog) => dialog.text().includes('Aplicar descuento'))!
       .findAll('button')
       .find((btn) => btn.text() === 'Cancelar')!
       .trigger('click');
@@ -434,7 +437,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
 
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Descuento o promoción'))!
+      .find((btn) => btn.text().includes('Aplicar descuento'))!
       .trigger('click');
     await flushPromises();
     await wrapper
