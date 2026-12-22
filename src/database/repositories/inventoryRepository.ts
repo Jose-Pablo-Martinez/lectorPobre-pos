@@ -90,7 +90,7 @@ export function createInventoryRepository(db: IDatabaseAdapter, clock: IClock) {
     limit = 100,
   ): Promise<readonly InventoryMovement[]> {
     const rows = await db.query<InventoryMovementDbRow>(
-      'SELECT * FROM inventory_movements WHERE variant_id = ? ORDER BY created_at DESC LIMIT ?',
+      'SELECT * FROM inventory_movements WHERE variant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
       [variantId, limit],
     );
     return rows.map(mapInventoryMovementRow);

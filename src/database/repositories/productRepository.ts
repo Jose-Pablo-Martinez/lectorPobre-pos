@@ -42,6 +42,21 @@ export type {
   VariantAttributeInput,
 } from './catalogTypes';
 
+async function readHydratedVariant(
+  db: IDatabaseAdapter,
+  variantId: string,
+): Promise<ProductVariant> {
+  const rows = await db.query<ProductVariantDbRow>(
+    'SELECT * FROM product_variants WHERE id = ?',
+    [variantId],
+  );
+  const attrs = await db.query<VariantAttributeDbRow>(
+    'SELECT variant_id, attr_name, attr_value FROM variant_attributes WHERE variant_id = ?',
+    [variantId],
+  );
+  return mapProductVariantRow(rows[0]!, attrs.map(mapVariantAttributeRow));
+}
+
 function buildInitialVariants(input: CreateProductInput): readonly CreateProductVariantInput[] {
   if (input.variants && input.variants.length > 0) {
     return input.variants;
@@ -210,21 +225,35 @@ export function createProductRepository(db: IDatabaseAdapter, clock: IClock) {
       }
     });
 
-    const rows = await db.query<ProductVariantDbRow>(
-      'SELECT * FROM product_variants WHERE id = ?',
-      [variantId],
-    );
-    const attrs = await db.query<VariantAttributeDbRow>(
-      'SELECT variant_id, attr_name, attr_value FROM variant_attributes WHERE variant_id = ?',
-      [variantId],
-    );
-    return mapProductVariantRow(rows[0]!, attrs.map(mapVariantAttributeRow));
+    return readHydratedVariant(db, variantId);
+  }
+
+  async function addVariant(
+    productId: string,
+    input: CreateProductVariantInput,
+  ): Promise<ProductVariant> {
+    const nowIso = clock.nowIso();
+    const variantId = await db.runTransaction(async (tx) => {
+      const existing = await tx.query<{ readonly id: string }>(
+        'SELECT id FROM products WHERE id = ?',
+        [productId],
+      );
+      if (!existing[0]) {
+        throw new AppError('PRODUCT_NOT_FOUND', `No existe el producto "${productId}".`);
+      }
+      const createdId = await insertProductVariantRow(tx, productId, input, nowIso);
+      await tx.execute('UPDATE products SET updated_at = ? WHERE id = ?', [nowIso, productId]);
+      return createdId;
+    });
+
+    return readHydratedVariant(db, variantId);
   }
 
   return {
     ...taxonomy,
     createProduct,
     updateProduct,
+    addVariant,
     updateVariant,
     getProductById,
     listProductsWithVariants,
