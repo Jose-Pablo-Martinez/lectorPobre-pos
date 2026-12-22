@@ -18,7 +18,11 @@ Esta skill estandariza el diseño, comportamiento, contraste y redacción de tod
 
 ## 1. Jerarquía Oficial de 6 Variantes (`TouchButton.vue`)
 
-Todos los botones de acción deben utilizar `<TouchButton>` (`src/shared/components/TouchButton.vue`) con el tamaño mínimo táctil de `48×48 px` (`min-h-touch min-w-touch`; `56 px` `min-h-cta` en `cta`).
+Todos los botones de acción deben utilizar `<TouchButton>` (`src/shared/components/TouchButton.vue`) con el tamaño mínimo táctil de `48×48 px` (`min-h-touch min-w-touch`; `56 px` `min-h-cta` en `cta`). Para botones de solo icono (`Trash2` en filas, tarjetas o descuentos), usar **siempre** `<TouchButton variant="danger-subtle" icon-only>` (`px-0 py-0`, `48×48 px`) — **prohibido** duplicar clases crudas de `<button>` o bajar a `32×32 px`.
+
+- **Botones cortos en tarjetas estrechas (`360 px`):** usar texto conciso (`"Mostrar datos"` + icono `QrCode`, nunca `"Mostrar datos / QR"`) con `shrink-0 whitespace-nowrap` para evitar saltos en dos líneas.
+- **Estado seleccionado unificado en toggles/chips/pestañas:** `border-2 border-brand-primary bg-brand-primary/15 font-bold text-ink` (evitando mezclar bordes de `1 px` con `2 px`).
+- **Botones utilitarios del encabezado (`AppShellLayout.vue`):** igualar `Menu` (horizontal/tableta) y conmutador de tema (`Sun`/`Moon`) con `border-[1.5px] border-neopop-outline shadow-hard-sm`.
 
 | Variante | Estilo Visual | Contraste Verificado (WCAG AA `>= 4.5:1`) | Uso Permitido |
 |---|---|---|---|
@@ -67,7 +71,8 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
 
 - **No duplicar icono + texto redundante** en acciones destructivas amplias: usar solo texto `"Eliminar"` o `"Vaciar ticket"` en cabeceras/pies de panel.
 - **Solo icono con `aria-label` explícito** en filas compactas repetitivas (ej. `Trash2` en listas de tickets o renglones).
-- **`CloseButton` (`X`)** significa **siempre y únicamente** *cerrar panel/diálogo/notificación*; nunca se usa para borrar datos.
+- **`CloseButton` (`X`)** significa **siempre y únicamente** *cerrar panel/diálogo/notificación/limpiar búsqueda* (`<CloseButton label="Limpiar búsqueda" icon-size="sm" />`); nunca se usa para borrar datos.
+- **Cero doble tacha (`×`) en buscadores (`input[type="search"]`):** suprimir siempre los pseudoelementos nativos `::-webkit-search-cancel-button` / `::-webkit-search-decoration` en `src/assets/css/main.css` y renderizar únicamente `<CloseButton>` para evitar la duplicación con el icono nativo azul de Android WebView / Chromium.
 - **Cero emojis Unicode** en botones, badges o toasts: exclusivamente iconos de `@lucide/vue`.
 
 ---
@@ -88,9 +93,10 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
 - **Toasts in-app discretos y semánticos (`2200`–`2400 ms`):** ubicar `ToastRegion` en la **zona superior** (`top-[calc(0.625rem+var(--app-safe-top))]`, `z-[60]`), compacto (`w-auto max-w-[min(21rem,calc(100vw-2rem))]`), con **tinte semántico opaco** (`bg-toast-ok` verde éxito, `bg-toast-danger` rojo error, `bg-toast-warn` ámbar, `bg-toast-info` azul) y ajuste de línea (`break-words`, cero `truncate`).
 - **Separación de catálogos de mensajes (`src/shared/utils/`):**
   - `errorMessages.ts`: los 19 códigos de dominio `AppErrorCode` y `getUserErrorMessage()`.
-  - `validationMessages.ts`: mensajes de validación inline de formularios (auto-ocultados tras `4.5 s` o al editar).
-  - `toastMessages.ts`: confirmaciones operativas breves in-app (`TOAST_MESSAGES`, `TOAST_DURATION_SHORT_MS`).
-- **`StockBadge.vue` en español interno sin iconos:** mostrar exclusivamente texto legible (`text-sm font-bold tabular-nums`) con color contrastado: `Disponible (N)`, `Existencia baja (N)` y `Agotado` (sin *"Stock bajo"* ni iconos redundantes).
+  - `validationMessages.ts`: mensajes de validación inline específicos por campo (auto-ocultados tras `4.5 s` o al editar; si faltan múltiples campos obligatorios, listarlos juntos y resaltar cada control con `border-2 border-status-danger` + `aria-invalid="true"`).
+  - `toastMessages.ts`: confirmaciones operativas breves in-app (`TOAST_MESSAGES`, `TOAST_DURATION_SHORT_MS`) para toda acción significativa (ticket vaciado, artículo quitado, descuento/promo/cortesía aplicada o quitada, promoción activada/desactivada, PDF generado, fallo al copiar, objetivo de combo agregado/quitado).
+- **`StockBadge.vue` en español interno sin iconos:** mostrar exclusivamente texto legible (`text-sm font-bold tabular-nums`) con color contrastado: **`N disponibles`** / **`1 disponible`** (verde en `available`, ámbar en `low_stock`) y **`Agotado`** (rojo).
+- **Plantilla legal de comprobantes PDF (`pdfPrimitives.ts`, `ticketPdfBuilder.ts`):** encabezado **`"Lector Pobre - Taller de Arte"`**, pie **`"Comprobante informativo sin efectos fiscales"`** y leyenda final no-CFDI en tickets (`"Este comprobante se emite únicamente como referencia y no constituye una factura electrónica (CFDI) conforme al Código Fiscal de la Federación."`).
 
 ---
 
@@ -98,7 +104,9 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
 
 Para mantener coherencia visual entre Android, tabletas XPPen y Web (Subfases `3.8`–`3.12`):
 
-- **`TouchSelect.vue`** en lugar de `<select>` nativo: botón disparador `>= 48 px` que abre diálogo centrado (`BottomSheet placement="center" max-width="sm"`) con opciones táctiles, marca activa y filtro interno cuando hay `> 8` elementos.
+- **`TouchSelect.vue`** en lugar de `<select>` nativo: botón disparador `>= 48 px` que abre diálogo centrado (`BottomSheet placement="center" max-width="sm"`) con opciones táctiles, marca activa, prop `invalid`, `searchText` enriquecido (SKU, keywords, atributos) y **búsqueda difusa (`textNormalizer.ts`)** siempre activa en selectores de entidades (`:searchable="true"`).
+- **Bloqueo de scroll de fondo (`useBodyScrollLock.ts`):** todo `BottomSheet` y `AppNavDrawer` debe bloquear `html`/`body` con conteo de referencias y `flush: 'sync'` para evitar fuga de scroll en overlays y modales anidados.
+- **Copy claro de alcance en promociones:** usar **`"Todo el ticket"`** (nunca `"Todo el catálogo"`) para el alcance `all`, y **no** ofrecer alcance global en **`Paquete precio fijo`** (`bundle_price`).
 - **`TouchSwitch.vue`** en lugar de `<input type="checkbox">` plano: basado en `<input type="checkbox" class="sr-only peer" />` (`Web:S6819` limpio), fila táctil completa `>= 48 px`, soporte `tone="primary" | "danger"`.
 - **`DateRangePicker.vue`** en lugar de `<input type="date">` nativo: calendario táctil en diálogo centrado con encabezados de 2 letras (`Lu Ma Mi Ju Vi Sá Do`), día de hoy destacado, días pasados deshabilitados por defecto, banda de rango, resumen humano (`"5 días · 21 dic – 25 dic"`) y botón contextual en infinitivo (`"Aplicar 1 día"`, `"Aplicar N días"`, `"Mantener sin límite"`).
 - **`BottomSheet placement="form"`** para formularios y hojas operativas largas: *Bottom Sheet* en celular vertical (`360×800`), *Side Sheet* derecho en celular horizontal (`800×360`) y diálogo centrado en tableta vertical/horizontal (`>= 768×501`) para evitar espacio blanco muerto.
@@ -114,4 +122,7 @@ Para mantener coherencia visual entre Android, tabletas XPPen y Web (Subfases `3
 - [ ] `variant="danger"` sólido aparece únicamente en la confirmación final dentro de `ConfirmModal`.
 - [ ] Cero imperativos/tuteo en toda la vista; acciones/preguntas en infinitivo y ayudas/errores impersonales.
 - [ ] `ConfirmModal` sin mensaje de relleno cuando el borrador está vacío.
+- [ ] Buscadores `input[type="search"]` usan `<CloseButton>` sin doble `×` nativa en Android WebView.
+- [ ] Botones `Trash2` usan `<TouchButton variant="danger-subtle" icon-only>` (`48×48 px`) y botones cortos en tarjetas llevan `whitespace-nowrap`.
+- [ ] Modales y viñetas bloquean scroll de fondo (`useBodyScrollLock`) y validan señalando cada campo faltante/inválido con `border-status-danger` + `aria-invalid`.
 - [ ] Límites de texto en inputs cortos acompañados de contador `tabular-nums` responsivo (`ej. 0 / 24`).

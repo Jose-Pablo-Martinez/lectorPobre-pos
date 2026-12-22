@@ -45,7 +45,7 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 
 | Clase / Dispositivo | Regla Ancho / Alto (`useViewportLayout`) | Patrón de Layout Obligatorio | Ergonomía Clave |
 |---|---|---|---|
-| **Compact Portrait — Smartphone Vertical** | `width < 768 && height > 500` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo + ticket/formularios en **Bottom Sheet** con manija de arrastre (`>= 80 px` cierra) y `CloseButton` (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** navegación principal, selector compacto multi-ticket y CTA `"Cobrar $XX.XX"` siempre al alcance; prohibido tira horizontal de pestañas que corte etiquetas en `360 px`. |
+| **Compact Portrait — Smartphone Vertical** | `width < 768 && height > 500` (base `360×800 px`, **P1**) | Columna única + **Bottom Tab Bar** fija abajo (**4 accesos fijos**: `Ventas`, `Catálogo`, `Promos`, `Sesiones` + **5.º botón `Menú`** que abre `AppNavDrawer` con los 7 módulos) + ticket/formularios en **Bottom Sheet** con manija de arrastre (`>= 80 px` cierra) y `CloseButton` (`0` scroll horizontal). | **Zona del Pulgar (40 % inferior):** prohibido colocar iconos de módulo sueltos en el encabezado o tiras horizontales de pestañas que corten etiquetas en `360 px`; resaltar `Menú` cuando esté abierto o al visitar un módulo secundario (`/partners`, `/csv-sync`, `/settings`). |
 | **Compact Height — Smartphone Horizontal** | `height <= 500` (base `800×360 px`, **P1**) | Header delgado + **`AppNavDrawer`** izquierdo (`Menu`) + **Side Sheet derecho** (`h-dvh`, `max-w-[min(420px,88vw)]`) para ticket/modales. | **PROHIBIDO** usar `md:` de Tailwind a ciegas en modales/sheets (ignora la altura); aprovechar todo el alto vertical disponible sin doble tarjeta anidada. |
 | **Medium Portrait — Tableta Vertical** | `768 <= width < 1024 && height > 500` (ej. `768×1024 px`, **P1**) | **Navigation Rail** lateral animado (`pos-rail`) + **1 columna amplia** de contenido/catálogo + **Side Sheet derecho** para ticket activo. | Evita aplastar un *Split View* estrecho en `672 px` útiles; cómodo con dedo y lápiz óptico (*stylus*). |
 | **Expanded Landscape — Tableta Horizontal / PC** | `width >= 1024 && height > 500` (ej. `1024×768`, `1376×1032`, **P1/P2**) | **Navigation Rail** lateral animado (`pos-rail`) + **Master-Detail / Split View** cómodo + contenedor `max-w-[1600px]` (`2xl:grid-cols-4` en catálogo). | Contexto permanente del total sin cambiar de vista; aprovechamiento completo de tabletas grandes y futuros monitores PC (Fase 2). |
@@ -117,10 +117,11 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 ## 6. Accesibilidad WAI-ARIA APG + WCAG 2.2 AA (`RC-02`)
 
 - **Grupos de opciones (`radiogroup` APG):** usar `role="radiogroup"` + `aria-labelledby` (ID estable con `useId()` de Vue 3.5), `role="radio"` + `aria-checked` y navegación con flechas + *roving tabindex* en selectores de variantes y métodos de pago.
-- **Modales y Bottom Sheets (`dialog` APG):** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, mover foco al abrir, **focus trap** (`Tab` / `Shift+Tab`), cierre con `Escape` y restauración exacta del foco al disparador original. En *Bottom Sheets* arrastrables, incluir siempre botón de cierre o alternativa de toque simple (**WCAG 2.2 `2.5.7 Dragging Movements`**).
+- **Modales y Bottom Sheets (`dialog` APG):** `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, mover foco al abrir, **focus trap** (`Tab` / `Shift+Tab`, respetando solo el `<dialog>` superior cuando hay modales anidados), **bloqueo de scroll de fondo (`useBodyScrollLock` con conteo de referencias)**, cierre con `Escape` y restauración exacta del foco al disparador original. En *Bottom Sheets* arrastrables, incluir siempre botón de cierre o alternativa de toque simple (**WCAG 2.2 `2.5.7 Dragging Movements`**).
 - **Feedback dinámico (`aria-live`):** cambios de total del ticket, alertas de stock insuficiente/límite y confirmación de venta deben anunciarse mediante `aria-live="polite"` (`role="status"` / `role="alert"`).
 - **Foco visible no obstruido (`2.4.11`):** aplicar `scroll-margin-top` / `scroll-margin-bottom` para que banners sticky o la *Bottom Tab Bar* jamás tapen el elemento enfocado.
-- **Indicador de existencias (`StockBadge.vue`):** sin iconos redundantes para priorizar lectura rápida con tipografía `text-sm font-bold tabular-nums` y terminología interna en español (`Disponible (N)`, `Existencia baja (N)`, `Agotado`).
+- **Indicador de existencias (`StockBadge.vue`):** sin iconos redundantes para priorizar lectura rápida con tipografía `text-sm font-bold tabular-nums` y terminología interna en español (`N disponibles`, `1 disponible`, `Agotado`).
+- **Buscadores sin doble `×`:** ocultar `::-webkit-search-cancel-button` nativo en `main.css` y usar siempre `<CloseButton label="Limpiar búsqueda" icon-size="sm" />`.
 
 ---
 
@@ -129,7 +130,7 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 - **Vue 3.5 nativo:** *Reactive Props Destructure* directo en `defineProps<Props>()` (nunca asignar `defineProps()` a variable intermedia), `defineModel()`, `useTemplateRef()` y `useId()`; **prohibido `v-html` (`RNF-05`)**.
 - **HTML semántico nativo (`S6819`):** usar `<button>`, `<nav>`, `<main>`, `<fieldset>`/`<legend>`, `<article>` en lugar de `<div>`/`<span>` clickables.
 - **Orden de clases Tailwind:** `Layout → Tamaño → Espaciado → Tipografía → Visual → Interacción → Responsivo → Estados`.
-- **Anti-duplicación (`< 1 %` CPD SonarCloud):** si un bloque o combinación de clases Tailwind aparece en **`>= 3` lugares**, extraerlo a `src/shared/components/`.
+- **Anti-duplicación y anti-God-file (`< 1 %` CPD SonarCloud):** si un bloque o combinación de clases Tailwind aparece en **`>= 3` lugares**, extraerlo a `src/shared/components/`. Evitar archivos `utils`/helpers `> 300` líneas dividiendo por responsabilidad cohesiva (presentación, construcción de payload, validación) y manteniendo complejidad cognitiva `<= 15`.
 
 ---
 
