@@ -335,6 +335,7 @@ export const useTicketsStore = defineStore('tickets', () => {
         notes: notes ?? null,
       });
       await emitTicketHaptic('medium');
+      showToast(TOAST_MESSAGES.saleConfirmed, 'success', TOAST_DURATION_SHORT_MS);
       await reloadDrafts(await resolveRemainingOrReplacementDraftId(activeSessionId.value));
       return confirmed;
     } catch (error) {

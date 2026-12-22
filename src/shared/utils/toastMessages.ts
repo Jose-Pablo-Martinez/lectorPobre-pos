@@ -24,6 +24,7 @@ export const TOAST_MESSAGES = {
   promoApplied: 'Promoción aplicada',
   courtesyApplied: 'Cortesía aplicada',
   discountRemoved: 'Descuento quitado',
+  saleConfirmed: 'Venta registrada',
   pdfShared: 'Comprobante PDF generado',
   comboTargetAdded: 'Objetivo agregado',
   comboTargetRemoved: 'Objetivo quitado',

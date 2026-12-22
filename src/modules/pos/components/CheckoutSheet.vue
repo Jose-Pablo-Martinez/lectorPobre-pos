@@ -19,6 +19,7 @@ import {
 import { formatPlainMxnAmount, validateSplitPayments } from '@/core/services/money';
 import { getAppServices, hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import HoldConfirmButton from '@/shared/components/HoldConfirmButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
@@ -362,16 +363,15 @@ function handleGoSettings(): void {
           Compartir ticket PDF
         </TouchButton>
       </div>
-      <TouchButton
+      <HoldConfirmButton
         v-else
-        variant="cta"
         full-width
         :disabled="!canConfirm"
         :loading="busy"
-        @click="handleConfirm"
+        @confirm="handleConfirm"
       >
         Confirmar venta · {{ formatMoney(grossTotalCents) }}
-      </TouchButton>
+      </HoldConfirmButton>
     </template>
 
     <TransferPaymentInfoModal
