@@ -5,7 +5,13 @@
  * @satisfies RF-32, RF-33
  */
 import { AppError } from '../domain';
-import type { PromoTargetType, PromoType, Promotion, PromotionTarget } from '../domain';
+import type {
+  PromoScopeType,
+  PromoTargetType,
+  PromoType,
+  Promotion,
+  PromotionTarget,
+} from '../domain';
 import { MAX_BPS } from './money';
 
 /** Longitud máxima permitida para `promotions.name`. */
@@ -23,6 +29,14 @@ export const MAX_PROMOTION_QTY = 9_999;
 /** Prioridad máxima permitida para ordenar promociones (`0..9999`). */
 export const MAX_PROMOTION_PRIORITY = 9_999;
 
+const MISSING_TARGET_MESSAGES: Readonly<Record<Exclude<PromoScopeType, 'all'>, string>> = {
+  category: 'Falta seleccionar la categoría objetivo',
+  subcategory: 'Falta seleccionar la subcategoría objetivo',
+  product: 'Falta seleccionar el producto objetivo',
+  variant: 'Falta seleccionar la variante objetivo',
+  combo: 'Falta agregar al menos un objetivo al combo',
+};
+
 function isValidBoundedInt(value: number | null, min: number, max: number): boolean {
   return value !== null && Number.isSafeInteger(value) && value >= min && value <= max;
 }
@@ -32,31 +46,51 @@ function isValidPositiveBps(value: number | null): boolean {
 }
 
 function validateBundlePriceParams(promo: Promotion): void {
-  if (
-    !isValidBoundedInt(promo.minQty, 1, MAX_PROMOTION_QTY) ||
-    !isValidBoundedInt(promo.bundlePriceCents, 0, MAX_PROMOTION_AMOUNT_CENTS)
-  ) {
+  if (promo.minQty === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Cantidad (N)');
+  }
+  if (!isValidBoundedInt(promo.minQty, 1, MAX_PROMOTION_QTY)) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'El paquete requiere una cantidad válida (1 a 9,999) y un precio de paquete válido',
+      'La Cantidad (N) debe ser un entero entre 1 y 9,999',
+    );
+  }
+  if (promo.bundlePriceCents === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Precio paquete ($ MXN)');
+  }
+  if (!isValidBoundedInt(promo.bundlePriceCents, 0, MAX_PROMOTION_AMOUNT_CENTS)) {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      'El Precio paquete ($ MXN) excede el límite permitido',
     );
   }
 }
 
 function validateBuyXGetYParams(promo: Promotion): void {
-  const valid =
-    isValidBoundedInt(promo.buyQty, 1, MAX_PROMOTION_QTY) &&
-    isValidBoundedInt(promo.payQty, 1, MAX_PROMOTION_QTY) &&
-    (promo.payQty as number) < (promo.buyQty as number);
-  if (!valid) {
+  if (promo.buyQty === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Lleva (X)');
+  }
+  if (promo.payQty === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Paga (Y)');
+  }
+  if (!isValidBoundedInt(promo.buyQty, 1, MAX_PROMOTION_QTY)) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Lleva (X) debe ser un entero entre 1 y 9,999');
+  }
+  if (!isValidBoundedInt(promo.payQty, 1, MAX_PROMOTION_QTY)) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Paga (Y) debe ser un entero entre 1 y 9,999');
+  }
+  if (promo.payQty >= promo.buyQty) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
-      'En Compra X paga Y la cantidad a pagar debe ser menor que la cantidad llevada',
+      'En Compra X paga Y la cantidad a pagar (Y) debe ser menor que la cantidad llevada (X)',
     );
   }
 }
 
 function validatePercentOffParams(promo: Promotion): void {
+  if (promo.discountBps === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Porcentaje (%)');
+  }
   if (!isValidPositiveBps(promo.discountBps)) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
@@ -66,13 +100,16 @@ function validatePercentOffParams(promo: Promotion): void {
 }
 
 function validateFixedAmountParams(promo: Promotion): void {
+  if (promo.discountCents === null) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Descuento ($ MXN)');
+  }
   if (!isValidBoundedInt(promo.discountCents, 1, MAX_PROMOTION_AMOUNT_CENTS)) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
       'El descuento fijo debe ser mayor a $0.00 MXN y no exceder el límite permitido',
     );
   }
-  if (promo.minSubtotalCents > 0 && (promo.discountCents as number) > promo.minSubtotalCents) {
+  if (promo.minSubtotalCents > 0 && promo.discountCents > promo.minSubtotalCents) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
       'El descuento fijo no puede superar el subtotal mínimo',
@@ -81,12 +118,18 @@ function validateFixedAmountParams(promo: Promotion): void {
 }
 
 function validateComboParams(promo: Promotion): void {
+  if (promo.scopeType !== 'combo') {
+    throw new AppError(
+      'INVALID_PROMOTION_RULE',
+      'Las promociones de tipo combo deben usar alcance combo',
+    );
+  }
   const hasComboBenefit =
     isValidBoundedInt(promo.bundlePriceCents, 0, MAX_PROMOTION_AMOUNT_CENTS) ||
     isValidBoundedInt(promo.discountCents, 1, MAX_PROMOTION_AMOUNT_CENTS) ||
     isValidPositiveBps(promo.discountBps);
-  if (promo.scopeType !== 'combo' || !hasComboBenefit) {
-    throw new AppError('INVALID_PROMOTION_RULE', 'El combo requiere un precio o descuento válido');
+  if (!hasComboBenefit) {
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Precio combo ($ MXN)');
   }
 }
 
@@ -142,7 +185,7 @@ function validatePromoDates(startsAt: string | null, endsAt: string | null): voi
 function validatePromoMetadata(promo: Promotion): void {
   const trimmedName = promo.name.trim();
   if (trimmedName.length === 0) {
-    throw new AppError('INVALID_PROMOTION_RULE', 'El nombre de la promoción es obligatorio');
+    throw new AppError('INVALID_PROMOTION_RULE', 'Falta capturar Nombre');
   }
   if (trimmedName.length > MAX_PROMOTION_NAME_LENGTH) {
     throw new AppError(
@@ -150,7 +193,10 @@ function validatePromoMetadata(promo: Promotion): void {
       `El nombre de la promoción no puede superar ${MAX_PROMOTION_NAME_LENGTH} caracteres`,
     );
   }
-  if (promo.description !== null && promo.description.trim().length > MAX_PROMOTION_DESCRIPTION_LENGTH) {
+  if (
+    promo.description !== null &&
+    promo.description.trim().length > MAX_PROMOTION_DESCRIPTION_LENGTH
+  ) {
     throw new AppError(
       'INVALID_PROMOTION_RULE',
       `La descripción no puede superar ${MAX_PROMOTION_DESCRIPTION_LENGTH} caracteres`,
@@ -181,10 +227,7 @@ export function validatePromotionRule(promo: Promotion, targets: readonly Promot
   PROMO_PARAM_VALIDATORS[promo.promoType](promo);
 
   if (promo.scopeType !== 'all' && targets.length === 0) {
-    throw new AppError(
-      'INVALID_PROMOTION_RULE',
-      'Las promociones acotadas o combos requieren al menos un objetivo',
-    );
+    throw new AppError('INVALID_PROMOTION_RULE', MISSING_TARGET_MESSAGES[promo.scopeType]);
   }
   for (const target of targets) {
     validateTargetRow(target);
