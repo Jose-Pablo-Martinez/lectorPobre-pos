@@ -11,6 +11,7 @@ import type { SavePromotionInput } from '@/database/repositories/promotionReposi
 import { getAppServices } from '@/platform/appServices';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 
 export const usePromotionsStore = defineStore('promotions', () => {
   const promotions = shallowRef<readonly PromotionWithTargets[]>([]);
@@ -47,7 +48,11 @@ export const usePromotionsStore = defineStore('promotions', () => {
         : await repos.promotions.createPromotion(input);
       promotions.value = await repos.promotions.listPromotions(false);
       loaded.value = true;
-      showToast(input.id ? 'Promoción actualizada' : 'Promoción creada', 'success', 2200);
+      showToast(
+        input.id ? TOAST_MESSAGES.promoUpdated : TOAST_MESSAGES.promoCreated,
+        'success',
+        TOAST_DURATION_SHORT_MS,
+      );
       return saved;
     } catch (error) {
       const message = getUserErrorMessage(error);
@@ -94,7 +99,7 @@ export const usePromotionsStore = defineStore('promotions', () => {
       const { repos } = getAppServices();
       await repos.promotions.deletePromotion(promotionId);
       promotions.value = await repos.promotions.listPromotions(false);
-      showToast('Promoción eliminada', 'success', 2200);
+      showToast(TOAST_MESSAGES.promoDeleted, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       showToast(getUserErrorMessage(error), 'error');

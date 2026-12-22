@@ -6,7 +6,7 @@
  * y `placement="form"` (cero controles nativos genéricos).
  * @satisfies RF-32, RC-01, RC-02, RNF-06
  */
-import { computed, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import {
   PROMO_SCOPE_TYPES,
   PROMO_TYPES,
@@ -69,20 +69,57 @@ const typeId = useId();
 const scopeId = useId();
 const targetIdInput = useId();
 const LOW_REMAINING_NAME_CHARS = 10;
+const VALIDATION_ERROR_TIMEOUT_MS = 4500;
 const errorMsg = ref<string | null>(null);
 const draft = ref<PromotionFormDraft>(createPromotionFormDraft(null));
 const remainingNameChars = computed(() => MAX_PROMOTION_NAME_LENGTH - draft.value.name.length);
+let errorTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearErrorTimer(): void {
+  if (errorTimer !== null) {
+    clearTimeout(errorTimer);
+    errorTimer = null;
+  }
+}
+
+function showValidationError(message: string): void {
+  clearErrorTimer();
+  errorMsg.value = message;
+  errorTimer = setTimeout(() => {
+    errorMsg.value = null;
+    errorTimer = null;
+  }, VALIDATION_ERROR_TIMEOUT_MS);
+}
 
 watch(
   () => [open, editingPromotion] as const,
   ([isOpen, promo]) => {
     if (isOpen) {
       draft.value = createPromotionFormDraft(promo);
+      clearErrorTimer();
+      errorMsg.value = null;
+    } else {
+      clearErrorTimer();
       errorMsg.value = null;
     }
   },
   { immediate: true },
 );
+
+watch(
+  draft,
+  () => {
+    if (errorMsg.value !== null) {
+      clearErrorTimer();
+      errorMsg.value = null;
+    }
+  },
+  { deep: true },
+);
+
+onBeforeUnmount(() => {
+  clearErrorTimer();
+});
 
 const promoTypeOptions = computed<readonly TouchSelectOption[]>(() =>
   PROMO_TYPES.map((type) => ({
@@ -157,11 +194,12 @@ function handleRangeUpdate(range: DateRangeValue): void {
 }
 
 function handleSubmit(): void {
+  clearErrorTimer();
   errorMsg.value = null;
   try {
     emit('save', validateAndBuildPromotionInput(draft.value, products));
   } catch (error) {
-    errorMsg.value = getUserErrorMessage(error);
+    showValidationError(getUserErrorMessage(error));
   }
 }
 </script>

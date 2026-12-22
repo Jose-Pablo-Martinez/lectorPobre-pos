@@ -141,7 +141,7 @@ function submitCourtesy(): void {
 <template>
   <BottomSheet
     :open="open"
-    title="Descuentos y promociones"
+    title="Aplicar descuento"
     placement="form"
     max-width="xl"
     @close="emit('close')"

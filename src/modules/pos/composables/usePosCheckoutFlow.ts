@@ -111,7 +111,7 @@ export function usePosCheckoutFlow({
 
   async function navigateToPromosAdmin(): Promise<void> {
     discountSheetOpen.value = false;
-    await router.push('/pos/promotions');
+    await router.push('/promotions');
   }
 
   async function navigateToSettings(): Promise<void> {

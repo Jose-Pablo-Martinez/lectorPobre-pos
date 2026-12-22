@@ -25,7 +25,7 @@ import type {
   PromotionTargetInput,
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
-import { UI_VALIDATION_MESSAGES } from '@/shared/utils/errorMessages';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
 
 /** Opción seleccionable de categoría, subcategoría, producto o variante para reglas promocionales. */

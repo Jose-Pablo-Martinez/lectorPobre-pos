@@ -13,6 +13,7 @@ import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { formatClabeGrouped } from '../utils/checkoutHelpers';
 
 interface Props {
@@ -44,7 +45,7 @@ async function copyClabe(): Promise<void> {
   }
   const copied = await getAppServices().feedback.copyText(transferInfo.clabe.trim());
   if (copied) {
-    showToast('CLABE copiada', 'success', 2200);
+    showToast(TOAST_MESSAGES.clabeCopied, 'success', TOAST_DURATION_SHORT_MS);
   }
 }
 </script>

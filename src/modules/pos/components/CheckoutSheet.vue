@@ -22,6 +22,7 @@ import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import {
   PAYMENT_METHOD_LABELS,
   buildActivePaymentLegs,
@@ -189,7 +190,7 @@ async function copyTerminalAmount(): Promise<void> {
     formatPlainMxnAmount(terminalDueCents.value),
   );
   if (copied) {
-    showToast('Monto copiado', 'success', 2200);
+    showToast(TOAST_MESSAGES.amountCopied, 'success', TOAST_DURATION_SHORT_MS);
   }
 }
 
