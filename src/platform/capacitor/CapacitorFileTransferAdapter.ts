@@ -34,6 +34,7 @@ export interface FileTransferFilesystemFacade {
   }): Promise<{ uri: string }>;
   getUri(options: { path: string; directory: Directory }): Promise<{ uri: string }>;
   stat(options: { path: string; directory: Directory }): Promise<{ size: number }>;
+  deleteFile?(options: { path: string; directory?: Directory }): Promise<void>;
 }
 
 /** Fachada mínima inyectable de `@capacitor/share`. */
@@ -190,5 +191,17 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     });
     const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
     return uri;
+  }
+
+  public async deleteLocalFile(localPath: string): Promise<void> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0 || !this.filesystem.deleteFile) {
+      return;
+    }
+    try {
+      await this.filesystem.deleteFile({ path: cleanPath });
+    } catch {
+      // Higiene no bloqueante: el archivo puede haber sido eliminado previamente por el sistema.
+    }
   }
 }

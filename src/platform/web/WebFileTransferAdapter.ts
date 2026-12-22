@@ -110,6 +110,19 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
     return dataUrl;
   }
 
+  public deleteLocalFile(localPath: string): Promise<void> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return Promise.resolve();
+    }
+    for (const [key, value] of this.thumbnailCache.entries()) {
+      if (value === cleanPath) {
+        this.thumbnailCache.delete(key);
+      }
+    }
+    return Promise.resolve();
+  }
+
   private async shareOrDownload(fileName: string, blob: Blob, title: string): Promise<void> {
     if (typeof File === 'function' && typeof navigator.share === 'function') {
       const file = new File([blob], fileName, { type: blob.type });
