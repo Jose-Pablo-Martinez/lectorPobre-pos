@@ -21,6 +21,24 @@ export interface DemoSeedOptions {
   readonly force?: boolean;
 }
 
+/** Imagen SVG ficticia de código QR para previsualizar el recuadro blanco en Modo Demo. */
+const DEMO_TRANSFER_QR_DATA_URI =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 21 21" shape-rendering="crispEdges">' +
+      '<rect width="21" height="21" fill="#ffffff"/>' +
+      '<path fill="#18181b" d="' +
+      'M1 1h7v7H1V1zm1 1v5h5V2H2zm1 1h3v3H3V3z' +
+      'M13 1h7v7h-7V1zm1 1v5h5V2h-5zm1 1h3v3h-3V3z' +
+      'M1 13h7v7H1v-7zm1 1v5h5v-5H2zm1 1h3v3H3v-3z' +
+      'M9 2h1v1H9zm2 0h1v2h-1zm-2 2h1v2H9zm1 2h2v1h-2zm-1 2h1v2H9zm2 0h1v1h-1z' +
+      'M1 9h2v1H1zm3 0h2v1H4zm3 0h1v2H7zm-5 2h2v1H2zm3 0h1v1H5z' +
+      'M9 9h2v2H9zm3 0h1v1h-1zm2 0h2v1h-2zm3 0h3v1h-3zm-5 2h3v1h-3zm4 0h2v2h-2z' +
+      'M9 12h1v2H9zm2 1h2v1h-2zm3 0h1v2h-1zm2 1h2v1h-2zm3 0h1v3h-1z' +
+      'M9 15h2v2H9zm3 1h1v1h-1zm2 1h2v1h-2zm-5 2h1v1H9zm2 0h3v1h-3zm4 0h2v1h-2zm3 0h2v1h-2z' +
+      '"/></svg>',
+  );
+
 type DemoSeedRepos = Pick<AppRepositories, 'products' | 'promotions' | 'settings'>;
 
 async function seedCatalog(repos: DemoSeedRepos) {
@@ -287,7 +305,7 @@ export async function seedDemoDatabase(
     bankName: 'Banco Demo Taller',
     clabe: '012345678901234567',
     beneficiary: 'Lector Pobre Estudio (Demo)',
-    qrLocalPath: '',
+    qrLocalPath: DEMO_TRANSFER_QR_DATA_URI,
   });
 
   return {
