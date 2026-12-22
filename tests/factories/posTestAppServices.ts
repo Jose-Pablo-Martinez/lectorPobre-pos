@@ -38,6 +38,7 @@ export interface PosTestContext {
   readonly haptics: HapticImpact[];
   readonly copiedTexts: string[];
   readonly sharedBinaries: SharedBinaryRecord[];
+  readonly deletedLocalFiles: string[];
   readonly cleanup: () => Promise<void>;
 }
 
@@ -45,6 +46,7 @@ function createFakeExternalPorts(
   haptics: HapticImpact[],
   copiedTexts: string[],
   sharedBinaries: SharedBinaryRecord[],
+  deletedLocalFiles: string[],
 ) {
   const resolveVoid = (): Promise<void> => Promise.resolve();
   const resolveNull = (): Promise<null> => Promise.resolve(null);
@@ -82,6 +84,10 @@ function createFakeExternalPorts(
     },
     shareExistingFile: resolveVoid,
     cacheThumbnail: resolveNull,
+    deleteLocalFile: (localPath: string) => {
+      deletedLocalFiles.push(localPath);
+      return Promise.resolve();
+    },
   };
   const appLifecycle: IAppLifecycleAdapter = {
     onBackButton: () => Promise.resolve(() => undefined),
@@ -102,6 +108,7 @@ export async function setupPosTestServices(options?: {
   const haptics: HapticImpact[] = [];
   const copiedTexts: string[] = [];
   const sharedBinaries: SharedBinaryRecord[] = [];
+  const deletedLocalFiles: string[] = [];
   const clock = new FakeClock('2026-12-19T18:00:00.000Z');
   const tempDir = options?.onDisk ? mkdtempSync(join(tmpdir(), 'lp-pos-ui-')) : null;
   const dbPath = tempDir ? join(tempDir, 'pos.db') : ':memory:';
@@ -110,7 +117,11 @@ export async function setupPosTestServices(options?: {
   await runDatabaseMigrations(db);
 
   const services = createAppServicesFromAdapters(
-    { db, clock, ...createFakeExternalPorts(haptics, copiedTexts, sharedBinaries) },
+    {
+      db,
+      clock,
+      ...createFakeExternalPorts(haptics, copiedTexts, sharedBinaries, deletedLocalFiles),
+    },
     { dbMode: 'prod', dbName: 'lectorpobre_prod' },
   );
   setAppServices(services);
@@ -122,6 +133,7 @@ export async function setupPosTestServices(options?: {
     haptics,
     copiedTexts,
     sharedBinaries,
+    deletedLocalFiles,
     cleanup: async () => {
       resetAppServices();
       await db.close();

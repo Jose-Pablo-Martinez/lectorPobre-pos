@@ -1,0 +1,303 @@
+/**
+ * @file InventoryView.spec.ts
+ * @description Prueba integral de `InventoryView.vue` sobre SQLite 3FN real (`setupPosTestServices`
+ * + `seedSamplePosCatalog`): filtros combinados, estado vacío del Periquito, alta/edición,
+ * ajuste + Kardex, pestaña `Entradas` (`ENT-` detalle + PDF) y `StockPdfExportModal` (`RF-39`).
+ * @satisfies RF-01, RF-02, RF-05, RF-06, RF-28, RF-31, RF-39
+ */
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import InventoryView from '@/modules/inventory/views/InventoryView.vue';
+import {
+  type PosTestContext,
+  seedSamplePosCatalog,
+  setupPosTestServices,
+} from '../../../factories/posTestAppServices';
+
+let ctx: PosTestContext;
+
+beforeEach(async () => {
+  setActivePinia(createPinia());
+  ctx = await setupPosTestServices();
+  await seedSamplePosCatalog(ctx.services);
+});
+
+afterEach(async () => {
+  await ctx.cleanup();
+});
+
+describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39', () => {
+  it('filtra por búsqueda difusa, categoría, subcategoría, estado e inactivos y limpia filtros', async () => {
+    const wrapper = mount(InventoryView);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Llavero Dragón Acrílico');
+    expect(wrapper.text()).toContain('Pin Zorro');
+
+    const searchInput = wrapper.find('input[type="search"]');
+    await searchInput.setValue('zzznocoincide');
+    expect(wrapper.text()).toContain(
+      'Lo sentimos, el Periquito no encontró productos con los filtros actuales',
+    );
+    await wrapper.find('button[aria-label="Limpiar búsqueda"]').trigger('click');
+    expect(wrapper.text()).toContain('Pin Zorro');
+
+    // Filtrar por categoría vía TouchSelect y luego chip real de subcategoría
+    const filtersBar = wrapper.findComponent({ name: 'InventoryFiltersBar' });
+    const cat = await ctx.services.repos.products.listCategories();
+    const keychains = cat.find((item) => item.slug === 'llaveros')!;
+    const selects = filtersBar.findAllComponents({ name: 'TouchSelect' });
+    selects[0]?.vm.$emit('update:modelValue', keychains.id);
+    await flushPromises();
+
+    // Pulsar chip real de subcategoría para filtrar y desactivarlo después
+    const dragonChip = filtersBar
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Dragones');
+    await dragonChip?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Llavero Dragón Acrílico');
+    expect(wrapper.text()).not.toContain('Pin Zorro');
+    await dragonChip?.trigger('click');
+    await flushPromises();
+
+    // Cambiar selects de existencias (sobre catálogo no vacío) y luego origen
+    selects[1]?.vm.$emit('update:modelValue', 'out_of_stock');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Llavero Dragón Acrílico');
+    selects[2]?.vm.$emit('update:modelValue', 'web_sync');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Periquito');
+
+    // Limpiar filtros con botón real
+    const clearBtn = filtersBar
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Limpiar filtros');
+    await clearBtn?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Pin Zorro');
+
+    // Cambiar switch real de mostrar inactivos
+    await filtersBar.find('input[type="checkbox"]').setValue(false);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Pin Zorro');
+
+    // Alternar a pestaña Entradas vacía y abrir modal desde estado vacío
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().trim() === 'Entradas')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Sin notas de entrada para mostrar');
+    await wrapper
+      .findAll('button')
+      .filter((btn) => btn.text().includes('Nueva entrada'))
+      .at(-1)
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Cancelar')
+      ?.trigger('click');
+    await flushPromises();
+
+    // Volver a pestaña Catálogo
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().trim() === 'Catálogo')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Pin Zorro');
+  });
+
+  it('crea y edita producto, ajusta existencias, abre Kardex y exporta PDF filtrado RF-39', async () => {
+    const wrapper = mount(InventoryView);
+    await flushPromises();
+
+    // Crear producto nuevo desde UI
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Nuevo producto'))
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper.find('input[placeholder="Ej. Llavero Dragón Acrílico"]').setValue('Print Gato');
+    await wrapper.find('input[placeholder="0.00"]').setValue('140.00');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Print Gato');
+
+    // Editar producto
+    await wrapper.find('button[aria-label="Editar Print Gato"]').trigger('click');
+    await flushPromises();
+    await wrapper.find('input[placeholder="Ej. Llavero Dragón Acrílico"]').setValue('Print Gato Pro');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Print Gato Pro');
+
+    // Ajustar existencias desde tarjeta
+    await wrapper.find('button[aria-label*="Ajustar existencias de Pin Zorro"]').trigger('click');
+    await flushPromises();
+    await wrapper.find('textarea[placeholder*="Reposición"]').setValue('Reposición bazar');
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+
+    // Ver Kardex
+    await wrapper.find('button[aria-label*="Ver historial de Pin Zorro"]').trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Reposición bazar');
+    await wrapper
+      .findAll('button[aria-label="Cerrar"]')
+      .at(-1)
+      ?.trigger('click');
+    await flushPromises();
+
+    // Exportar PDF (RF-39): cancelar primero y luego exportar filtrado con costos incluidos
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Exportar PDF'))
+      ?.trigger('click');
+    await flushPromises();
+    const pdfModal = wrapper.findComponent({ name: 'StockPdfExportModal' });
+    await pdfModal.find('input[type="checkbox"]').setValue(true);
+    await pdfModal.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(ctx.sharedBinaries[0]?.filename).toMatch(/^inventario-stock-/);
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Exportar PDF'))
+      ?.trigger('click');
+    await flushPromises();
+    await pdfModal
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Cancelar')
+      ?.trigger('click');
+    await flushPromises();
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Exportar PDF'))
+      ?.trigger('click');
+    await flushPromises();
+    await pdfModal.find('input[type="radio"][value="filtered"]').setValue(true);
+    await pdfModal.find('input[type="checkbox"]').setValue(true);
+    await pdfModal.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(ctx.sharedBinaries[0]?.filename).toMatch(/^inventario-stock-/);
+
+    // Probar cierre de StockAdjustModal y ProductFormSheet
+    await wrapper.find('button[aria-label*="Ajustar existencias de Pin Zorro"]').trigger('click');
+    await flushPromises();
+    await wrapper.findComponent({ name: 'StockAdjustModal' }).vm.$emit('close');
+    await flushPromises();
+  });
+
+  it('crea nota de entrada ENT-, valida vacía, quita renglón, ve detalle y comparte PDF', async () => {
+    const wrapper = mount(InventoryView);
+    await flushPromises();
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Nueva entrada'))
+      ?.trigger('click');
+    await flushPromises();
+
+    // Validar envío vacío primero
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Registrar entrada'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Falta agregar al menos una pieza');
+
+    // Agregar y quitar artículo
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Pin Zorro'))
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper.find('button[aria-label="Quitar Pin Zorro"]').trigger('click');
+    await flushPromises();
+
+    // Agregar de nuevo dos veces y guardar con notas
+    const pickPin = wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Pin Zorro'));
+    await pickPin?.trigger('click');
+    await pickPin?.trigger('click');
+    await flushPromises();
+    await wrapper.find('textarea[placeholder*="Lote bazar"]').setValue('Entrega taller');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Registrar entrada'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('ENT-');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Compartir PDF'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(ctx.sharedBinaries[0]?.filename).toMatch(/^entrada-ent-/);
+
+    await wrapper
+      .findAll('button')
+      .filter((btn) => btn.text().trim() === 'Cerrar')
+      .at(-1)
+      ?.trigger('click');
+    await flushPromises();
+
+    // Pestaña Entradas: compartir PDF directo, ver detalle, cerrar detalle y filtrar por origen/fechas
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().trim() === 'Entradas')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Entrega taller');
+
+    const notesView = wrapper.findComponent({ name: 'InventoryNotesReportView' });
+    await notesView
+      .findAll('button')
+      .find((btn) => btn.text().includes('Compartir PDF'))
+      ?.trigger('click');
+    await flushPromises();
+
+    await notesView
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Ver detalle')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Pin Zorro');
+
+    await wrapper
+      .findAll('button')
+      .filter((btn) => btn.text().includes('Compartir PDF'))
+      .at(-1)
+      ?.trigger('click');
+    await flushPromises();
+    await notesView
+      .findAll('button')
+      .filter((btn) => btn.text().trim() === 'Cerrar')
+      .at(-1)
+      ?.trigger('click');
+    await flushPromises();
+
+    // Filtrar notas por origen y rango de fechas
+    const sourceSelect = notesView.findComponent({ name: 'TouchSelect' });
+    sourceSelect.vm.$emit('update:modelValue', 'csv_delta');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Sin notas de entrada para mostrar');
+    sourceSelect.vm.$emit('update:modelValue', 'manual');
+    await flushPromises();
+    notesView.findComponent({ name: 'DateRangePicker' }).vm.$emit('update:range', {
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+    });
+    await flushPromises();
+
+    expect(ctx.sharedBinaries.length).toBeGreaterThanOrEqual(3);
+  });
+});

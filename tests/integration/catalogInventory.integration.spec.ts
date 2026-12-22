@@ -102,6 +102,32 @@ describe('Catálogo 3FN, Kardex y Defensa SQLi [IT-DB-07, SEC-03]', () => {
       { variantId: variantBId, attrName: 'Acabado', attrValue: 'Tornasol' },
     ]);
 
+    const addedVariant = await activeCtx.products.addVariant(multi.id, {
+      label: 'Dorado',
+      sku: 'LP-DRG-DOR',
+      stock: 5,
+      priceCents: 12500,
+      costCents: 4000,
+      attributes: [{ attrName: 'Acabado', attrValue: 'Dorado' }],
+    });
+    expect(addedVariant.productId).toBe(multi.id);
+    expect(addedVariant.stock).toBe(5);
+    expect(addedVariant.attributes).toEqual([
+      { variantId: addedVariant.id, attrName: 'Acabado', attrValue: 'Dorado' },
+    ]);
+    const addedKardex = await activeCtx.inventory.listMovementsByVariant(addedVariant.id);
+    expect(addedKardex).toHaveLength(1);
+    expect(addedKardex[0]?.movementType).toBe('initial_load');
+
+    await expectAsyncAppError(
+      () =>
+        activeCtx.products.addVariant('missing-prod', {
+          label: 'Huérfana',
+          priceCents: 1000,
+        }),
+      'PRODUCT_NOT_FOUND',
+    );
+
     // Alta con taxonomía completa, producto inactivo y variante sin stock explícito
     const pinsCat = await activeCtx.products.createCategory({
       id: 'cat-custom-pins',
@@ -143,7 +169,7 @@ describe('Catálogo 3FN, Kardex y Defensa SQLi [IT-DB-07, SEC-03]', () => {
     expect(await activeCtx.products.listProductsWithVariants()).toHaveLength(2);
     expect(await activeCtx.products.listProductsWithVariants(true)).toHaveLength(3);
     expect(await activeCtx.products.getVariantStockAvailability('missing-var')).toBeNull();
-    expect(await activeCtx.products.listVariantStockAvailability()).toHaveLength(4);
+    expect(await activeCtx.products.listVariantStockAvailability()).toHaveLength(5);
 
     const updatedProduct = await activeCtx.products.updateProduct(simple.id, {
       name: 'Sticker Calavera Ed. 2',
