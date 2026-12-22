@@ -46,7 +46,9 @@ async function copyClabe(): Promise<void> {
   const copied = await getAppServices().feedback.copyText(transferInfo.clabe.trim());
   if (copied) {
     showToast(TOAST_MESSAGES.clabeCopied, 'success', TOAST_DURATION_SHORT_MS);
+    return;
   }
+  showToast(TOAST_MESSAGES.copyFailed, 'error');
 }
 </script>
 

@@ -3,7 +3,7 @@
  * @file PromotionFormSheet.vue
  * @description Formulario táctil Neo-Pop para crear o editar reglas promocionales locales
  * (`promotions` + `promotion_targets`) usando `TouchSelect`, `TouchSwitch`, `DateRangePicker`
- * y `placement="form"` (cero controles nativos genéricos).
+ * y validación detallada por campo con resaltado rojo (`RC-01`, `RC-02`).
  * @satisfies RF-32, RC-01, RC-02, RNF-06
  */
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
@@ -27,15 +27,15 @@ import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRa
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
-import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import {
   PROMO_SCOPE_LABELS,
   PROMO_TYPE_LABELS,
   type PromotionFormDraft,
+  type PromotionFormFieldKey,
   type PromotionRuleFieldKey,
   createPromotionFormDraft,
   resolvePromoTargetOptions,
-  validateAndBuildPromotionInput,
+  validatePromotionFormDraft,
 } from '../utils/promotionFormHelpers';
 import PromotionComboTargetsField from './PromotionComboTargetsField.vue';
 import PromotionRuleFields from './PromotionRuleFields.vue';
@@ -71,6 +71,7 @@ const targetIdInput = useId();
 const LOW_REMAINING_NAME_CHARS = 10;
 const VALIDATION_ERROR_TIMEOUT_MS = 4500;
 const errorMsg = ref<string | null>(null);
+const invalidFields = ref<readonly PromotionFormFieldKey[]>([]);
 const draft = ref<PromotionFormDraft>(createPromotionFormDraft(null));
 const remainingNameChars = computed(() => MAX_PROMOTION_NAME_LENGTH - draft.value.name.length);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
@@ -82,13 +83,28 @@ function clearErrorTimer(): void {
   }
 }
 
-function showValidationError(message: string): void {
+function clearValidationState(): void {
+  clearErrorTimer();
+  errorMsg.value = null;
+  invalidFields.value = [];
+}
+
+function showValidationError(
+  message: string,
+  fields: readonly PromotionFormFieldKey[],
+): void {
   clearErrorTimer();
   errorMsg.value = message;
+  invalidFields.value = fields;
   errorTimer = setTimeout(() => {
     errorMsg.value = null;
+    invalidFields.value = [];
     errorTimer = null;
   }, VALIDATION_ERROR_TIMEOUT_MS);
+}
+
+function isInvalid(field: PromotionFormFieldKey): boolean {
+  return invalidFields.value.includes(field);
 }
 
 watch(
@@ -96,12 +112,8 @@ watch(
   ([isOpen, promo]) => {
     if (isOpen) {
       draft.value = createPromotionFormDraft(promo);
-      clearErrorTimer();
-      errorMsg.value = null;
-    } else {
-      clearErrorTimer();
-      errorMsg.value = null;
     }
+    clearValidationState();
   },
   { immediate: true },
 );
@@ -109,9 +121,8 @@ watch(
 watch(
   draft,
   () => {
-    if (errorMsg.value !== null) {
-      clearErrorTimer();
-      errorMsg.value = null;
+    if (errorMsg.value !== null || invalidFields.value.length > 0) {
+      clearValidationState();
     }
   },
   { deep: true },
@@ -145,7 +156,7 @@ const scopeTargetOptions = computed<readonly TouchSelectOption[]>(() =>
   draft.value.scopeType === 'all' || draft.value.scopeType === 'combo'
     ? []
     : resolvePromoTargetOptions(draft.value.scopeType, categories, subcategories, products).map(
-        (option) => ({ value: option.id, label: option.label }),
+        (option) => ({ value: option.id, label: option.label, searchText: option.searchText }),
       ),
 );
 
@@ -194,13 +205,13 @@ function handleRangeUpdate(range: DateRangeValue): void {
 }
 
 function handleSubmit(): void {
-  clearErrorTimer();
-  errorMsg.value = null;
-  try {
-    emit('save', validateAndBuildPromotionInput(draft.value, products));
-  } catch (error) {
-    showValidationError(getUserErrorMessage(error));
+  clearValidationState();
+  const result = validatePromotionFormDraft(draft.value, products);
+  if (!result.ok) {
+    showValidationError(result.message, result.invalidFields);
+    return;
   }
+  emit('save', result.payload);
 }
 </script>
 
@@ -241,8 +252,10 @@ function handleSubmit(): void {
           v-model="draft.name"
           type="text"
           :maxlength="MAX_PROMOTION_NAME_LENGTH"
+          :aria-invalid="isInvalid('name') ? 'true' : undefined"
           placeholder="Ej. 3 stickers por $50"
-          class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted"
+          class="min-h-touch w-full rounded-lg border bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted"
+          :class="isInvalid('name') ? 'border-2 border-status-danger' : 'border-border-subtle'"
         />
       </div>
 
@@ -267,6 +280,7 @@ function handleSubmit(): void {
       <PromotionRuleFields
         :form-id="formId"
         :draft="draft"
+        :invalid-fields="invalidFields"
         @update-field="handleRuleFieldUpdate"
       />
 
@@ -276,6 +290,7 @@ function handleSubmit(): void {
         :categories="categories"
         :subcategories="subcategories"
         :products="products"
+        :invalid="isInvalid('comboTargets')"
         @add="handleAddComboTarget"
         @remove="handleRemoveComboTarget"
       />
@@ -286,6 +301,9 @@ function handleSubmit(): void {
         v-model="draft.targetId"
         :options="scopeTargetOptions"
         :label="`${PROMO_SCOPE_LABELS[draft.scopeType]} objetivo`"
+        :searchable="true"
+        :search-placeholder="`Buscar ${PROMO_SCOPE_LABELS[draft.scopeType].toLowerCase()}...`"
+        :invalid="isInvalid('targetId')"
         placeholder="Seleccionar objetivo"
         empty-message="Sin elementos disponibles en este alcance"
       />
@@ -299,8 +317,10 @@ function handleSubmit(): void {
             type="text"
             inputmode="numeric"
             maxlength="4"
+            :aria-invalid="isInvalid('priority') ? 'true' : undefined"
             placeholder="100"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
+            class="min-h-touch w-full rounded-lg border bg-surface-input px-3 text-sm tabular-nums text-ink"
+            :class="isInvalid('priority') ? 'border-2 border-status-danger' : 'border-border-subtle'"
           />
         </div>
         <div class="flex flex-col gap-1.5">
@@ -313,8 +333,12 @@ function handleSubmit(): void {
             type="text"
             inputmode="decimal"
             maxlength="10"
+            :aria-invalid="isInvalid('minSubtotalMxn') ? 'true' : undefined"
             placeholder="0.00"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm tabular-nums text-ink"
+            class="min-h-touch w-full rounded-lg border bg-surface-input px-3 text-sm tabular-nums text-ink"
+            :class="
+              isInvalid('minSubtotalMxn') ? 'border-2 border-status-danger' : 'border-border-subtle'
+            "
           />
         </div>
       </div>

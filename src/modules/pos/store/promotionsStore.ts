@@ -38,7 +38,10 @@ export const usePromotionsStore = defineStore('promotions', () => {
     }
   }
 
-  async function savePromotion(input: SavePromotionInput): Promise<PromotionWithTargets | null> {
+  async function persistPromotion(
+    input: SavePromotionInput,
+    successMessage?: string,
+  ): Promise<PromotionWithTargets | null> {
     saving.value = true;
     errorMessage.value = null;
     try {
@@ -48,11 +51,10 @@ export const usePromotionsStore = defineStore('promotions', () => {
         : await repos.promotions.createPromotion(input);
       promotions.value = await repos.promotions.listPromotions(false);
       loaded.value = true;
-      showToast(
-        input.id ? TOAST_MESSAGES.promoUpdated : TOAST_MESSAGES.promoCreated,
-        'success',
-        TOAST_DURATION_SHORT_MS,
-      );
+      const defaultMessage = input.id
+        ? TOAST_MESSAGES.promoUpdated
+        : TOAST_MESSAGES.promoCreated;
+      showToast(successMessage ?? defaultMessage, 'success', TOAST_DURATION_SHORT_MS);
       return saved;
     } catch (error) {
       const message = getUserErrorMessage(error);
@@ -64,32 +66,40 @@ export const usePromotionsStore = defineStore('promotions', () => {
     }
   }
 
+  async function savePromotion(input: SavePromotionInput): Promise<PromotionWithTargets | null> {
+    return persistPromotion(input);
+  }
+
   async function togglePromotionActive(promotionId: string): Promise<boolean> {
     const target = promotions.value.find((promo) => promo.id === promotionId);
     if (!target) {
       return false;
     }
-    const saved = await savePromotion({
-      id: target.id,
-      name: target.name,
-      description: target.description,
-      promoType: target.promoType,
-      scopeType: target.scopeType,
-      minQty: target.minQty,
-      buyQty: target.buyQty,
-      payQty: target.payQty,
-      bundlePriceCents: target.bundlePriceCents,
-      discountBps: target.discountBps,
-      discountCents: target.discountCents,
-      minSubtotalCents: target.minSubtotalCents,
-      priority: target.priority,
-      isStackable: target.isStackable,
-      isAutoApply: target.isAutoApply,
-      startsAt: target.startsAt,
-      endsAt: target.endsAt,
-      isActive: !target.isActive,
-      targets: target.targets,
-    });
+    const nextIsActive = !target.isActive;
+    const saved = await persistPromotion(
+      {
+        id: target.id,
+        name: target.name,
+        description: target.description,
+        promoType: target.promoType,
+        scopeType: target.scopeType,
+        minQty: target.minQty,
+        buyQty: target.buyQty,
+        payQty: target.payQty,
+        bundlePriceCents: target.bundlePriceCents,
+        discountBps: target.discountBps,
+        discountCents: target.discountCents,
+        minSubtotalCents: target.minSubtotalCents,
+        priority: target.priority,
+        isStackable: target.isStackable,
+        isAutoApply: target.isAutoApply,
+        startsAt: target.startsAt,
+        endsAt: target.endsAt,
+        isActive: nextIsActive,
+        targets: target.targets,
+      },
+      nextIsActive ? TOAST_MESSAGES.promoActivated : TOAST_MESSAGES.promoDeactivated,
+    );
     return saved !== null;
   }
 

@@ -81,16 +81,16 @@ const emit = defineEmits<{
           </div>
         </button>
 
-        <button
+        <TouchButton
           v-if="tickets.length > 1"
-          type="button"
+          variant="danger-subtle"
+          icon-only
           :disabled="busy"
           :aria-label="`Eliminar ${getTicketDisplayLabel(detail, index)}`"
-          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-[1.5px] border-status-danger bg-status-danger/10 text-status-danger shadow-hard-danger transition-[background-color,transform,box-shadow] duration-100 ease-pos hover:bg-status-danger/15 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none dark:bg-status-danger/12 dark:hover:bg-status-danger/18"
           @click="emit('request-delete', detail)"
         >
           <Trash2 class="h-5 w-5" aria-hidden="true" />
-        </button>
+        </TouchButton>
       </li>
     </ul>
 

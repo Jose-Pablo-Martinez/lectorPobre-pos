@@ -2,12 +2,16 @@
 /**
  * @file SplitPaymentEditor.vue
  * @description Editor táctil de Pago Mixto (`RF-38`): habilita 2–3 métodos únicos, captura
- * importes en MXN con botón `"Completar resto"` y muestra comisiones y `"Saldo restante"` en vivo.
+ * importes en MXN con botón `TouchButton` `"Completar resto"`, señala métodos inválidos y muestra
+ * comisiones y `"Saldo restante"` en vivo.
  * @satisfies RF-35, RF-38, RC-01, RC-02, RNF-06
  */
+import { computed } from 'vue';
 import { PAYMENT_METHOD_CODES, type PaymentMethodCode } from '@/core/domain';
+import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { PAYMENT_METHOD_LABELS } from '../utils/checkoutHelpers';
 
 interface Props {
@@ -15,10 +19,10 @@ interface Props {
   readonly splitRaw: Readonly<Record<PaymentMethodCode, string>>;
   readonly feeByCode: Readonly<Record<PaymentMethodCode, number>>;
   readonly remainingSplitCents: number;
-  readonly hasInvalidSplitInput: boolean;
+  readonly invalidMethods?: readonly PaymentMethodCode[];
 }
 
-const { enabledMethods, splitRaw, feeByCode, remainingSplitCents, hasInvalidSplitInput } =
+const { enabledMethods, splitRaw, feeByCode, remainingSplitCents, invalidMethods = [] } =
   defineProps<Props>();
 
 const emit = defineEmits<{
@@ -26,6 +30,13 @@ const emit = defineEmits<{
   'update-amount': [code: PaymentMethodCode, value: string];
   'fill-remainder': [code: PaymentMethodCode];
 }>();
+
+const hasInvalidSplitInput = computed(() => invalidMethods.length > 0);
+const invalidSummary = computed(() =>
+  UI_VALIDATION_MESSAGES.invalidSplitMethods(
+    invalidMethods.map((code) => PAYMENT_METHOD_LABELS[code]),
+  ),
+);
 
 function handleAmountInput(code: PaymentMethodCode, event: Event): void {
   emit('update-amount', code, (event.target as HTMLInputElement).value);
@@ -62,32 +73,38 @@ function handleAmountInput(code: PaymentMethodCode, event: Event): void {
           type="text"
           inputmode="decimal"
           :aria-label="`Monto en ${PAYMENT_METHOD_LABELS[code]}`"
+          :aria-invalid="invalidMethods.includes(code) ? 'true' : undefined"
           placeholder="0.00"
-          class="min-h-touch min-w-0 flex-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
+          class="min-h-touch min-w-0 flex-1 rounded-lg border bg-surface-elevated px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
+          :class="
+            invalidMethods.includes(code)
+              ? 'border-2 border-status-danger'
+              : 'border-border-subtle'
+          "
           @input="handleAmountInput(code, $event)"
         />
-        <button
+        <TouchButton
           v-if="remainingSplitCents > 0"
-          type="button"
-          class="min-h-touch shrink-0 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink hover:bg-surface-input"
+          variant="secondary"
+          class="shrink-0"
           @click="emit('fill-remainder', code)"
         >
           Completar resto
-        </button>
+        </TouchButton>
       </div>
     </div>
 
     <output
       aria-live="polite"
-      class="flex items-center justify-between rounded-lg border px-3 py-2.5 text-sm font-bold tabular-nums"
+      class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2.5 text-sm font-bold tabular-nums"
       :class="
         remainingSplitCents === 0 && !hasInvalidSplitInput
           ? 'border-status-ok/50 bg-status-ok/10 text-status-ok'
           : 'border-status-danger/50 bg-status-danger/10 text-status-danger'
       "
     >
-      <span>Saldo restante</span>
-      <span>{{ hasInvalidSplitInput ? 'Inválido' : formatMoney(remainingSplitCents) }}</span>
+      <span>{{ hasInvalidSplitInput ? invalidSummary : 'Saldo restante' }}</span>
+      <span v-if="!hasInvalidSplitInput">{{ formatMoney(remainingSplitCents) }}</span>
     </output>
   </fieldset>
 </template>

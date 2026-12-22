@@ -11,6 +11,7 @@ import { calculateManualDiscountCents } from '@/core/services/promotionEngine';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { parseOptionalMxnCents } from '../utils/checkoutHelpers';
 import {
   formatPromotionRuleSummary,
@@ -110,8 +111,30 @@ const previewTotalCents = computed(() => {
   return Math.max(0, ticketDetail.totals.grossTotalCents - previewDiscountCents.value);
 });
 
+const inputError = computed<string | null>(() => {
+  if (valueRaw.value.trim().length === 0) {
+    return null;
+  }
+  if (discountMode.value === 'percent_bps') {
+    const bps = parsePercentInputToBps(valueRaw.value);
+    return bps === null || bps < 1 ? UI_VALIDATION_MESSAGES.invalidPercent : null;
+  }
+  const cents = parseOptionalMxnCents(valueRaw.value);
+  if (cents === null || cents <= 0) {
+    return UI_VALIDATION_MESSAGES.invalidDiscountAmount;
+  }
+  if (cents > baseAmountCents.value) {
+    return UI_VALIDATION_MESSAGES.discountExceedsBase;
+  }
+  return null;
+});
+
 const canApplyHouse = computed(
-  () => previewDiscountCents.value !== null && previewDiscountCents.value > 0 && !busy,
+  () =>
+    inputError.value === null &&
+    previewDiscountCents.value !== null &&
+    previewDiscountCents.value > 0 &&
+    !busy,
 );
 
 function selectQuickPercent(percent: number): void {
@@ -196,11 +219,11 @@ function submitCourtesy(): void {
             v-for="percent in QUICK_PERCENT_OPTIONS"
             :key="percent"
             type="button"
-            class="min-h-touch rounded-lg border px-3 text-sm font-semibold tabular-nums transition-colors duration-150 ease-pos"
+            class="min-h-touch rounded-lg px-3 text-sm tabular-nums transition-colors duration-150 ease-pos"
             :class="
               discountMode === 'percent_bps' && valueRaw === String(percent)
-                ? 'border-brand-primary bg-brand-primary/15 text-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
+                ? 'border-2 border-brand-primary bg-brand-primary/15 font-bold text-ink'
+                : 'border border-border-subtle bg-surface-elevated font-semibold text-ink hover:bg-surface-input'
             "
             @click="selectQuickPercent(percent)"
           >
@@ -212,11 +235,11 @@ function submitCourtesy(): void {
           <button
             type="button"
             :aria-pressed="discountMode === 'percent_bps'"
-            class="min-h-touch rounded-lg border text-sm font-semibold transition-colors duration-150 ease-pos"
+            class="min-h-touch rounded-lg text-sm transition-colors duration-150 ease-pos"
             :class="
               discountMode === 'percent_bps'
-                ? 'border-brand-primary bg-brand-primary/15 text-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink-muted'
+                ? 'border-2 border-brand-primary bg-brand-primary/15 font-bold text-ink'
+                : 'border border-border-subtle bg-surface-elevated font-semibold text-ink-muted'
             "
             @click="discountMode = 'percent_bps'"
           >
@@ -225,11 +248,11 @@ function submitCourtesy(): void {
           <button
             type="button"
             :aria-pressed="discountMode === 'fixed_cents'"
-            class="min-h-touch rounded-lg border text-sm font-semibold transition-colors duration-150 ease-pos"
+            class="min-h-touch rounded-lg text-sm transition-colors duration-150 ease-pos"
             :class="
               discountMode === 'fixed_cents'
-                ? 'border-brand-primary bg-brand-primary/15 text-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink-muted'
+                ? 'border-2 border-brand-primary bg-brand-primary/15 font-bold text-ink'
+                : 'border border-border-subtle bg-surface-elevated font-semibold text-ink-muted'
             "
             @click="discountMode = 'fixed_cents'"
           >
@@ -247,9 +270,14 @@ function submitCourtesy(): void {
             type="text"
             inputmode="decimal"
             maxlength="10"
+            :aria-invalid="inputError ? 'true' : undefined"
             :placeholder="discountMode === 'percent_bps' ? 'Ej. 10' : 'Ej. 25.00'"
-            class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
+            class="min-h-touch w-full rounded-lg border bg-surface-input px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
+            :class="inputError ? 'border-2 border-status-danger' : 'border-border-subtle'"
           />
+          <p v-if="inputError" role="alert" class="text-xs font-medium text-status-danger">
+            {{ inputError }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1.5">

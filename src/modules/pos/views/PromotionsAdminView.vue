@@ -5,9 +5,8 @@
  * + `promotion_targets`), nunca exportadas a Sanity (`P6.5-C`).
  * @satisfies RF-32, RC-01, RC-02, RC-03
  */
-import { ArrowLeft, Plus, Tag, Trash2 } from '@lucide/vue';
+import { Plus, Tag, Trash2 } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
-import { RouterLink } from 'vue-router';
 import type { PromotionWithTargets } from '@/core/domain';
 import type { SavePromotionInput } from '@/database/repositories/promotionRepository';
 import { hasAppServices } from '@/platform/appServices';
@@ -64,18 +63,9 @@ async function confirmDelete(): Promise<void> {
 <template>
   <div class="flex flex-col gap-4 pb-4">
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-      <div class="flex min-w-0 items-center gap-2">
-        <RouterLink
-          to="/pos"
-          aria-label="Volver a ventas"
-          class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input"
-        >
-          <ArrowLeft class="h-5 w-5" aria-hidden="true" />
-        </RouterLink>
-        <div class="min-w-0">
-          <h2 class="truncate font-display text-lg font-bold text-ink">Promociones locales</h2>
-          <p class="truncate text-xs text-ink-muted">Reglas exclusivas del punto de venta</p>
-        </div>
+      <div class="min-w-0">
+        <h2 class="truncate font-display text-lg font-bold text-ink">Promociones locales</h2>
+        <p class="truncate text-xs text-ink-muted">Reglas exclusivas del punto de venta</p>
       </div>
 
       <TouchButton variant="primary" class="w-full sm:w-auto" @click="openCreate">
@@ -130,15 +120,16 @@ async function confirmDelete(): Promise<void> {
           >
             {{ promo.isActive ? 'Desactivar' : 'Activar' }}
           </TouchButton>
-          <button
-            type="button"
+          <TouchButton
+            variant="danger-subtle"
+            icon-only
+            class="ml-auto"
             :disabled="promotionsStore.saving"
             :aria-label="`Eliminar ${promo.name}`"
-            class="ml-auto inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[1.5px] border-status-danger bg-status-danger/10 text-status-danger shadow-hard-danger transition-[background-color,transform,box-shadow] duration-100 ease-pos hover:bg-status-danger/15 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none dark:bg-status-danger/12"
             @click="pendingDelete = promo"
           >
             <Trash2 class="h-5 w-5" aria-hidden="true" />
-          </button>
+          </TouchButton>
         </div>
       </li>
     </ul>

@@ -25,14 +25,29 @@ import type {
   PromotionTargetInput,
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
-import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 
 /** Opción seleccionable de categoría, subcategoría, producto o variante para reglas promocionales. */
 export interface PromoTargetOption {
   readonly id: string;
   readonly label: string;
+  readonly searchText?: string;
 }
+
+/** Claves de campos validables dentro de `PromotionFormSheet.vue`. */
+export type PromotionFormFieldKey =
+  | 'name'
+  | 'minQty'
+  | 'buyQty'
+  | 'payQty'
+  | 'bundlePriceMxn'
+  | 'discountPercent'
+  | 'discountAmountMxn'
+  | 'priority'
+  | 'minSubtotalMxn'
+  | 'targetId'
+  | 'comboTargets';
 
 /** Campos de texto editables para parámetros cuantitativos de cada modalidad promocional. */
 export type PromotionRuleFieldKey =
@@ -43,15 +58,49 @@ export type PromotionRuleFieldKey =
   | 'discountPercent'
   | 'discountAmountMxn';
 
+/** Resultado tipado de la validación integral del formulario de promociones. */
+export type PromotionFormValidationResult =
+  | { readonly ok: true; readonly payload: SavePromotionInput }
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly invalidFields: readonly PromotionFormFieldKey[];
+    };
+
+function buildProductSearchText(
+  product: ProductWithVariants,
+  categoryMap: ReadonlyMap<string, string>,
+  subcategoryMap: ReadonlyMap<string, string>,
+): string {
+  const parts: string[] = [
+    product.name,
+    product.slug ?? '',
+    categoryMap.get(product.categoryId) ?? '',
+    ...product.keywords,
+    ...product.subcategoryIds.map((subId) => subcategoryMap.get(subId) ?? ''),
+  ];
+  for (const variant of product.variants) {
+    if (!variant.isActive) {
+      continue;
+    }
+    parts.push(variant.label, variant.sku ?? '');
+    for (const attr of variant.attributes ?? []) {
+      parts.push(attr.attrValue);
+    }
+  }
+  return parts.filter((part) => part.length > 0).join(' ');
+}
+
 /**
- * Construye la lista de entidades seleccionables según el tipo de objetivo promocional.
+ * Construye la lista de entidades seleccionables según el tipo de objetivo promocional,
+ * adjuntando `searchText` enriquecido para el buscador difuso de `TouchSelect`.
  *
  * @param targetType - Tipo de entidad (`category`, `subcategory`, `product`, `variant`).
  * @param categories - Categorías del catálogo local.
  * @param subcategories - Subcategorías del catálogo local.
  * @param products - Productos con sus variantes vendibles.
- * @returns Arreglo de opciones `{ id, label }` listas para `<select>`.
- * @satisfies RF-32
+ * @returns Arreglo de opciones `{ id, label, searchText }` listas para `TouchSelect`.
+ * @satisfies RF-06, RF-32
  */
 export function resolvePromoTargetOptions(
   targetType: PromoTargetType,
@@ -59,21 +108,45 @@ export function resolvePromoTargetOptions(
   subcategories: readonly Subcategory[],
   products: readonly ProductWithVariants[],
 ): readonly PromoTargetOption[] {
+  const categoryMap = new Map(categories.map((item) => [item.id, item.name]));
   if (targetType === 'category') {
-    return categories.map((item) => ({ id: item.id, label: item.name }));
+    return categories.map((item) => ({ id: item.id, label: item.name, searchText: item.slug }));
   }
   if (targetType === 'subcategory') {
-    return subcategories.map((item) => ({ id: item.id, label: item.name }));
+    return subcategories.map((item) => ({
+      id: item.id,
+      label: item.name,
+      searchText: [item.slug, categoryMap.get(item.categoryId) ?? ''].filter(Boolean).join(' '),
+    }));
   }
+  const subcategoryMap = new Map(subcategories.map((item) => [item.id, item.name]));
   if (targetType === 'product') {
-    return products.map((item) => ({ id: item.id, label: item.name }));
+    return products.map((item) => ({
+      id: item.id,
+      label: item.name,
+      searchText: buildProductSearchText(item, categoryMap, subcategoryMap),
+    }));
   }
-  return products.flatMap((product) =>
-    product.variants.map((variant) => ({
-      id: variant.id,
-      label: `${product.name} · ${variant.label}`,
-    })),
-  );
+  return products.flatMap((product) => {
+    const categoryName = categoryMap.get(product.categoryId) ?? '';
+    return product.variants.map((variant) => {
+      const attrs = (variant.attributes ?? []).map((attr) => attr.attrValue);
+      return {
+        id: variant.id,
+        label: `${product.name} · ${variant.label}`,
+        searchText: [
+          product.name,
+          variant.label,
+          variant.sku ?? '',
+          categoryName,
+          ...product.keywords,
+          ...attrs,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      };
+    });
+  });
 }
 
 /** Etiquetas en español para las 5 modalidades promocionales soportadas localmente. */
@@ -184,7 +257,7 @@ export function parsePercentInputToBps(raw: string): number | null {
 function parsePercentField(raw: string, required: boolean): number | null {
   if (raw.trim().length === 0) {
     if (required) {
-      throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.invalidPercent);
+      throw new AppError('INVALID_PROMOTION_RULE', UI_VALIDATION_MESSAGES.missingField('Porcentaje (%)'));
     }
     return null;
   }
@@ -364,6 +437,128 @@ export function buildSavePromotionInput(draft: PromotionFormDraft): SavePromotio
     endsAt: toIsoBoundary(draft.endsDate, true),
     targets: resolveTargets({ ...draft, scopeType: effectiveScope }),
   };
+}
+
+interface MissingFieldEntry {
+  readonly key: PromotionFormFieldKey;
+  readonly label: string;
+}
+
+function collectMissingPromotionFields(draft: PromotionFormDraft): readonly MissingFieldEntry[] {
+  const missing: MissingFieldEntry[] = [];
+  if (draft.name.trim().length === 0) {
+    missing.push({ key: 'name', label: 'Nombre' });
+  }
+  const pushIfEmpty = (value: string, key: PromotionFormFieldKey, label: string): void => {
+    if (value.trim().length === 0) {
+      missing.push({ key, label });
+    }
+  };
+
+  if (draft.promoType === 'bundle_price') {
+    pushIfEmpty(draft.minQty, 'minQty', 'Cantidad (N)');
+    pushIfEmpty(draft.bundlePriceMxn, 'bundlePriceMxn', 'Precio paquete ($ MXN)');
+  } else if (draft.promoType === 'buy_x_get_y') {
+    pushIfEmpty(draft.buyQty, 'buyQty', 'Lleva (X)');
+    pushIfEmpty(draft.payQty, 'payQty', 'Paga (Y)');
+  } else if (draft.promoType === 'percent_off') {
+    pushIfEmpty(draft.discountPercent, 'discountPercent', 'Porcentaje (%)');
+  } else if (draft.promoType === 'fixed_amount_off') {
+    pushIfEmpty(draft.discountAmountMxn, 'discountAmountMxn', 'Descuento ($ MXN)');
+  } else {
+    const hasAnyBenefit =
+      draft.bundlePriceMxn.trim().length > 0 ||
+      draft.discountPercent.trim().length > 0 ||
+      draft.discountAmountMxn.trim().length > 0;
+    if (!hasAnyBenefit) {
+      missing.push({ key: 'bundlePriceMxn', label: 'Precio combo ($ MXN)' });
+    }
+    if (draft.comboTargets.length === 0) {
+      missing.push({ key: 'comboTargets', label: 'Objetivos del combo' });
+    }
+  }
+
+  if (draft.promoType !== 'combo' && draft.scopeType !== 'all' && draft.targetId.trim().length === 0) {
+    missing.push({
+      key: 'targetId',
+      label: `${PROMO_SCOPE_LABELS[draft.scopeType]} objetivo`,
+    });
+  }
+  return missing;
+}
+
+const ERROR_FIELD_PATTERNS: readonly {
+  readonly match: string;
+  readonly fields: readonly PromotionFormFieldKey[];
+}[] = [
+  { match: 'nombre', fields: ['name'] },
+  { match: 'cantidad (n)', fields: ['minQty'] },
+  { match: 'cantidad mínima', fields: ['minQty'] },
+  { match: 'precio paquete', fields: ['bundlePriceMxn'] },
+  { match: 'precio del paquete', fields: ['bundlePriceMxn'] },
+  { match: 'precio combo', fields: ['bundlePriceMxn'] },
+  { match: 'lleva (x)', fields: ['buyQty'] },
+  { match: 'paga (y)', fields: ['payQty'] },
+  { match: 'cantidad a pagar', fields: ['buyQty', 'payQty'] },
+  { match: 'porcentaje', fields: ['discountPercent'] },
+  { match: 'descuento fijo', fields: ['discountAmountMxn'] },
+  { match: 'prioridad', fields: ['priority'] },
+  { match: 'subtotal mínimo', fields: ['minSubtotalMxn'] },
+  { match: 'objetivo al combo', fields: ['comboTargets'] },
+  { match: 'objetivo', fields: ['targetId'] },
+];
+
+function inferInvalidFieldsFromMessage(message: string): readonly PromotionFormFieldKey[] {
+  const normalized = message.toLowerCase();
+  const hit = ERROR_FIELD_PATTERNS.find((entry) => normalized.includes(entry.match));
+  return hit ? hit.fields : [];
+}
+
+function formatMissingFieldsMessage(
+  missing: readonly MissingFieldEntry[],
+  draft: PromotionFormDraft,
+): string {
+  if (missing.length > 1) {
+    return UI_VALIDATION_MESSAGES.missingMultipleFields(missing.map((entry) => entry.label));
+  }
+  const single = missing[0]!;
+  if (single.key === 'comboTargets') {
+    return UI_VALIDATION_MESSAGES.missingComboTargets;
+  }
+  if (single.key === 'targetId') {
+    return UI_VALIDATION_MESSAGES.missingScopeTarget(
+      PROMO_SCOPE_LABELS[draft.scopeType].toLowerCase(),
+    );
+  }
+  return UI_VALIDATION_MESSAGES.missingField(single.label);
+}
+
+/**
+ * Valida el formulario completo detectando primero todos los campos obligatorios vacíos
+ * y luego ejecutando la validación estructural y de coherencia de precios (`RF-32`).
+ */
+export function validatePromotionFormDraft(
+  draft: PromotionFormDraft,
+  products: readonly ProductWithVariants[],
+): PromotionFormValidationResult {
+  const missing = collectMissingPromotionFields(draft);
+  if (missing.length > 0) {
+    return {
+      ok: false,
+      message: formatMissingFieldsMessage(missing, draft),
+      invalidFields: missing.map((entry) => entry.key),
+    };
+  }
+  try {
+    return { ok: true, payload: validateAndBuildPromotionInput(draft, products) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'La regla de la promoción no es válida';
+    return {
+      ok: false,
+      message,
+      invalidFields: inferInvalidFieldsFromMessage(message),
+    };
+  }
 }
 
 /**

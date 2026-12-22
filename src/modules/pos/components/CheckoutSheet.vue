@@ -191,7 +191,9 @@ async function copyTerminalAmount(): Promise<void> {
   );
   if (copied) {
     showToast(TOAST_MESSAGES.amountCopied, 'success', TOAST_DURATION_SHORT_MS);
+    return;
   }
+  showToast(TOAST_MESSAGES.copyFailed, 'error');
 }
 
 function handleConfirm(): void {
@@ -251,19 +253,13 @@ function handleGoSettings(): void {
       <template v-else>
         <div class="flex items-center justify-between gap-2">
           <h3 class="text-sm font-semibold text-ink">Método de pago</h3>
-          <button
-            type="button"
+          <TouchButton
+            :variant="splitMode ? 'primary' : 'secondary'"
             :aria-pressed="splitMode"
-            class="min-h-touch rounded-lg border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
-            :class="
-              splitMode
-                ? 'border-brand-primary bg-brand-primary/15 text-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink-muted hover:text-ink'
-            "
             @click="splitMode = !splitMode"
           >
             Dividir pago
-          </button>
+          </TouchButton>
         </div>
 
         <fieldset v-if="!splitMode" class="flex flex-col gap-2 border-0 p-0">
@@ -301,7 +297,7 @@ function handleGoSettings(): void {
           :split-raw="splitRaw"
           :fee-by-code="feeEstimate.byCode"
           :remaining-split-cents="remainingSplitCents"
-          :has-invalid-split-input="hasInvalidSplitInput"
+          :invalid-methods="enabledMethods.filter((code) => parsedSplitMap[code] === null)"
           @toggle-method="toggleSplitMethod"
           @update-amount="updateSplitAmount"
           @fill-remainder="fillRemainder"

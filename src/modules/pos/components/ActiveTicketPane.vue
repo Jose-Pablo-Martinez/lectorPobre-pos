@@ -151,15 +151,15 @@ function confirmDiscard(): void {
               :label="item.productNameSnapshot"
               @update:model-value="emit('update-quantity', item.variantId, $event)"
             />
-            <button
-              type="button"
+            <TouchButton
+              variant="danger-subtle"
+              icon-only
               :disabled="busy"
               :aria-label="`Eliminar ${item.productNameSnapshot}`"
-              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-[1.5px] border-status-danger bg-status-danger/10 text-status-danger shadow-hard-danger transition-[background-color,transform,box-shadow] duration-100 ease-pos hover:bg-status-danger/15 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none dark:bg-status-danger/12 dark:hover:bg-status-danger/18"
               @click="emit('remove-item', item.variantId)"
             >
               <Trash2 class="h-5 w-5" aria-hidden="true" />
-            </button>
+            </TouchButton>
           </div>
         </div>
       </li>
@@ -189,16 +189,16 @@ function confirmDiscard(): void {
             <span class="font-bold tabular-nums text-status-ok">
               -{{ formatMoney(discount.appliedAmountCents) }}
             </span>
-            <button
+            <TouchButton
               v-if="discount.sourceType !== 'auto_promo'"
-              type="button"
+              variant="danger-subtle"
+              icon-only
               :disabled="busy"
               :aria-label="`Quitar ${discount.labelSnapshot}`"
-              class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg text-status-danger transition-colors duration-150 ease-pos hover:bg-status-danger/10 disabled:cursor-not-allowed disabled:opacity-50"
               @click="emit('remove-discount', discount.id)"
             >
               <Trash2 class="h-4 w-4" aria-hidden="true" />
-            </button>
+            </TouchButton>
           </span>
         </div>
       </div>

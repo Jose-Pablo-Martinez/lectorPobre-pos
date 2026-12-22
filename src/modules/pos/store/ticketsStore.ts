@@ -12,6 +12,7 @@ import { validateSplitPayments } from '@/core/services/money';
 import { getAppServices } from '@/platform/appServices';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import {
   buildCourtesyDiscountPayload,
   buildHouseDiscountPayload,
@@ -179,9 +180,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    return runDraftMutation(current.ticket.id, async () => {
+    const removed = await runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.removeTicketItem(current.ticket.id, variantId);
     });
+    if (removed) {
+      showToast(TOAST_MESSAGES.itemRemoved, 'info', TOAST_DURATION_SHORT_MS);
+    }
+    return removed;
   }
 
   async function clearActiveTicket(): Promise<boolean> {
@@ -194,6 +199,7 @@ export const useTicketsStore = defineStore('tickets', () => {
       await getAppServices().repos.tickets.clearDraftTicket(current.ticket.id);
       await reloadDrafts(current.ticket.id);
       await emitTicketHaptic('light');
+      showToast(TOAST_MESSAGES.ticketCleared, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       return reportMutationFailure(error);
@@ -207,7 +213,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    return runDraftMutation(current.ticket.id, async () => {
+    const applied = await runDraftMutation(current.ticket.id, async () => {
       const targetItem = input.ticketItemId
         ? current.items.find((item) => item.id === input.ticketItemId)
         : undefined;
@@ -224,6 +230,10 @@ export const useTicketsStore = defineStore('tickets', () => {
       });
       await getAppServices().repos.tickets.addManualDiscount(payload);
     });
+    if (applied) {
+      showToast(TOAST_MESSAGES.discountApplied, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return applied;
   }
 
   async function applyManualPromotion(promotionId: string): Promise<boolean> {
@@ -231,7 +241,7 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    return runDraftMutation(current.ticket.id, async () => {
+    const applied = await runDraftMutation(current.ticket.id, async () => {
       const { repos } = getAppServices();
       const promo =
         promotionsStore.promotions.find((item) => item.id === promotionId) ??
@@ -248,6 +258,10 @@ export const useTicketsStore = defineStore('tickets', () => {
       );
       await repos.tickets.addManualDiscount(payload);
     });
+    if (applied) {
+      showToast(TOAST_MESSAGES.promoApplied, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return applied;
   }
 
   async function applyCourtesy(reason?: string | null): Promise<boolean> {
@@ -265,6 +279,7 @@ export const useTicketsStore = defineStore('tickets', () => {
       await getAppServices().repos.tickets.addManualDiscount(payload);
       await reloadDrafts(current.ticket.id);
       await emitTicketHaptic('light');
+      showToast(TOAST_MESSAGES.courtesyApplied, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       return reportMutationFailure(error);
@@ -278,9 +293,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    return runDraftMutation(current.ticket.id, async () => {
+    const removed = await runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.removeTicketDiscount(current.ticket.id, discountId);
     });
+    if (removed) {
+      showToast(TOAST_MESSAGES.discountRemoved, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return removed;
   }
 
   async function discardDraftTicket(ticketId: string): Promise<boolean> {
@@ -329,6 +348,7 @@ export const useTicketsStore = defineStore('tickets', () => {
   async function shareTicketPdf(detail: TicketDetail): Promise<boolean> {
     try {
       await shareTicketPdfOp(detail);
+      showToast(TOAST_MESSAGES.pdfShared, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       showToast(getUserErrorMessage(error), 'error');
