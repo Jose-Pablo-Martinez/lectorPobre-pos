@@ -7,10 +7,11 @@
  * mayúsculas, typos y sinónimos).
  * @satisfies RF-06, RC-01, RC-02
  */
-import { Check, ChevronDown, Search, X } from '@lucide/vue';
+import { Check, ChevronDown, Search } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
 import { matchesSearchTokens, tokenizeQuery } from '@/core/services/textNormalizer';
 import BottomSheet from './BottomSheet.vue';
+import CloseButton from './CloseButton.vue';
 
 const SEARCH_THRESHOLD = 8;
 
@@ -154,15 +155,13 @@ function selectOption(value: string): void {
             :placeholder="searchPlaceholder"
             class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-9 pr-12 text-sm text-ink placeholder:text-ink-muted"
           />
-          <button
+          <CloseButton
             v-if="searchQuery.length > 0"
-            type="button"
-            aria-label="Limpiar búsqueda"
-            class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg text-ink-muted hover:text-ink"
+            label="Limpiar búsqueda"
+            icon-size="sm"
+            class="absolute right-0"
             @click="searchQuery = ''"
-          >
-            <X class="h-4 w-4" aria-hidden="true" />
-          </button>
+          />
         </div>
 
         <p

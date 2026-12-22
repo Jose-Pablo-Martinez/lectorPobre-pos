@@ -101,6 +101,16 @@ html.dark {
     outline: 3px solid rgb(var(--color-brand-primary));
     outline-offset: 2px;
   }
+
+  /* Oculta la tacha nativa de Chromium/Android WebView para evitar doble botón junto a CloseButton */
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
 }
 
 @layer utilities {

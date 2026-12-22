@@ -6,12 +6,13 @@
  * Reutilizado por POS, Entradas de Inventario y Remisiones a Aliados sin acoplar módulos.
  * @satisfies RF-06, RF-07, RNF-02, RNF-04, RC-01, RC-02
  */
-import { Search, X } from '@lucide/vue';
+import { Search } from '@lucide/vue';
 import { computed, ref, useId } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
+import CloseButton from './CloseButton.vue';
 import ProductSelectorCard from './ProductSelectorCard.vue';
 import TouchButton from './TouchButton.vue';
 import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
@@ -145,15 +146,13 @@ function handleVariantSelect(variant: ProductVariant): void {
         :placeholder="effectiveSearchPlaceholder"
         class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
       />
-      <button
+      <CloseButton
         v-if="searchQuery.length > 0"
-        type="button"
-        aria-label="Limpiar búsqueda"
-        class="absolute right-0 inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg text-ink-muted hover:text-ink"
+        label="Limpiar búsqueda"
+        icon-size="sm"
+        class="absolute right-0"
         @click="searchQuery = ''"
-      >
-        <X class="h-4 w-4" aria-hidden="true" />
-      </button>
+      />
     </div>
 
     <fieldset v-if="categories.length > 0" class="min-w-0 border-0 p-0">
