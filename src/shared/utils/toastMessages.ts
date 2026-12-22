@@ -28,4 +28,12 @@ export const TOAST_MESSAGES = {
   pdfShared: 'Comprobante PDF generado',
   comboTargetAdded: 'Objetivo agregado',
   comboTargetRemoved: 'Objetivo quitado',
+  productCreated: 'Producto creado',
+  productUpdated: 'Producto actualizado',
+  stockAdjusted: 'Existencias actualizadas',
+  entryNoteCreated: 'Entrada registrada',
+  stockPdfShared: 'Reporte PDF generado',
+  entryPdfShared: 'Nota de entrada PDF generada',
+  photoUpdated: 'Imagen actualizada',
+  photoRemoved: 'Imagen quitada',
 } as const;
