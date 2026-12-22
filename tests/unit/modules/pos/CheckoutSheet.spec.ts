@@ -7,7 +7,7 @@
  */
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PaymentMethod, TransferPaymentInfo } from '@/core/domain';
 import CheckoutSheet from '@/modules/pos/components/CheckoutSheet.vue';
 import { useCatalogStore } from '@/modules/pos/store/catalogStore';
@@ -26,6 +26,20 @@ const SAMPLE_TRANSFER: TransferPaymentInfo = {
   beneficiary: 'Lector Pobre Estudio',
   qrLocalPath: 'data:image/png;base64,iVBORw0KGgo=',
 };
+
+async function holdButtonToConfirm(
+  button: ReturnType<ReturnType<typeof mount>['find']>,
+  ms = 2000,
+): Promise<void> {
+  vi.useFakeTimers();
+  try {
+    await button.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+    vi.advanceTimersByTime(ms);
+    await flushPromises();
+  } finally {
+    vi.useRealTimers();
+  }
+}
 
 describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-04]', () => {
   let ctx: PosTestContext;
@@ -117,11 +131,13 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     expect(ctx.copiedTexts).toContain('175.00');
     expect(useToast().toasts.value.at(-1)?.message).toBe('Monto copiado');
 
-    // Confirmar pago único en Terminal
-    await wrapper
+    // Toque corto NO confirma venta; mantener 2 s sí confirma pago único en Terminal
+    const confirmBtn = wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!
-      .trigger('click');
+      .find((btn) => btn.text().includes('Confirmar venta'))!;
+    await confirmBtn.trigger('click');
+    expect(wrapper.emitted('confirm')).toBeUndefined();
+    await holdButtonToConfirm(confirmBtn);
     expect(wrapper.emitted('confirm')?.[0]).toEqual([
       [{ paymentMethodCode: 'terminal', amountCents: 17500 }],
     ]);
@@ -165,10 +181,11 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     await flushPromises();
     expect(ctx.copiedTexts).toContain('75.00');
 
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!
-      .trigger('click');
+    await holdButtonToConfirm(
+      wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Confirmar venta'))!,
+    );
     expect(wrapper.emitted('confirm')?.[0]).toEqual([
       [
         { paymentMethodCode: 'cash', amountCents: 10000 },

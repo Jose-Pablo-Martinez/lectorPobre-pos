@@ -5,6 +5,7 @@ import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import CloseButton from '@/shared/components/CloseButton.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import DemoBanner from '@/shared/components/DemoBanner.vue';
+import HoldConfirmButton from '@/shared/components/HoldConfirmButton.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
 import ToastRegion from '@/shared/components/ToastRegion.vue';
@@ -320,6 +321,71 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       expect(alertDialog.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
     } finally {
       setSize(originalWidth, originalHeight);
+    }
+  });
+
+  it('HoldConfirmButton exige mantener 2 s, progresa de amarillo a verde y cancela al soltar antes', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = track(
+        mount(HoldConfirmButton, {
+          props: { fullWidth: true },
+          slots: { default: 'Confirmar venta' },
+        }),
+      );
+      const btn = wrapper.get('button');
+      const bar = () => wrapper.get('[data-testid="hold-progress-bar"]');
+
+      // Clic secundario del mouse se ignora
+      await btn.trigger('pointerdown', { pointerType: 'mouse', button: 2 });
+      vi.advanceTimersByTime(2000);
+      expect(wrapper.emitted('confirm')).toBeUndefined();
+
+      // Toque corto (500 ms) y soltar cancela sin emitir
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(500);
+      await wrapper.vm.$nextTick();
+      expect(bar().classes()).toContain('bg-demo-bg');
+      await btn.trigger('pointerup');
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toBeUndefined();
+      expect(bar().attributes('style')).toContain('width: 0%');
+
+      // Mantener 2 s completos: pasa de amarillo (<50 %) a verde (>=50 %) y confirma 1 vez
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(1200);
+      await wrapper.vm.$nextTick();
+      expect(bar().classes()).toContain('bg-[#22c55e]');
+      vi.advanceTimersByTime(800);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toHaveLength(1);
+      expect(bar().classes()).toContain('bg-status-ok');
+      expect(wrapper.text()).toContain('Confirmando...');
+
+      // Al pasar loading true -> false permite volver a usar el botón
+      await wrapper.setProps({ loading: true });
+      await wrapper.setProps({ loading: false });
+      expect(wrapper.text()).toContain('Mantener 2 s para confirmar');
+
+      // Soporte teclado: Space sostenido 2 s confirma; soltar antes cancela
+      await btn.trigger('keydown', { key: 'a' });
+      await btn.trigger('keydown', { key: ' ', repeat: false });
+      vi.advanceTimersByTime(400);
+      await btn.trigger('keyup', { key: ' ' });
+      expect(wrapper.emitted('confirm')).toHaveLength(1);
+
+      await btn.trigger('keydown', { key: 'Enter', repeat: false });
+      vi.advanceTimersByTime(2000);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toHaveLength(2);
+
+      // disabled ignora pulsación y limpia progreso activo
+      await wrapper.setProps({ disabled: true, loading: false });
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(2000);
+      expect(wrapper.emitted('confirm')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

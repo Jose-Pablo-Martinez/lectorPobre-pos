@@ -7,7 +7,7 @@
  */
 import { flushPromises, type mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTicketsStore } from '@/modules/pos/store/ticketsStore';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
 import { clearToasts } from '@/shared/composables/useToast';
@@ -154,10 +154,16 @@ describe('PosView — tableta horizontal, descuentos, cobro y PDF [UT-UI-02]', (
       .find((btn) => btn.text().includes('Cobrar $117.00'))!
       .trigger('click');
     await flushPromises();
-    await wrapper
+    const confirmSaleBtn = wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!
-      .trigger('click');
+      .find((btn) => btn.text().includes('Confirmar venta'))!;
+    vi.useFakeTimers();
+    try {
+      await confirmSaleBtn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(2000);
+    } finally {
+      vi.useRealTimers();
+    }
     await flushPromises();
     expect(wrapper.text()).toContain('Venta registrada');
     await wrapper

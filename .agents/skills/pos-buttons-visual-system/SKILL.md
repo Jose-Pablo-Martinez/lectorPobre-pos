@@ -89,7 +89,7 @@ Sostener **una sola voz gramatical** en toda la aplicación (cero mezcla de impe
     1. Purgar sesiones archivadas dentro de la ventana de retención de `60` días (`RF-23`).
     2. Cancelar un ticket confirmado (obligando además a elegir explícitamente si se devuelve el stock o no, `RF-14`).
     3. Restaurar un respaldo `.db` sobre la base productiva (`RF-25`).
-- **Sin pulsación larga (`hold 3s`)** en acciones frecuentes sobre borradores; proteger con modal claro y feedback inmediato.
+- **Pulsación sostenida de `2 s` exclusiva para cobro final (`HoldConfirmButton.vue`):** el botón `"Confirmar venta"` dentro de `CheckoutSheet.vue` exige mantener presionado **2 segundos** mostrando barra de progreso de **amarillo → verde** hasta emitir el toast `"Venta registrada"` (prevención explícita de cobros por dedazo accidental en caja). En acciones sobre borradores se mantiene confirmación por modal simple (`ConfirmModal`) y en purga/cancelación/restauración doble confirmación (`requireDoubleConfirm`).
 - **Toasts in-app discretos y semánticos (`2200`–`2400 ms`):** ubicar `ToastRegion` en la **zona superior** (`top-[calc(0.625rem+var(--app-safe-top))]`, `z-[60]`), compacto (`w-auto max-w-[min(21rem,calc(100vw-2rem))]`), con **tinte semántico opaco** (`bg-toast-ok` verde éxito, `bg-toast-danger` rojo error, `bg-toast-warn` ámbar, `bg-toast-info` azul) y ajuste de línea (`break-words`, cero `truncate`).
 - **Separación de catálogos de mensajes (`src/shared/utils/`):**
   - `errorMessages.ts`: los 19 códigos de dominio `AppErrorCode` y `getUserErrorMessage()`.

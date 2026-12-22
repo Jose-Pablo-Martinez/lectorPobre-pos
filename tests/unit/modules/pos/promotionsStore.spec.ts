@@ -250,6 +250,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     expect(confirmed).not.toBeNull();
     expect(confirmed?.payments).toHaveLength(2);
     expect(ctx.haptics).toContain('medium');
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Venta registrada');
 
     // Compartir Ticket PDF real (%PDF-1.4)
     expect(await ticketsStore.shareTicketPdf(confirmed!)).toBe(true);
