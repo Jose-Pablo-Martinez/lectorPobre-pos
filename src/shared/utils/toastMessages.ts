@@ -36,4 +36,5 @@ export const TOAST_MESSAGES = {
   entryPdfShared: 'Nota de entrada PDF generada',
   photoUpdated: 'Imagen actualizada',
   photoRemoved: 'Imagen quitada',
+  filtersCleared: 'Filtros restablecidos',
 } as const;

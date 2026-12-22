@@ -78,7 +78,7 @@ onBeforeUnmount(() => {
         aria-modal="true"
         :aria-labelledby="titleId"
         tabindex="-1"
-        class="pos-drawer-panel pl-safe-rail pb-safe-viewport relative z-10 m-0 flex h-full w-64 max-w-[82vw] flex-col border-0 border-r border-border-subtle/50 bg-surface-elevated p-0 text-ink"
+        class="pos-drawer-panel pl-safe-rail pb-safe-viewport relative z-10 m-0 flex h-full w-56 max-w-[78vw] flex-col border-0 border-r border-border-subtle/50 bg-surface-elevated p-0 text-ink"
       >
         <header
           class="flex items-center justify-between gap-2 border-b border-border-subtle/30 px-3 py-2"

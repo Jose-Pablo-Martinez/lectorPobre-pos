@@ -63,7 +63,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     to: '/csv-sync',
-    label: 'Importar y exportar',
+    label: 'Archivos',
     shortLabel: 'Archivos',
     icon: FileSpreadsheet,
     mobileVisible: false,
