@@ -10,7 +10,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import PromotionsAdminView from '@/modules/pos/views/PromotionsAdminView.vue';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
-import { clearToasts } from '@/shared/composables/useToast';
+import { clearToasts, useToast } from '@/shared/composables/useToast';
 import {
   type PosTestContext,
   seedSamplePosCatalog,
@@ -70,6 +70,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
 
     const wrapper = mount(PromotionsAdminView, { global: { plugins: [router] } });
     await flushPromises();
+    expect(wrapper.find('a[aria-label="Volver a ventas"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Sin promociones registradas');
 
     // Alta de paquete precio fijo 4 × $150.00
@@ -157,20 +158,28 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
 
-    // Agregar (validando no-op vacío, cambio de tipo en español y cantidad) y quitar objetivo
+    // Agregar (validando errores inline en entidad/cantidad, cambio de tipo y toasts)
     await wrapper.get('input[placeholder="120.00"]').setValue('120');
     const addTargetBtn = wrapper.get('button[aria-label="Agregar objetivo"]');
     await addTargetBtn.trigger('click');
     expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Falta seleccionar la entidad del objetivo');
 
     await pickTouchSelectOption(wrapper, 'button[aria-label="Tipo de objetivo"]', 'Producto');
     await pickTouchSelectOption(wrapper, 'button[aria-label="Tipo de objetivo"]', 'Categoría');
-    await wrapper.get('input[aria-label="Cantidad requerida"]').setValue('2');
     await pickTouchSelectOption(wrapper, 'button[aria-label="Entidad objetivo"]', 'Llaveros');
+    await wrapper.get('input[aria-label="Cantidad requerida"]').setValue('0');
+    await addTargetBtn.trigger('click');
+    expect(wrapper.text()).toContain('entre 1 y 9,999');
+
+    await wrapper.get('input[aria-label="Cantidad requerida"]').setValue('2');
     await addTargetBtn.trigger('click');
     await flushPromises();
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Objetivo agregado');
     expect(wrapper.find('button[aria-label="Quitar objetivo"]').exists()).toBe(true);
+    expect(wrapper.get('button[aria-label="Quitar objetivo"]').classes()).toContain('min-h-touch');
     await wrapper.get('button[aria-label="Quitar objetivo"]').trigger('click');
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Objetivo quitado');
     await pickTouchSelectOption(wrapper, 'button[aria-label="Entidad objetivo"]', 'Llaveros');
     await addTargetBtn.trigger('click');
     await wrapper.get('form').trigger('submit');
@@ -253,13 +262,30 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await flushPromises();
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
 
-    // Y sin editar, el error se oculta automáticamente después de 4500 ms
+    // Y sin editar, errores múltiples resaltan campos obligatorios y se ocultan tras 4500 ms
     vi.useFakeTimers();
     try {
+      await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Paquete precio fijo');
+      await pickTouchSelectOption(wrapper, `#${getFieldButton('Alcance')}`, 'Producto');
       await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('');
+      await wrapper.get('input[placeholder="3"]').setValue('');
+      await wrapper.get('input[placeholder="50.00"]').setValue('');
       await wrapper.get('form').trigger('submit');
       await flushPromises();
-      expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+      const multiAlert = wrapper.get('[role="alert"]');
+      expect(multiAlert.text()).toContain('Faltan campos obligatorios:');
+      expect(multiAlert.text()).toContain('Nombre');
+      expect(multiAlert.text()).toContain('Cantidad (N)');
+      expect(multiAlert.text()).toContain('Precio paquete ($ MXN)');
+      expect(multiAlert.text()).toContain('Producto objetivo');
+      expect(
+        wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').attributes('aria-invalid'),
+      ).toBe('true');
+      expect(wrapper.get('input[placeholder="3"]').attributes('aria-invalid')).toBe('true');
+      expect(wrapper.get('input[placeholder="50.00"]').attributes('aria-invalid')).toBe('true');
+      expect(wrapper.get(`#${getFieldButton('Producto objetivo')}`).attributes('aria-invalid')).toBe(
+        'true',
+      );
       vi.advanceTimersByTime(4500);
       await flushPromises();
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);

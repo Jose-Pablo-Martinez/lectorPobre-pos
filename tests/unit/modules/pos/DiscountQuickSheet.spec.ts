@@ -116,14 +116,22 @@ describe('DiscountQuickSheet — descuentos de la casa, promos manuales y cortes
       .trigger('click');
     expect(wrapper.emitted('open-promos-admin')).toHaveLength(1);
 
-    // Valor inválido y regreso a alcance global + cerrar hoja
+    // Valor inválido muestra mensaje inline específico y borde rojo
     await wrapper.get('input[inputmode="decimal"]').setValue('abc');
+    expect(wrapper.get('[role="alert"]').text()).toContain('no es válido');
+    expect(wrapper.get('input[inputmode="decimal"]').attributes('aria-invalid')).toBe('true');
     expect(wrapper.get('output').text()).toContain('$240.00');
+
+    await wrapper.get('input[inputmode="decimal"]').setValue('999');
+    expect(wrapper.get('[role="alert"]').text()).toContain('supera el total aplicable');
+
     await radios[0]!.setValue(true);
     await wrapper
       .findAll('button')
       .find((btn) => btn.text() === 'Porcentaje (%)')!
       .trigger('click');
+    await wrapper.get('input[inputmode="decimal"]').setValue('150');
+    expect(wrapper.get('[role="alert"]').text()).toContain('0.01 % y 100 %');
     await wrapper
       .findAll('button')
       .find((btn) => btn.text() === 'Cancelar')!

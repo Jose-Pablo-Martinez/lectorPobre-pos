@@ -131,6 +131,46 @@ describe('promotionValidator — reglas estructurales 3FN y vigencias [UT-PROMO-
       targets: [],
     },
     {
+      label: 'bundle_price sin bundlePriceCents',
+      promo: makePromotion({ promoType: 'bundle_price', scopeType: 'all', bundlePriceCents: null }),
+      targets: [],
+    },
+    {
+      label: 'bundle_price con min_qty fuera de rango',
+      promo: makePromotion({ promoType: 'bundle_price', scopeType: 'all', minQty: 0 }),
+      targets: [],
+    },
+    {
+      label: 'buy_x_get_y sin buyQty',
+      promo: makePromotion({ promoType: 'buy_x_get_y', scopeType: 'all', buyQty: null, payQty: 1 }),
+      targets: [],
+    },
+    {
+      label: 'buy_x_get_y sin payQty',
+      promo: makePromotion({ promoType: 'buy_x_get_y', scopeType: 'all', buyQty: 3, payQty: null }),
+      targets: [],
+    },
+    {
+      label: 'buy_x_get_y con buyQty fuera de rango',
+      promo: makePromotion({ promoType: 'buy_x_get_y', scopeType: 'all', buyQty: 0, payQty: 1 }),
+      targets: [],
+    },
+    {
+      label: 'buy_x_get_y con payQty fuera de rango',
+      promo: makePromotion({ promoType: 'buy_x_get_y', scopeType: 'all', buyQty: 3, payQty: 0 }),
+      targets: [],
+    },
+    {
+      label: 'percent_off sin discountBps',
+      promo: makePromotion({ promoType: 'percent_off', scopeType: 'all', discountBps: null }),
+      targets: [],
+    },
+    {
+      label: 'fixed_amount_off sin discountCents',
+      promo: makePromotion({ promoType: 'fixed_amount_off', scopeType: 'all', discountCents: null }),
+      targets: [],
+    },
+    {
       label: 'combo con scope distinto de combo',
       promo: makePromotion({ promoType: 'combo', scopeType: 'all', bundlePriceCents: 5000 }),
       targets: [],
@@ -157,6 +197,60 @@ describe('promotionValidator — reglas estructurales 3FN y vigencias [UT-PROMO-
     },
   ])('rechaza regla inválida ($label) con INVALID_PROMOTION_RULE', ({ promo, targets }) => {
     expectAppError(() => validatePromotionRule(promo, targets), 'INVALID_PROMOTION_RULE');
+  });
+
+  it('señala el campo faltante exacto por modalidad y alcance', () => {
+    expect(() => validatePromotionRule(makePromotion({ name: '' }), [])).toThrow(
+      'Falta capturar Nombre',
+    );
+    expect(() =>
+      validatePromotionRule(makePromotion({ promoType: 'bundle_price', minQty: null }), []),
+    ).toThrow('Falta capturar Cantidad (N)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'bundle_price', bundlePriceCents: null }),
+        [],
+      ),
+    ).toThrow('Falta capturar Precio paquete ($ MXN)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'buy_x_get_y', buyQty: null, payQty: 1 }),
+        [],
+      ),
+    ).toThrow('Falta capturar Lleva (X)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'buy_x_get_y', buyQty: 3, payQty: null }),
+        [],
+      ),
+    ).toThrow('Falta capturar Paga (Y)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'percent_off', discountBps: null }),
+        [],
+      ),
+    ).toThrow('Falta capturar Porcentaje (%)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'fixed_amount_off', discountCents: null }),
+        [],
+      ),
+    ).toThrow('Falta capturar Descuento ($ MXN)');
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'combo', scopeType: 'combo', bundlePriceCents: null }),
+        [makePromotionTarget()],
+      ),
+    ).toThrow('Falta capturar Precio combo ($ MXN)');
+    expect(() => validatePromotionRule(makePromotion({ scopeType: 'product' }), [])).toThrow(
+      'Falta seleccionar el producto objetivo',
+    );
+    expect(() =>
+      validatePromotionRule(
+        makePromotion({ promoType: 'combo', scopeType: 'combo', bundlePriceCents: 9000 }),
+        [],
+      ),
+    ).toThrow('Falta agregar al menos un objetivo al combo');
   });
 
   it('evalúa vigencias incluyendo límites exactos de inicio/fin, inactivas y fecha inválida', () => {

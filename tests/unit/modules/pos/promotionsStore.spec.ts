@@ -26,7 +26,7 @@ import {
   buildPromoCartLines,
   buildTicketPdfFilename,
 } from '@/modules/pos/utils/ticketPromoHelpers';
-import { clearToasts } from '@/shared/composables/useToast';
+import { clearToasts, useToast } from '@/shared/composables/useToast';
 import { type PosTestContext, setupPosTestServices } from '../../../factories/posTestAppServices';
 
 describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y Pago Mixto)', () => {
@@ -105,13 +105,18 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
       targets: [],
     });
     expect(invalid).toBeNull();
-    expect(promosStore.errorMessage).toContain('cantidad a pagar debe ser menor');
+    expect(promosStore.errorMessage).toContain('cantidad a pagar (Y) debe ser menor');
 
-    // Toggle y eliminación
+    // Toggle y eliminación con toasts específicos de activar/desactivar
     expect(await promosStore.togglePromotionActive(created!.id)).toBe(true);
     expect(promosStore.promotions.find((item) => item.id === created!.id)?.isActive).toBe(false);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Promoción desactivada');
+    expect(await promosStore.togglePromotionActive(created!.id)).toBe(true);
+    expect(promosStore.promotions.find((item) => item.id === created!.id)?.isActive).toBe(true);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Promoción activada');
     expect(await promosStore.deletePromotion(created!.id)).toBe(true);
     expect(promosStore.promotions.some((item) => item.id === created!.id)).toBe(false);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Promoción eliminada');
 
     // Helpers de formulario y cobro
     expect(parsePercentInputToBps('12.5')).toBe(1250);
@@ -191,6 +196,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     // Aplicar promo manual (-$5) => total $45
     expect(await ticketsStore.applyManualPromotion(manualPromo!.id)).toBe(true);
     expect(ticketsStore.activeTicket?.totals.grossTotalCents).toBe(4500);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Promoción aplicada');
 
     // Aplicar descuento de la casa fijo de $5 => total $40
     expect(
@@ -201,6 +207,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
       }),
     ).toBe(true);
     expect(ticketsStore.activeTicket?.totals.grossTotalCents).toBe(4000);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Descuento aplicado');
 
     // Quitar el descuento de la casa
     const houseRow = ticketsStore.activeTicket!.discounts.find(
@@ -208,6 +215,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     )!;
     expect(await ticketsStore.removeDiscount(houseRow.id)).toBe(true);
     expect(ticketsStore.activeTicket?.totals.grossTotalCents).toBe(4500);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Descuento quitado');
 
     // Si baja a 1 pieza ($20) la promo 3×$50 desaparece automáticamente
     await ticketsStore.updateItemQuantity(stickerVarId, 1);
@@ -227,6 +235,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
 
     // Compartir Ticket PDF real (%PDF-1.4)
     expect(await ticketsStore.shareTicketPdf(confirmed!)).toBe(true);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Comprobante PDF generado');
     expect(ctx.sharedBinaries).toHaveLength(1);
     expect(new TextDecoder().decode(ctx.sharedBinaries[0]!.bytes.slice(0, 8))).toContain(
       '%PDF-1.4',
@@ -235,6 +244,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     // Nuevo borrador en cortesía 100 % => total $0.00 y confirmación con 1 tramo de $0
     await ticketsStore.addVariantToActiveTicket(stickerVarId, 1);
     expect(await ticketsStore.applyCourtesy('Regalo estudio')).toBe(true);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Cortesía aplicada');
     expect(ticketsStore.activeTicket?.totals.grossTotalCents).toBe(0);
     // Ya en $0.00 no permite aplicar otra cortesía
     expect(await ticketsStore.applyCourtesy('Repetida')).toBe(false);
@@ -300,6 +310,7 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     expect(await promosStore.togglePromotionActive('missing-id')).toBe(false);
     expect(await promosStore.deletePromotion('missing-id')).toBe(false);
     expect(await ticketsStore.clearActiveTicket()).toBe(true);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Ticket vaciado');
     ticketsStore.reset();
     expect(await ticketsStore.applyHouseDiscount({ mode: 'fixed_cents', value: 100 })).toBe(false);
     expect(await ticketsStore.applyManualPromotion(manualPromo!.id)).toBe(false);

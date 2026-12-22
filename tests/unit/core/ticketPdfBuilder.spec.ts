@@ -5,8 +5,15 @@
  * @satisfies RF-16, RF-34, RF-38
  */
 import { describe, expect, it } from 'vitest';
-import { PDF_LEGAL_FOOTER, encodeWinAnsiPdfText } from '@/core/services/pdfPrimitives';
-import { buildTicketPdf } from '@/core/services/ticketPdfBuilder';
+import {
+  PDF_LEGAL_FOOTER,
+  PDF_STUDIO_HEADER,
+  encodeWinAnsiPdfText,
+} from '@/core/services/pdfPrimitives';
+import {
+  TICKET_PDF_LEGAL_DISCLAIMER,
+  buildTicketPdf,
+} from '@/core/services/ticketPdfBuilder';
 import { expectAppError } from '../../factories/assertAppError';
 import {
   makeTicket,
@@ -76,7 +83,13 @@ describe('ticketPdfBuilder — comprobante PDF sencillo de ticket [UT-DOM-08]', 
     expect(pdfText).toContain('Descuento amigo');
     expect(pdfText).toContain('Pago Mixto:');
     expect(pdfText).toContain('$170.00');
+    expect(pdfText).toContain(encodeWinAnsiPdfText(PDF_STUDIO_HEADER));
+    expect(PDF_STUDIO_HEADER).toBe('Lector Pobre - Taller de Arte');
+    expect(PDF_LEGAL_FOOTER).toBe('Comprobante informativo sin efectos fiscales');
     expect(pdfText).toContain(encodeWinAnsiPdfText(PDF_LEGAL_FOOTER));
+    expect(pdfText).toContain(encodeWinAnsiPdfText('y no constituye una factura'));
+    expect(pdfText).toContain(encodeWinAnsiPdfText('electrónica (CFDI) conforme al Código Fiscal de la Federación.'));
+    expect(TICKET_PDF_LEGAL_DISCLAIMER).not.toContain('Nota de venta informativa');
   });
 
   it('soporta ticket con pago único o sin tramos registrados', () => {

@@ -47,6 +47,16 @@ describe('Utilidades compartidas de formato MXN, fechas UTC y errores UI', () =>
     expect(getUserErrorMessage(new Error('SQLITE_CONSTRAINT: raw stack'))).toBe(
       'Ocurrió un problema inesperado al procesar la operación',
     );
+    expect(UI_VALIDATION_MESSAGES.missingField('Nombre')).toBe('Falta capturar Nombre');
+    expect(UI_VALIDATION_MESSAGES.missingScopeTarget('categoría')).toBe(
+      'Falta seleccionar categoría objetivo',
+    );
+    expect(UI_VALIDATION_MESSAGES.invalidSplitMethods(['Efectivo'])).toBe(
+      'Importe no válido en Efectivo',
+    );
+    expect(UI_VALIDATION_MESSAGES.invalidSplitMethods(['Efectivo', 'Terminal'])).toBe(
+      'Importes no válidos en Efectivo, Terminal',
+    );
     expect(UI_VALIDATION_MESSAGES.invalidInteger('prioridad')).toContain('entero');
     expect(UI_VALIDATION_MESSAGES.invalidAmount('paquete')).toContain('importe');
     expect(UI_VALIDATION_MESSAGES.invalidPercent).toContain('100 %');

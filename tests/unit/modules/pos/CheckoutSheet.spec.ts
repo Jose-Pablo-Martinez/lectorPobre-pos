@@ -146,6 +146,9 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
       .trigger('click');
 
     const cashInput = wrapper.get('input[aria-label="Monto en Efectivo"]');
+    await cashInput.setValue('abc');
+    expect(wrapper.text()).toContain('Importe no válido en Efectivo');
+    expect(cashInput.attributes('aria-invalid')).toBe('true');
     await cashInput.setValue('100');
     expect(wrapper.text()).toContain('Saldo restante');
     expect(wrapper.text()).toContain('$75.00');
@@ -226,5 +229,51 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
       .trigger('click');
     expect(wrapper.emitted('go-settings')).toHaveLength(1);
     wrapper.unmount();
+  });
+
+  it('muestra toast de error cuando copyText falla al copiar CLABE o monto en terminal', async () => {
+    const originalCopyText = ctx.services.feedback.copyText.bind(ctx.services.feedback);
+    ctx.services.feedback.copyText = () => Promise.resolve(false);
+    const ticketsStore = useTicketsStore();
+    const wrapper = mount(CheckoutSheet, {
+      props: {
+        open: true,
+        ticketDetail: ticketsStore.activeTicket,
+        paymentMethods,
+        transferInfo: SAMPLE_TRANSFER,
+      },
+    });
+    try {
+      await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
+      await wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Mostrar datos / QR'))!
+        .trigger('click');
+      await wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Copiar CLABE'))!
+        .trigger('click');
+      await flushPromises();
+      expect(useToast().toasts.value.at(-1)?.message).toBe('No fue posible copiar');
+      expect(useToast().toasts.value.at(-1)?.variant).toBe('error');
+
+      await wrapper
+        .findAll('dialog')
+        .at(-1)!
+        .findAll('button')
+        .find((btn) => btn.text() === 'Cerrar')!
+        .trigger('click');
+      clearToasts();
+      await wrapper.get('input[type="radio"][value="terminal"]').setValue(true);
+      await wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Copiar monto'))!
+        .trigger('click');
+      await flushPromises();
+      expect(useToast().toasts.value.at(-1)?.message).toBe('No fue posible copiar');
+    } finally {
+      ctx.services.feedback.copyText = originalCopyText;
+      wrapper.unmount();
+    }
   });
 });

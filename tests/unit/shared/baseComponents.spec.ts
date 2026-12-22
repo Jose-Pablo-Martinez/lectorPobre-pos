@@ -9,6 +9,7 @@ import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
 import ToastRegion from '@/shared/components/ToastRegion.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { resetBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
 import { clearToasts, showToast } from '@/shared/composables/useToast';
 
@@ -26,6 +27,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     }
     clearToasts();
     clearOverlayStack();
+    resetBodyScrollLock();
     vi.restoreAllMocks();
   });
 
@@ -79,6 +81,15 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(dangerSubtle.get('button').classes()).toContain('shadow-hard-danger');
     expect(dangerSubtle.get('button').classes()).toContain('text-status-danger');
 
+    const iconOnly = track(
+      mount(TouchButton, {
+        props: { variant: 'danger-subtle', iconOnly: true },
+        slots: { default: '×' },
+      }),
+    );
+    expect(iconOnly.get('button').classes()).toContain('px-0');
+    expect(iconOnly.get('button').classes()).toContain('min-w-touch');
+
     const loading = track(
       mount(TouchButton, { props: { loading: true }, slots: { default: 'Guardando' } }),
     );
@@ -86,13 +97,19 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(loading.get('button').attributes('aria-busy')).toBe('true');
 
     const availableBadge = track(mount(StockBadge, { props: { status: 'available', quantity: 10 } }));
-    expect(availableBadge.text()).toContain('Disponible (10)');
+    expect(availableBadge.text()).toBe('10 disponibles');
     expect(availableBadge.find('svg').exists()).toBe(false);
     expect(availableBadge.get('span').classes()).toContain('text-sm');
 
     const lowBadge = track(mount(StockBadge, { props: { status: 'low_stock', quantity: 2 } }));
-    expect(lowBadge.text()).toBe('Existencia baja (2)');
+    expect(lowBadge.text()).toBe('2 disponibles');
     expect(lowBadge.find('svg').exists()).toBe(false);
+
+    const singleLowBadge = track(mount(StockBadge, { props: { status: 'low_stock', quantity: 1 } }));
+    expect(singleLowBadge.text()).toBe('1 disponible');
+
+    const fallbackLowBadge = track(mount(StockBadge, { props: { status: 'low_stock' } }));
+    expect(fallbackLowBadge.text()).toBe('Pocas piezas');
 
     expect(
       track(
@@ -165,8 +182,11 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       }),
     );
     expect(sheet.get('dialog').attributes('aria-modal')).toBe('true');
+    expect(document.body.style.overflow).toBe('hidden');
     expect(closeTopOverlay()).toBe(true);
     expect(sheet.emitted('close')).toHaveLength(1);
+    await sheet.setProps({ open: false });
+    expect(document.body.style.overflow).toBe('');
 
     const modal = track(
       mount(ConfirmModal, {

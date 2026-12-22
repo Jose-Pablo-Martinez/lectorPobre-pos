@@ -84,11 +84,12 @@ describe('Controles táctiles Neo-Pop y utilidades de calendario', () => {
     expect(wrapper.get('input[type="checkbox"]').attributes('disabled')).toBeDefined();
   });
 
-  it('TouchSelect abre diálogo centrado, filtra con > 8 opciones y emite selección', async () => {
+  it('TouchSelect abre diálogo centrado, soporta búsqueda difusa (tildes/typos/sinónimos/searchText) e invalid', async () => {
     const options = Array.from({ length: 10 }, (_, idx) => ({
       value: `opt-${idx + 1}`,
       label: idx === 9 ? 'Sticker Periquito' : `Opción ${idx + 1}`,
       description: idx === 9 ? 'Holográfico' : undefined,
+      searchText: idx === 9 ? 'STK-PRQ-01' : undefined,
     }));
     const wrapper = track(
       mount(TouchSelect, {
@@ -97,6 +98,7 @@ describe('Controles táctiles Neo-Pop y utilidades de calendario', () => {
           options,
           label: 'Producto objetivo',
           placeholder: 'Elegir',
+          invalid: true,
           'onUpdate:modelValue': (val: string) => {
             void wrapper.setProps({ modelValue: val });
           },
@@ -104,20 +106,45 @@ describe('Controles táctiles Neo-Pop y utilidades de calendario', () => {
       }),
     );
 
+    expect(wrapper.get('button').attributes('aria-invalid')).toBe('true');
+    expect(wrapper.get('button').classes()).toContain('border-status-danger');
     expect(wrapper.get('button').text()).toContain('Opción 1');
     await wrapper.get('button').trigger('click');
     expect(wrapper.get('dialog').attributes('aria-modal')).toBe('true');
 
-    await wrapper.get('input[type="search"]').setValue('periquito');
+    // Sinónimo ("calcomania" -> "sticker") y typo ("perikito" -> "periquito")
+    await wrapper.get('input[type="search"]').setValue('calcomania periquito');
+    expect(wrapper.findAll('ul li')).toHaveLength(1);
+
+    await wrapper.get('button[aria-label="Limpiar búsqueda"]').trigger('click');
+    expect(wrapper.findAll('ul li')).toHaveLength(10);
+
+    await wrapper.get('input[type="search"]').setValue('stk prq');
     expect(wrapper.findAll('ul li')).toHaveLength(1);
 
     await wrapper.get('input[type="search"]').setValue('inexistente');
     expect(wrapper.text()).toContain('Sin opciones disponibles');
 
-    await wrapper.get('input[type="search"]').setValue('holográfico');
+    await wrapper.get('input[type="search"]').setValue('holografico');
     await wrapper.get('ul li button').trigger('click');
     expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['opt-10']);
     expect(wrapper.find('dialog').exists()).toBe(false);
+
+    // Con searchable: true muestra buscador aunque haya <= 8 opciones
+    const compactSelect = track(
+      mount(TouchSelect, {
+        props: {
+          modelValue: '',
+          options: [{ value: 'a', label: 'Categoría Llaveros' }],
+          label: 'Categoría',
+          searchable: true,
+        },
+      }),
+    );
+    await compactSelect.get('button').trigger('click');
+    expect(compactSelect.find('input[type="search"]').exists()).toBe(true);
+    await compactSelect.get('input[type="search"]').setValue('yavero');
+    expect(compactSelect.findAll('ul li')).toHaveLength(1);
 
     // Con disabled no debe abrir el diálogo
     await wrapper.setProps({ disabled: true });
