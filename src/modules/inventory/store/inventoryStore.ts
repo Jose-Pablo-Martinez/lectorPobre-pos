@@ -59,6 +59,30 @@ function collectReferencedImagePaths(products: readonly ProductWithVariants[]): 
   return paths;
 }
 
+async function cleanupOrphanImages(previousPaths: readonly string[]): Promise<void> {
+  if (previousPaths.length === 0) {
+    return;
+  }
+  const { repos, fileTransfer } = getAppServices();
+  const allProducts = await repos.products.listProductsWithVariants(true);
+  const referenced = collectReferencedImagePaths(allProducts);
+  for (const oldPath of previousPaths) {
+    if (!referenced.has(oldPath)) {
+      await fileTransfer.deleteLocalFile(oldPath);
+    }
+  }
+}
+
+function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
+  const { repos } = getAppServices();
+  return repos.inventory.listMovementsByVariant(variantId, 100);
+}
+
+function loadEntryNoteDetail(noteId: string): Promise<InventoryNotePdfDetail | null> {
+  const { repos } = getAppServices();
+  return repos.inventoryNotes.getInventoryNoteDetail(noteId);
+}
+
 export const useInventoryStore = defineStore('inventory', () => {
   const products = shallowRef<readonly ProductWithVariants[]>([]);
   const categories = shallowRef<readonly Category[]>([]);
@@ -77,20 +101,6 @@ export const useInventoryStore = defineStore('inventory', () => {
       map[category.id] = category.name;
     }
     return map;
-  }
-
-  async function cleanupOrphanImages(previousPaths: readonly string[]): Promise<void> {
-    if (previousPaths.length === 0) {
-      return;
-    }
-    const { repos, fileTransfer } = getAppServices();
-    const allProducts = await repos.products.listProductsWithVariants(true);
-    const referenced = collectReferencedImagePaths(allProducts);
-    for (const oldPath of previousPaths) {
-      if (!referenced.has(oldPath)) {
-        await fileTransfer.deleteLocalFile(oldPath);
-      }
-    }
   }
 
   async function loadInventory(includeInactiveOverride?: boolean): Promise<void> {
@@ -213,11 +223,6 @@ export const useInventoryStore = defineStore('inventory', () => {
     }
   }
 
-  function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
-    const { repos } = getAppServices();
-    return repos.inventory.listMovementsByVariant(variantId, 100);
-  }
-
   async function createEntryNote(
     items: readonly InventoryNoteLineInput[],
     notes?: string,
@@ -238,11 +243,6 @@ export const useInventoryStore = defineStore('inventory', () => {
     } finally {
       saving.value = false;
     }
-  }
-
-  function loadEntryNoteDetail(noteId: string): Promise<InventoryNotePdfDetail | null> {
-    const { repos } = getAppServices();
-    return repos.inventoryNotes.getInventoryNoteDetail(noteId);
   }
 
   async function shareEntryNotePdf(detail: InventoryNotePdfDetail): Promise<boolean> {
