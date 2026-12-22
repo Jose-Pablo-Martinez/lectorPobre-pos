@@ -229,7 +229,7 @@ describe('PosView — tableta horizontal, descuentos, cobro y PDF [UT-UI-02]', (
     await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Mostrar datos / QR'))!
+      .find((btn) => btn.text().includes('Mostrar datos'))!
       .trigger('click');
     await flushPromises();
     await wrapper

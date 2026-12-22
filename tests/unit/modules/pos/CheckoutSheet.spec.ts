@@ -87,7 +87,7 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Mostrar datos / QR'))!
+      .find((btn) => btn.text().includes('Mostrar datos'))!
       .trigger('click');
     await flushPromises();
     const qrBox = wrapper.get('[data-testid="transfer-qr-container"]');
@@ -220,7 +220,7 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Mostrar datos / QR'))!
+      .find((btn) => btn.text().includes('Mostrar datos'))!
       .trigger('click');
     expect(wrapper.text()).toContain('Sin datos de transferencia configurados');
     await wrapper
@@ -247,7 +247,7 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
       await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
       await wrapper
         .findAll('button')
-        .find((btn) => btn.text().includes('Mostrar datos / QR'))!
+        .find((btn) => btn.text().includes('Mostrar datos'))!
         .trigger('click');
       await wrapper
         .findAll('button')

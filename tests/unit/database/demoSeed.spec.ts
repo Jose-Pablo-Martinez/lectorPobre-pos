@@ -38,6 +38,7 @@ describe('seedDemoDatabase — datos de prueba ficticios e idempotencia', () => 
     const transfer = await ctx.services.repos.settings.getTransferPaymentInfo();
     expect(transfer.bankName).toBe('Banco Demo Taller');
     expect(transfer.clabe).toBe('012345678901234567');
+    expect(transfer.qrLocalPath.startsWith('data:image/svg+xml;utf8,')).toBe(true);
 
     // Segunda ejecución sin force no duplica datos
     const second = await seedDemoDatabase(ctx.services.repos);

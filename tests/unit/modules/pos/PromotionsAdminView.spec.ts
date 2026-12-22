@@ -73,12 +73,33 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     expect(wrapper.find('a[aria-label="Volver a ventas"]').exists()).toBe(false);
     expect(wrapper.text()).toContain('Sin promociones registradas');
 
-    // Alta de paquete precio fijo 4 × $150.00
+    // Alta de paquete precio fijo 4 × $150.00 (no debe ofrecer alcance "Todo el ticket")
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nueva promoción'))!
       .trigger('click');
     await flushPromises();
+
+    const initialScopeBtn = wrapper
+      .findAll('form label')
+      .find((label) => label.text().trim() === 'Alcance')!
+      .attributes('for')!;
+    await wrapper.get(`#${initialScopeBtn}`).trigger('click');
+    await flushPromises();
+    const scopeDialog = wrapper.findAll('dialog').at(-1)!;
+    expect(scopeDialog.text()).not.toContain('Todo el ticket');
+    expect(scopeDialog.text()).not.toContain('Todo el catálogo');
+    await scopeDialog
+      .findAll('ul li button')
+      .find((btn) => btn.text().includes('Categoría'))!
+      .trigger('click');
+    await flushPromises();
+
+    const initialTargetBtn = wrapper
+      .findAll('form label')
+      .find((label) => label.text().trim() === 'Categoría objetivo')!
+      .attributes('for')!;
+    await pickTouchSelectOption(wrapper, `#${initialTargetBtn}`, 'Pines');
 
     await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('3 Pines por $150');
     expect(wrapper.get('[data-testid="promo-name-counter"]').text()).toBe('16 / 60');
@@ -144,6 +165,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
 
     await pickTouchSelectOption(wrapper, `#${getFieldButton('Tipo')}`, 'Porcentaje de descuento');
     expect(wrapper.text()).toContain('Porcentaje (%)');
+    expect(wrapper.text()).toContain('Todo el ticket');
     await wrapper.get('input[placeholder="15"]').setValue('15');
     await wrapper.get('input[placeholder="Opcional"]').setValue('2');
 
