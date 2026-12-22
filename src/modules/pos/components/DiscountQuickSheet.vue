@@ -13,10 +13,8 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { parseOptionalMxnCents } from '../utils/checkoutHelpers';
-import {
-  formatPromotionRuleSummary,
-  parsePercentInputToBps,
-} from '../utils/promotionFormHelpers';
+import { formatPromotionRuleSummary } from '../utils/promotionFormHelpers';
+import { parsePercentInputToBps } from '../utils/promotionPayloadBuilder';
 
 const QUICK_PERCENT_OPTIONS = [5, 10, 15, 20] as const;
 const MAX_REASON_LENGTH = 40;

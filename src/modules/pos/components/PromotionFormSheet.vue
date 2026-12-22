@@ -35,8 +35,8 @@ import {
   type PromotionRuleFieldKey,
   createPromotionFormDraft,
   resolvePromoTargetOptions,
-  validatePromotionFormDraft,
 } from '../utils/promotionFormHelpers';
+import { validatePromotionFormDraft } from '../utils/promotionFormValidation';
 import PromotionComboTargetsField from './PromotionComboTargetsField.vue';
 import PromotionRuleFields from './PromotionRuleFields.vue';
 
