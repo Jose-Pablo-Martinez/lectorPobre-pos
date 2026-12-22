@@ -15,11 +15,13 @@ import {
   parseOptionalMxnCents,
 } from '@/modules/pos/utils/checkoutHelpers';
 import {
-  buildSavePromotionInput,
   createPromotionFormDraft,
   formatPromotionRuleSummary,
-  parsePercentInputToBps,
 } from '@/modules/pos/utils/promotionFormHelpers';
+import {
+  buildSavePromotionInput,
+  parsePercentInputToBps,
+} from '@/modules/pos/utils/promotionPayloadBuilder';
 import {
   buildCourtesyDiscountPayload,
   buildManualPromotionPayload,
@@ -145,6 +147,22 @@ describe('promotionsStore + ticketsStore (promociones, descuentos, cortesía y P
     });
     expect(built.discountCents).toBe(2000);
     expect(built.startsAt).toBe('2026-12-01T00:00:00.000Z');
+    expect(() =>
+      buildSavePromotionInput({ ...draft, promoType: 'percent_off', discountPercent: '' }),
+    ).toThrow('Falta capturar Porcentaje (%)');
+    expect(() =>
+      buildSavePromotionInput({ ...draft, scopeType: 'category', targetId: '' }),
+    ).not.toThrow();
+    expect(
+      buildSavePromotionInput({ ...draft, scopeType: 'category', targetId: '' }).targets,
+    ).toEqual([]);
+    expect(() =>
+      buildSavePromotionInput({ ...draft, minSubtotalMxn: 'abc' }),
+    ).toThrow('no es válido');
+    expect(() => buildSavePromotionInput({ ...draft, priority: '10000' })).toThrow('9999');
+    expect(() =>
+      buildSavePromotionInput({ ...draft, priority: '999999999999999999999' }),
+    ).toThrow('entero válido');
   });
 
   it('sincroniza 3x$50 automático, aplica descuento de la casa/manual, poda desbordes y confirma Pago Mixto y PDF', async () => {

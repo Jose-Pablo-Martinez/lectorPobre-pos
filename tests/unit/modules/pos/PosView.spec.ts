@@ -1,16 +1,12 @@
 /**
  * @file PosView.spec.ts
- * @description Pruebas reales `UT-UI-02` de `PosView.vue`, `MultiTicketTabs.vue`,
- * `TicketsListSheet.vue`, `CreateTicketModal.vue` y `ActiveTicketPane.vue` sobre SQLite 3FN +
- * Pinia real en las 4 clases MD3 (`360×800`, `800×360`, `768×1024`, `1024×768`).
+ * @description Pruebas reales `UT-UI-02` de `PosView.vue` en celular vertical (`360×800`),
+ * celular horizontal (`800×360`) y tableta vertical (`768×1024`) sobre SQLite 3FN + Pinia real.
  * @satisfies RF-06..RF-12, RNF-09, RC-01, RC-02, RC-03
  */
-import { createMemoryHistory, createRouter } from 'vue-router';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, type mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useTicketsStore } from '@/modules/pos/store/ticketsStore';
-import PosView from '@/modules/pos/views/PosView.vue';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
 import { clearToasts, useToast } from '@/shared/composables/useToast';
 import {
@@ -18,43 +14,13 @@ import {
   seedSamplePosCatalog,
   setupPosTestServices,
 } from '../../../factories/posTestAppServices';
+import {
+  confirmModalAction,
+  mountPosView,
+  setViewport,
+} from '../../../factories/posViewTestHelpers';
 
-function createPosTestRouter() {
-  return createRouter({
-    history: createMemoryHistory(),
-    routes: [
-      { path: '/pos', component: PosView },
-      { path: '/promotions', component: { template: '<div />' } },
-      { path: '/pos/promotions', redirect: '/promotions' },
-      { path: '/settings', component: { template: '<div />' } },
-    ],
-  });
-}
-
-async function mountPosView() {
-  const router = createPosTestRouter();
-  await router.push('/pos');
-  await router.isReady();
-  return mount(PosView, { global: { plugins: [router] } });
-}
-
-function setViewport(width: number, height: number): void {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-  window.dispatchEvent(new Event('resize'));
-}
-
-async function confirmModalAction(
-  wrapper: ReturnType<typeof mount>,
-  buttonText: string,
-): Promise<void> {
-  const dialog = wrapper.findAll('dialog').at(-1)!;
-  const confirmBtn = dialog.findAll('button').find((btn) => btn.text() === buttonText)!;
-  await confirmBtn.trigger('click');
-  await flushPromises();
-}
-
-describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscador interno [UT-UI-02]', () => {
+describe('PosView — flujos móviles y responsividad vertical/horizontal [UT-UI-02]', () => {
   let ctx: PosTestContext;
   const wrappers: Array<ReturnType<typeof mount>> = [];
   const originalWidth = window.innerWidth;
@@ -265,221 +231,5 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await flushPromises();
     expect(wrapper.find('dialog').exists()).toBe(false);
     expect(wrapper.find('aside[aria-label="Panel de ticket activo"]').exists()).toBe(true);
-  });
-
-  it('en tableta horizontal 1024×768 muestra tabs (máx 4 + "Ver todos"), Split View y vaciado confirmado', async () => {
-    await ctx.services.repos.promotions.createPromotion({
-      name: 'Bono evento $10',
-      promoType: 'fixed_amount_off',
-      scopeType: 'all',
-      discountCents: 1000,
-      isAutoApply: false,
-      targets: [],
-    });
-    setViewport(1024, 768);
-    const wrapper = await mountPosView();
-    wrappers.push(wrapper);
-    await flushPromises();
-
-    const store = useTicketsStore();
-    await store.createDraftTicket('Mesa 2');
-    await store.createDraftTicket('Mesa 3');
-    await store.createDraftTicket('Mesa 4');
-    await store.createDraftTicket('Mesa 5');
-    await flushPromises();
-
-    expect(wrapper.get('input[type="search"]').attributes('placeholder')).toBe(
-      'Buscar por producto, palabra clave o SKU',
-    );
-    expect(wrapper.findAll('button[role="tab"]')).toHaveLength(4);
-    expect(wrapper.get('button[aria-label="Nuevo ticket"]').classes()).toContain(
-      'bg-brand-primary',
-    );
-    expect(wrapper.get('button[role="tab"][aria-selected="true"]').classes()).toContain(
-      'bg-brand-primary/15',
-    );
-    const showAllBtn = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Ver todos (5)'))!;
-    await showAllBtn.trigger('click');
-    await flushPromises();
-    expect(wrapper.find('ul[aria-label="Lista de tickets abiertos"]').exists()).toBe(true);
-    await wrapper.get('button[aria-label="Cerrar"]').trigger('click');
-    await flushPromises();
-
-    await wrapper.findAll('button[role="tab"]')[1]!.trigger('click');
-    await flushPromises();
-    await wrapper.findAll('button[role="tab"]')[1]!.trigger('keydown', { key: 'ArrowLeft' });
-    await flushPromises();
-    expect(wrapper.findAll('button[role="tab"]')[0]!.attributes('aria-selected')).toBe('true');
-
-    // Agregar 2 piezas, aplicar descuento 10 %, confirmar venta y compartir PDF desde PosView
-    const pinZorroBtn = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Pin Zorro'))!;
-    await pinZorroBtn.trigger('click');
-    await flushPromises();
-    await pinZorroBtn.trigger('click');
-    await flushPromises();
-
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === '10 %')!
-      .trigger('click');
-    await wrapper
-      .get('dialog')
-      .findAll('button')
-      .find((btn) => btn.text() === 'Aplicar descuento')!
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Descuento 10 %');
-
-    // Quitar descuento y volver a probar cortesía 100 % y navegación a promociones
-    const removeDiscountBtn = wrapper.get('button[aria-label="Quitar Descuento 10 %"]');
-    await removeDiscountBtn.trigger('click');
-    await flushPromises();
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).not.toContain(
-      'Descuento 10 %',
-    );
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Aplicar cortesía 100 %')!
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Cortesía 100 %');
-    await wrapper.get('button[aria-label="Quitar Cortesía 100 %"]').trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === '10 %')!
-      .trigger('click');
-    await wrapper
-      .get('dialog')
-      .findAll('button')
-      .find((btn) => btn.text() === 'Aplicar descuento')!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Cobrar $117.00'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.text()).toContain('Venta registrada');
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Compartir ticket PDF')!
-      .trigger('click');
-    await flushPromises();
-    expect(ctx.sharedBinaries).toHaveLength(1);
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Nuevo ticket')!
-      .trigger('click');
-    await flushPromises();
-
-    // Agregar 2 piezas y vaciar con ConfirmModal en plural + estado vacío impersonal
-    const stockRefilled = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Llavero Dragón Acrílico'))!;
-    await stockRefilled.trigger('click');
-    await flushPromises();
-    await wrapper.findAll('input[type="radio"]')[1]!.setValue(true);
-    await flushPromises();
-    await stockRefilled.trigger('click');
-    await flushPromises();
-    await wrapper.findAll('input[type="radio"]')[1]!.setValue(true);
-    await flushPromises();
-    // Probar promoción manual, cancelar hoja y accesos rápidos a Promociones y Ajustes
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Aplicar')!
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Bono evento $10');
-
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('dialog')
-      .find((dialog) => dialog.text().includes('Aplicar descuento'))!
-      .findAll('button')
-      .find((btn) => btn.text() === 'Cancelar')!
-      .trigger('click');
-    await flushPromises();
-
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Aplicar descuento'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Administrar promociones')!
-      .trigger('click');
-    await flushPromises();
-
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Cobrar'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Mostrar datos / QR'))!
-      .trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Ir a Ajustes')!
-      .trigger('click');
-    await flushPromises();
-
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Vaciar ticket'))!
-      .trigger('click');
-    await flushPromises();
-    const clearDialog = wrapper
-      .findAll('dialog')
-      .find((dialog) => dialog.text().includes('¿Vaciar el '))!;
-    expect(clearDialog.text()).toContain('Se liberarán 2 piezas reservadas.');
-    await clearDialog
-      .findAll('button')
-      .find((btn) => btn.text() === 'Vaciar')!
-      .trigger('click');
-    await flushPromises();
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Ticket vacío');
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain(
-      'Sin artículos agregados',
-    );
   });
 });
