@@ -9,6 +9,7 @@
 import { onBeforeUnmount, toRef, useId, useTemplateRef, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
+import { useBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
 import { NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
@@ -35,6 +36,7 @@ function isActiveRoute(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`);
 }
 
+useBodyScrollLock(isOpenRef);
 useFocusTrap(drawerRef, isOpenRef, handleClose);
 
 watch(

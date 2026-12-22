@@ -45,7 +45,7 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     label: 'Promociones',
     shortLabel: 'Promos',
     icon: Tag,
-    mobileVisible: false,
+    mobileVisible: true,
   },
   {
     to: '/partners',
@@ -66,12 +66,12 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     label: 'Importar y exportar',
     shortLabel: 'Archivos',
     icon: FileSpreadsheet,
-    mobileVisible: true,
+    mobileVisible: false,
   },
-  { to: '/settings', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, mobileVisible: true },
+  { to: '/settings', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, mobileVisible: false },
 ];
 
-/** Subconjunto de 5 destinos mostrados en la *Bottom Tab Bar* de celular vertical. */
+/** Subconjunto de 4 destinos fijos en la *Bottom Tab Bar* (el 5.º espacio abre `Menú`). */
 export const MOBILE_NAV_DESTINATIONS: readonly NavDestination[] = NAV_DESTINATIONS.filter(
   (item) => item.mobileVisible,
 );

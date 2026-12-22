@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * @file StockBadge.vue
- * @description Indicador compacto y legible de existencias en español interno (`Disponible`,
- * `Existencia baja`, `Agotado`) con color contrastado y `tabular-nums`, sin iconos redundantes.
+ * @description Indicador compacto y legible de existencias en español interno (`N disponibles`,
+ * `1 disponible`, `Agotado`) con color contrastado y `tabular-nums`, sin iconos redundantes.
  * @satisfies RF-05, RC-02
  */
 import { computed } from 'vue';
@@ -22,7 +22,7 @@ const STATUS_META = {
     classes: 'border-status-ok/45 bg-status-ok/10 text-status-ok',
   },
   low_stock: {
-    label: 'Existencia baja',
+    label: 'Pocas piezas',
     classes: 'border-status-warn/45 bg-status-warn/10 text-status-warn',
   },
   out_of_stock: {
@@ -36,8 +36,11 @@ const displayText = computed(() => {
   if (compact && quantity !== undefined) {
     return `${quantity}`;
   }
-  if (quantity !== undefined && status !== 'out_of_stock') {
-    return `${meta.value.label} (${quantity})`;
+  if (status === 'out_of_stock') {
+    return meta.value.label;
+  }
+  if (quantity !== undefined) {
+    return `${quantity} ${quantity === 1 ? 'disponible' : 'disponibles'}`;
   }
   return meta.value.label;
 });

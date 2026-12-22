@@ -10,6 +10,7 @@
  * @satisfies RC-01, RC-02, RNF-09
  */
 import { computed, onBeforeUnmount, ref, toRef, useId, useTemplateRef, watch } from 'vue';
+import { useBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
@@ -162,6 +163,7 @@ function handleDragEnd(): void {
   resetDragState();
 }
 
+useBodyScrollLock(isOpenRef);
 useFocusTrap(panelRef, isOpenRef, handleClose);
 
 watch(

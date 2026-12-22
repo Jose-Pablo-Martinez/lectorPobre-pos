@@ -2,13 +2,13 @@
 /**
  * @file AppShellLayout.vue
  * @description Shell adaptativo Material Design 3 basado en *Window Size Classes* (ancho y alto):
- * - Celular vertical (`phone-portrait`): Bottom Tab Bar fija (5 tabs, no ocultable).
+ * - Celular vertical (`phone-portrait`): Bottom Tab Bar fija (4 accesos + botón `Menú` que abre `AppNavDrawer`).
  * - Celular horizontal (`compact-height <= 500 px`): header delgado + `AppNavDrawer` colapsable.
  * - Tableta XPPen (`tablet-desktop`): Navigation Rail visible con botón opcional para colapsar.
  * @satisfies RC-01, RC-02, RC-06, RC-07, RF-26
  */
-import { Menu, Moon, Sun, Tag } from '@lucide/vue';
-import { ref, watch } from 'vue';
+import { Menu, Moon, Sun } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
@@ -48,8 +48,8 @@ watch(
   },
 );
 
-watch(isCompactHeight, (compact) => {
-  if (!compact) {
+watch(isTabletDesktop, (tablet) => {
+  if (tablet) {
     drawerOpen.value = false;
   }
 });
@@ -57,6 +57,11 @@ watch(isCompactHeight, (compact) => {
 function isActiveRoute(path: string): boolean {
   return route.path === path || route.path.startsWith(`${path}/`);
 }
+
+const isRouteInsideMenuOnly = computed(
+  () => !MOBILE_NAV_DESTINATIONS.some((item) => isActiveRoute(item.to)),
+);
+const isMobileMenuHighlighted = computed(() => drawerOpen.value || isRouteInsideMenuOnly.value);
 </script>
 
 <template>
@@ -106,7 +111,7 @@ function isActiveRoute(path: string): boolean {
                 type="button"
                 aria-label="Abrir menú de navegación"
                 :aria-expanded="drawerOpen"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-[1.5px] border-neopop-outline bg-surface-elevated text-ink shadow-hard-sm transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-pos hover:bg-surface-input active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
                 @click="drawerOpen = true"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -119,7 +124,7 @@ function isActiveRoute(path: string): boolean {
                   railCollapsed ? 'Mostrar menú de navegación' : 'Ocultar menú de navegación'
                 "
                 :aria-expanded="!railCollapsed"
-                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border border-border-subtle bg-surface-elevated text-ink transition-colors duration-150 ease-pos hover:bg-surface-input active:scale-[0.98]"
+                class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center rounded-lg border-[1.5px] border-neopop-outline bg-surface-elevated text-ink shadow-hard-sm transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-pos hover:bg-surface-input active:translate-x-[1px] active:translate-y-[1px] active:shadow-none"
                 @click="railCollapsed = !railCollapsed"
               >
                 <Menu class="h-5 w-5" aria-hidden="true" />
@@ -153,21 +158,6 @@ function isActiveRoute(path: string): boolean {
               <span class="hidden text-xs font-medium tabular-nums text-ink-muted sm:inline">
                 Mínimo de piezas: <span class="text-ink">{{ lowStockDefault }}</span>
               </span>
-              <RouterLink
-                v-if="isPhonePortrait"
-                to="/promotions"
-                aria-label="Promociones"
-                title="Promociones"
-                :aria-current="isActiveRoute('/promotions') ? 'page' : undefined"
-                class="inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border-[1.5px] transition-colors duration-150 ease-pos active:scale-[0.98]"
-                :class="
-                  isActiveRoute('/promotions')
-                    ? 'border-neopop-outline bg-brand-primary text-brand-primary-ink shadow-hard-sm'
-                    : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
-                "
-              >
-                <Tag class="h-5 w-5" aria-hidden="true" />
-              </RouterLink>
               <button
                 type="button"
                 :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
@@ -227,9 +217,27 @@ function isActiveRoute(path: string): boolean {
         <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
         <span class="truncate">{{ item.shortLabel }}</span>
       </RouterLink>
+      <button
+        type="button"
+        aria-label="Abrir menú de navegación"
+        :aria-expanded="drawerOpen"
+        class="flex min-h-touch flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-xs font-semibold transition-colors duration-150 ease-pos active:scale-[0.98]"
+        :class="
+          isMobileMenuHighlighted
+            ? 'bg-brand-primary text-brand-primary-ink'
+            : 'text-ink-muted hover:bg-surface-input hover:text-ink'
+        "
+        @click="drawerOpen = !drawerOpen"
+      >
+        <Menu class="h-5 w-5 shrink-0" aria-hidden="true" />
+        <span class="truncate">Menú</span>
+      </button>
     </nav>
 
-    <AppNavDrawer :open="isCompactHeight && drawerOpen" @close="drawerOpen = false" />
+    <AppNavDrawer
+      :open="(isPhonePortrait || isCompactHeight) && drawerOpen"
+      @close="drawerOpen = false"
+    />
     <ToastRegion />
   </div>
 </template>
