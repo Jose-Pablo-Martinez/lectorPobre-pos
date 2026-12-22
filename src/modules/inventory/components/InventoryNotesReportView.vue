@@ -6,7 +6,7 @@
  * (`manual` / `csv_delta`), vista de detalle y descarga/compartición PDF (`RF-28`, `RF-31`).
  * @satisfies RF-28, RF-31, RC-01, RC-02
  */
-import { FileDown, FileText, Plus } from '@lucide/vue';
+import { FileDown, FileText } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import type { InventoryNote } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
@@ -14,7 +14,9 @@ import BottomSheet from '@/shared/components/BottomSheet.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
+import { showToast } from '@/shared/composables/useToast';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { NOTE_SOURCE_FILTER_OPTIONS } from '../utils/inventoryFormatters';
 
 type SourceFilterValue = 'all' | 'manual' | 'csv_delta';
@@ -31,12 +33,15 @@ const { notes, startDate, endDate, loadDetail, sharePdf } = defineProps<Props>()
 
 const emit = defineEmits<{
   'update:dateRange': [range: DateRangeValue];
-  'new-entry': [];
 }>();
 
 const sourceFilter = ref<SourceFilterValue>('all');
 const activeDetail = ref<InventoryNotePdfDetail | null>(null);
 const loadingDetail = ref(false);
+
+const hasActiveFilters = computed(
+  () => startDate.length > 0 || endDate.length > 0 || sourceFilter.value !== 'all',
+);
 
 const filteredNotes = computed(() => {
   if (sourceFilter.value === 'all') {
@@ -46,7 +51,13 @@ const filteredNotes = computed(() => {
 });
 
 const sourceLabel = (source: InventoryNote['source']): string =>
-  source === 'csv_delta' ? 'Importación CSV delta' : 'Captura manual';
+  source === 'csv_delta' ? 'Importado desde CSV' : 'Captura manual';
+
+function clearEntryFilters(): void {
+  sourceFilter.value = 'all';
+  emit('update:dateRange', { startDate: '', endDate: '' });
+  showToast(TOAST_MESSAGES.filtersCleared, 'info', TOAST_DURATION_SHORT_MS);
+}
 
 async function openDetail(noteId: string): Promise<void> {
   loadingDetail.value = true;
@@ -69,36 +80,38 @@ async function handleShareById(noteId: string): Promise<void> {
   <div class="flex flex-col gap-4">
     <section
       aria-label="Filtros de notas de entrada"
-      class="grid grid-cols-1 gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-3.5 sm:grid-cols-2"
+      class="flex flex-col gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-3.5"
     >
-      <DateRangePicker
-        :start-date="startDate"
-        :end-date="endDate"
-        label="Periodo"
-        placeholder="Todas las fechas"
-        :disable-past="false"
-        @update:range="emit('update:dateRange', $event)"
-      />
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <DateRangePicker
+          :start-date="startDate"
+          :end-date="endDate"
+          label="Periodo"
+          placeholder="Todas las fechas"
+          :disable-past="false"
+          @update:range="emit('update:dateRange', $event)"
+        />
 
-      <TouchSelect
-        :model-value="sourceFilter"
-        :options="NOTE_SOURCE_FILTER_OPTIONS"
-        label="Origen"
-        :searchable="false"
-        @update:model-value="sourceFilter = $event as SourceFilterValue"
-      />
+        <TouchSelect
+          :model-value="sourceFilter"
+          :options="NOTE_SOURCE_FILTER_OPTIONS"
+          label="Origen"
+          :searchable="false"
+          @update:model-value="sourceFilter = $event as SourceFilterValue"
+        />
+      </div>
+
+      <div v-if="hasActiveFilters" class="flex justify-end">
+        <TouchButton variant="ghost" @click="clearEntryFilters">Limpiar filtros</TouchButton>
+      </div>
     </section>
 
     <div
       v-if="filteredNotes.length === 0"
-      class="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
+      class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
     >
       <FileText class="h-8 w-8 text-ink-muted" aria-hidden="true" />
-      <p class="text-sm font-semibold text-ink">Sin notas de entrada para mostrar</p>
-      <TouchButton variant="primary" @click="emit('new-entry')">
-        <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
-        <span>Nueva entrada</span>
-      </TouchButton>
+      <p class="text-sm font-semibold text-ink">Sin notas de entrada registradas</p>
     </div>
 
     <ul

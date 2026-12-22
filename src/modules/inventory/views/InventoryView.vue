@@ -17,6 +17,8 @@ import type {
 import { hasAppServices } from '@/platform/appServices';
 import type { DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { showToast } from '@/shared/composables/useToast';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import InventoryEntrySheet from '../components/InventoryEntrySheet.vue';
 import InventoryFiltersBar from '../components/InventoryFiltersBar.vue';
 import InventoryNotesReportView from '../components/InventoryNotesReportView.vue';
@@ -70,6 +72,11 @@ onMounted(async () => {
 async function handleShowInactiveChange(showInactive: boolean): Promise<void> {
   await inventoryStore.loadInventory(showInactive);
   filters.resetPagination();
+}
+
+function handleClearCatalogFilters(): void {
+  filters.clearFilters();
+  showToast(TOAST_MESSAGES.filtersCleared, 'info', TOAST_DURATION_SHORT_MS);
 }
 
 function openCreateProduct(): void {
@@ -150,17 +157,19 @@ async function handleExportStockPdf(options: {
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <TouchButton variant="primary" @click="openCreateProduct">
-          <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Nuevo producto</span>
-        </TouchButton>
-        <TouchButton variant="secondary" @click="entrySheetOpen = true">
+        <template v-if="activeTab === 'catalog'">
+          <TouchButton variant="primary" @click="openCreateProduct">
+            <Plus class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Nuevo producto</span>
+          </TouchButton>
+          <TouchButton variant="secondary" @click="pdfModalOpen = true">
+            <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Exportar PDF</span>
+          </TouchButton>
+        </template>
+        <TouchButton v-else variant="primary" @click="entrySheetOpen = true">
           <PackagePlus class="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Nueva entrada</span>
-        </TouchButton>
-        <TouchButton variant="secondary" @click="pdfModalOpen = true">
-          <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Exportar PDF</span>
         </TouchButton>
       </div>
     </header>
@@ -216,7 +225,7 @@ async function handleExportStockPdf(options: {
         @update:stock-filter="filters.stockFilter.value = $event; filters.resetPagination()"
         @update:scope-filter="filters.scopeFilter.value = $event; filters.resetPagination()"
         @update:show-inactive="handleShowInactiveChange"
-        @clear-filters="filters.clearFilters"
+        @clear-filters="handleClearCatalogFilters"
       />
 
       <p class="text-xs font-semibold tabular-nums text-ink-muted">
@@ -239,7 +248,9 @@ async function handleExportStockPdf(options: {
         <p class="max-w-sm text-sm font-semibold text-ink">
           Lo sentimos, el Periquito no encontró productos con los filtros actuales
         </p>
-        <TouchButton variant="secondary" @click="filters.clearFilters">Limpiar filtros</TouchButton>
+        <TouchButton variant="secondary" @click="handleClearCatalogFilters">
+          Limpiar filtros
+        </TouchButton>
       </div>
 
       <template v-else>
@@ -275,7 +286,6 @@ async function handleExportStockPdf(options: {
       :load-detail="inventoryStore.loadEntryNoteDetail"
       :share-pdf="inventoryStore.shareEntryNotePdf"
       @update:date-range="handleEntryDateRange"
-      @new-entry="entrySheetOpen = true"
     />
 
     <ProductFormSheet

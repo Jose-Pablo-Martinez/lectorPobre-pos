@@ -73,14 +73,24 @@ async function cleanupOrphanImages(previousPaths: readonly string[]): Promise<vo
   }
 }
 
-function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
-  const { repos } = getAppServices();
-  return repos.inventory.listMovementsByVariant(variantId, 100);
+async function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
+  try {
+    const { repos } = getAppServices();
+    return await repos.inventory.listMovementsByVariant(variantId, 100);
+  } catch (error) {
+    showToast(getUserErrorMessage(error), 'error');
+    return [];
+  }
 }
 
-function loadEntryNoteDetail(noteId: string): Promise<InventoryNotePdfDetail | null> {
-  const { repos } = getAppServices();
-  return repos.inventoryNotes.getInventoryNoteDetail(noteId);
+async function loadEntryNoteDetail(noteId: string): Promise<InventoryNotePdfDetail | null> {
+  try {
+    const { repos } = getAppServices();
+    return await repos.inventoryNotes.getInventoryNoteDetail(noteId);
+  } catch (error) {
+    showToast(getUserErrorMessage(error), 'error');
+    return null;
+  }
 }
 
 export const useInventoryStore = defineStore('inventory', () => {
@@ -133,7 +143,9 @@ export const useInventoryStore = defineStore('inventory', () => {
       subcategories.value = loadedSubcategories;
       availabilityByVariantId.value = nextAvailability;
     } catch (error) {
-      errorMessage.value = getUserErrorMessage(error);
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
     } finally {
       loading.value = false;
     }
@@ -151,7 +163,9 @@ export const useInventoryStore = defineStore('inventory', () => {
         toIso: filters?.toIso,
       });
     } catch (error) {
-      errorMessage.value = getUserErrorMessage(error);
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
     }
   }
 

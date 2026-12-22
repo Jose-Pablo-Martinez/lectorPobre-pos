@@ -46,7 +46,7 @@ export const SCOPE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
 export const NOTE_SOURCE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
   { value: 'all', label: 'Todos los orígenes' },
   { value: 'manual', label: 'Captura manual' },
-  { value: 'csv_delta', label: 'Importación CSV delta' },
+  { value: 'csv_delta', label: 'Importado desde CSV' },
 ];
 
 /**
