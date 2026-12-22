@@ -175,4 +175,29 @@ describe('useInventoryStore — Catálogo, Kardex, Entradas ENT- y PDF RF-39', (
     expect(await store.pickImageForDraft('key-2')).toBeNull();
     expect(store.errorMessage).not.toBeNull();
   });
+
+  it('notifica errores de lectura SQLite en catálogo, entradas, Kardex y detalle de nota', async () => {
+    const store = useInventoryStore();
+    vi.spyOn(ctx.services.repos.products, 'listProductsWithVariants').mockRejectedValueOnce(
+      new Error('error lectura catálogo'),
+    );
+    await store.loadInventory();
+    expect(store.errorMessage).not.toBeNull();
+
+    vi.spyOn(ctx.services.repos.inventoryNotes, 'listInventoryNotes').mockRejectedValueOnce(
+      new Error('error lectura entradas'),
+    );
+    await store.loadEntryNotes();
+    expect(store.errorMessage).not.toBeNull();
+
+    vi.spyOn(ctx.services.repos.inventory, 'listMovementsByVariant').mockRejectedValueOnce(
+      new Error('error lectura kardex'),
+    );
+    expect(await store.loadVariantKardex('var-x')).toEqual([]);
+
+    vi.spyOn(ctx.services.repos.inventoryNotes, 'getInventoryNoteDetail').mockRejectedValueOnce(
+      new Error('error lectura detalle'),
+    );
+    expect(await store.loadEntryNoteDetail('note-x')).toBeNull();
+  });
 });

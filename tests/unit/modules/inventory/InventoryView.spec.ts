@@ -83,18 +83,18 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
     expect(wrapper.text()).toContain('Pin Zorro');
 
-    // Alternar a pestaña Entradas vacía y abrir modal desde estado vacío
+    // Alternar a pestaña Entradas vacía: header muestra el único botón "Nueva entrada"
     await wrapper
       .findAll('button[role="tab"]')
       .find((btn) => btn.text().trim() === 'Entradas')
       ?.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('Sin notas de entrada para mostrar');
-    await wrapper
+    expect(wrapper.text()).toContain('Sin notas de entrada registradas');
+    const entryButtons = wrapper
       .findAll('button')
-      .filter((btn) => btn.text().includes('Nueva entrada'))
-      .at(-1)
-      ?.trigger('click');
+      .filter((btn) => btn.text().includes('Nueva entrada'));
+    expect(entryButtons).toHaveLength(1);
+    await entryButtons[0]?.trigger('click');
     await flushPromises();
     await wrapper
       .findAll('button')
@@ -197,6 +197,13 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     const wrapper = mount(InventoryView);
     await flushPromises();
 
+    // Cambiar primero a pestaña Entradas (acción contextual) y abrir Nueva entrada
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().trim() === 'Entradas')
+      ?.trigger('click');
+    await flushPromises();
+
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nueva entrada'))
@@ -285,11 +292,18 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
       ?.trigger('click');
     await flushPromises();
 
-    // Filtrar notas por origen y rango de fechas
+    // Filtrar notas por origen, comprobar estado vacío y limpiar filtros
     const sourceSelect = notesView.findComponent({ name: 'TouchSelect' });
     sourceSelect.vm.$emit('update:modelValue', 'csv_delta');
     await flushPromises();
-    expect(wrapper.text()).toContain('Sin notas de entrada para mostrar');
+    expect(wrapper.text()).toContain('Sin notas de entrada registradas');
+    await notesView
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Limpiar filtros')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Entrega taller');
+
     sourceSelect.vm.$emit('update:modelValue', 'manual');
     await flushPromises();
     notesView.findComponent({ name: 'DateRangePicker' }).vm.$emit('update:range', {
