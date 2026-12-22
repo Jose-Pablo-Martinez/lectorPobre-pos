@@ -5,11 +5,13 @@
  * anti-ReDoS) y filtrado combinado `AND` por categoría y subcategorías (`RF-06`).
  * @satisfies RF-06, RNF-04, RNF-05
  */
-import type { ProductWithVariants } from '../domain';
+import type { Category, ProductWithVariants, Subcategory } from '../domain';
 
 const MIN_FUZZY_TOKEN_LENGTH = 4;
+const MIN_LONG_FUZZY_TOKEN_LENGTH = 7;
 const MIN_PREFIX_LENGTH = 2;
 const MAX_FUZZY_DISTANCE = 1;
+const MAX_LONG_FUZZY_DISTANCE = 2;
 
 /**
  * Grupos base de sinónimos compartidos con `lectorPobre` para el dominio de arte y manualidades.
@@ -120,6 +122,10 @@ export function levenshteinDistance(a: string, b: string): number {
 }
 
 function tokenMatchesCandidate(candidate: string, haystackTokens: readonly string[]): boolean {
+  const maxDistance =
+    candidate.length >= MIN_LONG_FUZZY_TOKEN_LENGTH
+      ? MAX_LONG_FUZZY_DISTANCE
+      : MAX_FUZZY_DISTANCE;
   for (const word of haystackTokens) {
     if (word === candidate) {
       return true;
@@ -130,8 +136,8 @@ function tokenMatchesCandidate(candidate: string, haystackTokens: readonly strin
     const allowFuzzy =
       candidate.length >= MIN_FUZZY_TOKEN_LENGTH &&
       word.length >= MIN_FUZZY_TOKEN_LENGTH &&
-      Math.abs(word.length - candidate.length) <= MAX_FUZZY_DISTANCE;
-    if (allowFuzzy && levenshteinDistance(candidate, word) <= MAX_FUZZY_DISTANCE) {
+      Math.abs(word.length - candidate.length) <= maxDistance;
+    if (allowFuzzy && levenshteinDistance(candidate, word) <= maxDistance) {
       return true;
     }
   }
@@ -171,7 +177,10 @@ export function matchesSearchTokens(
  * @returns Lista deduplicada de tokens normalizados listos para filtrar en `< 100 ms`.
  * @satisfies RF-06, RNF-04
  */
-export function buildProductSearchTokens(product: ProductWithVariants): readonly string[] {
+export function buildProductSearchTokens(
+  product: ProductWithVariants,
+  extraTerms: readonly string[] = [],
+): readonly string[] {
   const tokens = new Set<string>();
   const addFromText = (text: string | null | undefined): void => {
     if (!text) {
@@ -184,6 +193,9 @@ export function buildProductSearchTokens(product: ProductWithVariants): readonly
 
   addFromText(product.name);
   addFromText(product.slug);
+  for (const term of extraTerms) {
+    addFromText(term);
+  }
   for (const keyword of product.keywords) {
     addFromText(keyword);
   }
@@ -225,10 +237,25 @@ function matchesMetadataFilters(product: ProductWithVariants, filter: CatalogFil
  */
 export function buildCatalogSearchIndex(
   products: readonly ProductWithVariants[],
+  categories: readonly Pick<Category, 'id' | 'name'>[] = [],
+  subcategories: readonly Pick<Subcategory, 'id' | 'name'>[] = [],
 ): ReadonlyMap<string, readonly string[]> {
+  const categoryNames = new Map(categories.map((item) => [item.id, item.name]));
+  const subcategoryNames = new Map(subcategories.map((item) => [item.id, item.name]));
   const index = new Map<string, readonly string[]>();
   for (const product of products) {
-    index.set(product.id, buildProductSearchTokens(product));
+    const extraTerms: string[] = [];
+    const categoryName = categoryNames.get(product.categoryId);
+    if (categoryName) {
+      extraTerms.push(categoryName);
+    }
+    for (const subId of product.subcategoryIds) {
+      const subName = subcategoryNames.get(subId);
+      if (subName) {
+        extraTerms.push(subName);
+      }
+    }
+    index.set(product.id, buildProductSearchTokens(product, extraTerms));
   }
   return index;
 }
