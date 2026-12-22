@@ -139,11 +139,15 @@ const promoTypeOptions = computed<readonly TouchSelectOption[]>(() =>
   })),
 );
 
-const availableScopes = computed<readonly PromoScopeType[]>(() =>
-  draft.value.promoType === 'combo'
-    ? ['combo']
-    : PROMO_SCOPE_TYPES.filter((scope) => scope !== 'combo'),
-);
+const availableScopes = computed<readonly PromoScopeType[]>(() => {
+  if (draft.value.promoType === 'combo') {
+    return ['combo'];
+  }
+  if (draft.value.promoType === 'bundle_price') {
+    return PROMO_SCOPE_TYPES.filter((scope) => scope !== 'combo' && scope !== 'all');
+  }
+  return PROMO_SCOPE_TYPES.filter((scope) => scope !== 'combo');
+});
 
 const scopeOptions = computed<readonly TouchSelectOption[]>(() =>
   availableScopes.value.map((scope) => ({
@@ -178,12 +182,19 @@ function handleRemoveComboTarget(index: number): void {
   };
 }
 
+function resolveDefaultScopeForType(promoType: PromoType): PromoScopeType {
+  if (promoType === 'combo') {
+    return 'combo';
+  }
+  return promoType === 'bundle_price' ? 'category' : 'all';
+}
+
 function handleTypeChange(nextValue: string): void {
   const nextType = nextValue as PromoType;
   draft.value = {
     ...draft.value,
     promoType: nextType,
-    scopeType: nextType === 'combo' ? 'combo' : 'all',
+    scopeType: resolveDefaultScopeForType(nextType),
     targetId: '',
   };
 }

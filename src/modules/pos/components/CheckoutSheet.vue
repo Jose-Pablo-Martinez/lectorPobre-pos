@@ -313,9 +313,13 @@ function handleGoSettings(): void {
             <p class="text-sm font-semibold text-ink">Transferencia bancaria</p>
             <p class="text-xs tabular-nums text-ink-muted">{{ formatMoney(transferDueCents) }}</p>
           </div>
-          <TouchButton variant="secondary" @click="transferModalOpen = true">
+          <TouchButton
+            variant="secondary"
+            class="shrink-0 whitespace-nowrap"
+            @click="transferModalOpen = true"
+          >
             <QrCode class="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Mostrar datos / QR</span>
+            <span>Mostrar datos</span>
           </TouchButton>
         </div>
 
@@ -332,7 +336,11 @@ function handleGoSettings(): void {
               </template>
             </p>
           </div>
-          <TouchButton variant="secondary" @click="copyTerminalAmount">
+          <TouchButton
+            variant="secondary"
+            class="shrink-0 whitespace-nowrap"
+            @click="copyTerminalAmount"
+          >
             <Copy class="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Copiar monto</span>
           </TouchButton>

@@ -57,7 +57,7 @@ export const PROMO_TYPE_LABELS: Readonly<Record<PromoType, string>> = {
 
 /** Etiquetas en español para los alcances de `promotions.scope_type`. */
 export const PROMO_SCOPE_LABELS: Readonly<Record<PromoScopeType, string>> = {
-  all: 'Todo el catálogo',
+  all: 'Todo el ticket',
   category: 'Categoría',
   subcategory: 'Subcategoría',
   product: 'Producto',
@@ -214,7 +214,7 @@ export function createPromotionFormDraft(promo: PromotionWithTargets | null): Pr
       name: '',
       description: '',
       promoType: 'bundle_price',
-      scopeType: 'all',
+      scopeType: 'category',
       minQty: '3',
       buyQty: '2',
       payQty: '1',
