@@ -1,0 +1,31 @@
+/**
+ * @file toastMessages.ts
+ * @description Catálogo centralizado de notificaciones breves in-app (`ToastRegion`) en español
+ * impersonal con duración corta para confirmar acciones sin interrumpir el ritmo en caja.
+ * @satisfies RF-32, RF-36, RC-02
+ */
+
+/** Duración estándar en milisegundos para confirmaciones rápidas de éxito. */
+export const TOAST_DURATION_SHORT_MS = 2200;
+
+/** Textos breves y consistentes de notificaciones in-app. */
+export const TOAST_MESSAGES = {
+  promoCreated: 'Promoción creada',
+  promoUpdated: 'Promoción actualizada',
+  promoActivated: 'Promoción activada',
+  promoDeactivated: 'Promoción desactivada',
+  promoDeleted: 'Promoción eliminada',
+  amountCopied: 'Monto copiado',
+  clabeCopied: 'CLABE copiada',
+  copyFailed: 'No fue posible copiar',
+  ticketCleared: 'Ticket vaciado',
+  itemRemoved: 'Artículo quitado',
+  discountApplied: 'Descuento aplicado',
+  promoApplied: 'Promoción aplicada',
+  courtesyApplied: 'Cortesía aplicada',
+  discountRemoved: 'Descuento quitado',
+  saleConfirmed: 'Venta registrada',
+  pdfShared: 'Comprobante PDF generado',
+  comboTargetAdded: 'Objetivo agregado',
+  comboTargetRemoved: 'Objetivo quitado',
+} as const;

@@ -17,8 +17,8 @@ export const PDF_TITLE_FONT_SIZE = 14;
 export const PDF_SUBTITLE_FONT_SIZE = 11;
 export const PDF_FOOTER_FONT_SIZE = 8;
 export const PDF_LINE_HEIGHT_FACTOR = 1.45;
-export const PDF_STUDIO_HEADER = 'Lector Pobre — Estudio de Arte y Manualidades';
-export const PDF_LEGAL_FOOTER = 'Comprobante informativo sin validez fiscal';
+export const PDF_STUDIO_HEADER = 'Lector Pobre - Taller de Arte';
+export const PDF_LEGAL_FOOTER = 'Comprobante informativo sin efectos fiscales';
 
 const FIRST_ASCII_PRINTABLE = 32;
 const LAST_ASCII_PRINTABLE = 126;

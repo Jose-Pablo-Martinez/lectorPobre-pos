@@ -24,6 +24,10 @@
   --color-status-warn: 161 98 7;
   --color-status-danger: 185 28 28;
   --color-status-danger-bg: 185 28 28;
+  --color-toast-ok: 236 253 245;
+  --color-toast-danger: 254 242 242;
+  --color-toast-warn: 254 249 195;
+  --color-toast-info: 224 242 254;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --color-neopop-outline: 24 24 27;
@@ -54,6 +58,10 @@ html.dark {
   --color-status-warn: 250 204 21;
   --color-status-danger: 252 165 165;
   --color-status-danger-bg: 220 38 38;
+  --color-toast-ok: 20 46 34;
+  --color-toast-danger: 59 24 28;
+  --color-toast-warn: 56 44 16;
+  --color-toast-info: 18 40 58;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
   --color-neopop-outline: 148 163 184;
@@ -92,6 +100,16 @@ html.dark {
   :is(a, button, input, select, textarea, [tabindex]):focus-visible {
     outline: 3px solid rgb(var(--color-brand-primary));
     outline-offset: 2px;
+  }
+
+  /* Oculta la tacha nativa de Chromium/Android WebView para evitar doble botón junto a CloseButton */
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
   }
 }
 
@@ -272,7 +290,7 @@ html.dark {
 .pos-toast-enter-from,
 .pos-toast-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(-8px);
 }
 
 .pos-route-enter-active,

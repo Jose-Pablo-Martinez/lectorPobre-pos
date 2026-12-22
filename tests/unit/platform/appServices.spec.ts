@@ -204,4 +204,29 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
 
     await services.db.close();
   });
+
+  it('siembra datos demo solo en Web cuando la URL incluye ?seed=demo y limpia el parámetro', async () => {
+    const originalUrl = window.location.href;
+    const adapters = createBoundaryAdapters();
+    const originalOpen = adapters.db.open.bind(adapters.db);
+    adapters.db.open = async () => {
+      await originalOpen(':memory:');
+    };
+
+    try {
+      window.history.replaceState({}, '', '/pos?seed=demo&keep=1');
+      const services = await bootstrapPlatformAppServices({
+        isNative: false,
+        loadWebAdapters: () => Promise.resolve(adapters),
+        envConfig: { forceDemoMode: false, appEnv: 'test', lowStockDefault: 1 },
+      });
+
+      const counts = await services.repos.settings.getLocalDiagnosticsCounts();
+      expect(counts.productsCount).toBe(8);
+      expect(window.location.search).toBe('?keep=1');
+      await services.db.close();
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
 });

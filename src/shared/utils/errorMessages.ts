@@ -2,6 +2,8 @@
  * @file errorMessages.ts
  * @description Catálogo centralizado de mensajes operativos en español para los 19 códigos
  * `AppErrorCode` y helper seguro que impide filtrar excepciones crudas de SQLite a la interfaz.
+ * Los mensajes de validación de formularios viven en `validationMessages.ts` y las
+ * notificaciones breves in-app en `toastMessages.ts`.
  * @satisfies RF-01..RF-39, RNF-05, RNF-10
  */
 import { type AppErrorCode, isAppError } from '@/core/domain';

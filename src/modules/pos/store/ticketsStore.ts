@@ -1,37 +1,39 @@
 /**
  * @file ticketsStore.ts
  * @description Setup Store Pinia para gestión multi-ticket concurrente (`'draft'`): toda mutación
- * se persiste primero en SQLite 3FN antes de actualizar Pinia (`RNF-09`), refresca disponibilidad
- * en vivo (`v_variant_available_stock`) y emite retroalimentación háptica diferenciada (`RC-03`).
- * @satisfies RF-08, RF-09, RF-10, RF-11, RF-12, RNF-09, RC-03
+ * se persiste primero en SQLite 3FN antes de actualizar Pinia (`RNF-09`), delegando la
+ * orquestación sin estado a `ticketStoreOps.ts`.
+ * @satisfies RF-08, RF-09, RF-10, RF-11, RF-12, RF-13, RF-16, RF-33, RF-34, RF-38, RNF-09, RC-03
  */
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
-import type { TicketDetail } from '@/core/domain';
-import type { HapticImpact } from '@/core/ports';
+import type { ConfirmTicketPaymentInput, TicketDetail } from '@/core/domain';
+import { validateSplitPayments } from '@/core/services/money';
 import { getAppServices } from '@/platform/appServices';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
+import {
+  buildCourtesyDiscountPayload,
+  buildHouseDiscountPayload,
+  buildManualPromotionPayload,
+  buildPromoCartLines,
+} from '../utils/ticketPromoHelpers';
 import { useCatalogStore } from './catalogStore';
+import { usePromotionsStore } from './promotionsStore';
+import {
+  emitTicketHaptic,
+  fetchHydratedDrafts,
+  resolveRemainingOrReplacementDraftId,
+  shareTicketPdfOp,
+  syncDraftAutoPromotionsOp,
+} from './ticketStoreOps';
 
-async function emitHaptic(style: HapticImpact): Promise<void> {
-  try {
-    await getAppServices().feedback.impact(style);
-  } catch {
-    // La vibración nunca debe bloquear operaciones de venta en caja.
-  }
-}
-
-async function fetchHydratedDrafts(sessionId: string): Promise<readonly TicketDetail[]> {
-  const { repos } = getAppServices();
-  // Ordenar por folio monotónico garantiza secuencia estable incluso si dos tickets nacen en el mismo ms.
-  const orderedHeaders = (await repos.tickets.listTicketsBySession(sessionId, 'draft')).toSorted(
-    (a, b) => a.folio.localeCompare(b.folio),
-  );
-  const details = await Promise.all(
-    orderedHeaders.map((ticket) => repos.tickets.getTicketDetail(ticket.id)),
-  );
-  return details.filter((detail): detail is TicketDetail => detail !== null);
+export interface ApplyHouseDiscountActionInput {
+  readonly mode: 'fixed_cents' | 'percent_bps';
+  readonly value: number;
+  readonly ticketItemId?: string | null;
+  readonly reason?: string | null;
 }
 
 export const useTicketsStore = defineStore('tickets', () => {
@@ -41,6 +43,7 @@ export const useTicketsStore = defineStore('tickets', () => {
   const loading = ref(false);
   const mutating = ref(false);
   const catalogStore = useCatalogStore();
+  const promotionsStore = usePromotionsStore();
 
   const activeTicket = computed<TicketDetail | null>(
     () => draftTickets.value.find((detail) => detail.ticket.id === activeTicketId.value) ?? null,
@@ -63,10 +66,32 @@ export const useTicketsStore = defineStore('tickets', () => {
   }
 
   async function reportMutationFailure(error: unknown): Promise<false> {
-    await emitHaptic('heavy');
+    await emitTicketHaptic('heavy');
     showToast(getUserErrorMessage(error), 'error');
     await catalogStore.refreshAvailability();
     return false;
+  }
+
+  async function runDraftMutation(
+    ticketId: string,
+    operation: () => Promise<void>,
+  ): Promise<boolean> {
+    mutating.value = true;
+    try {
+      await operation();
+      await syncDraftAutoPromotionsOp({
+        ticketId,
+        cachedActivePromotions: promotionsStore.loaded ? promotionsStore.activePromotions : null,
+        findVariantSnapshot: catalogStore.findVariantSnapshot,
+      });
+      await reloadDrafts(ticketId);
+      await emitTicketHaptic('light');
+      return true;
+    } catch (error) {
+      return reportMutationFailure(error);
+    } finally {
+      mutating.value = false;
+    }
   }
 
   async function initializeSessionDrafts(): Promise<void> {
@@ -104,7 +129,7 @@ export const useTicketsStore = defineStore('tickets', () => {
         customerLabel: label && label.length > 0 ? label : null,
       });
       await reloadDrafts(created.id);
-      await emitHaptic('light');
+      await emitTicketHaptic('light');
       return created.id;
     } catch (error) {
       await reportMutationFailure(error);
@@ -128,21 +153,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (quantity <= 0) {
       return removeItem(variantId);
     }
-    mutating.value = true;
-    try {
+    return runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.upsertTicketItem({
         ticketId: current.ticket.id,
         variantId,
         quantity,
       });
-      await reloadDrafts(current.ticket.id);
-      await emitHaptic('light');
-      return true;
-    } catch (error) {
-      return reportMutationFailure(error);
-    } finally {
-      mutating.value = false;
-    }
+    });
   }
 
   async function addVariantToActiveTicket(variantId: string, quantity = 1): Promise<boolean> {
@@ -163,17 +180,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     if (!current) {
       return false;
     }
-    mutating.value = true;
-    try {
+    const removed = await runDraftMutation(current.ticket.id, async () => {
       await getAppServices().repos.tickets.removeTicketItem(current.ticket.id, variantId);
-      await reloadDrafts(current.ticket.id);
-      await emitHaptic('light');
-      return true;
-    } catch (error) {
-      return reportMutationFailure(error);
-    } finally {
-      mutating.value = false;
+    });
+    if (removed) {
+      showToast(TOAST_MESSAGES.itemRemoved, 'info', TOAST_DURATION_SHORT_MS);
     }
+    return removed;
   }
 
   async function clearActiveTicket(): Promise<boolean> {
@@ -185,7 +198,8 @@ export const useTicketsStore = defineStore('tickets', () => {
     try {
       await getAppServices().repos.tickets.clearDraftTicket(current.ticket.id);
       await reloadDrafts(current.ticket.id);
-      await emitHaptic('light');
+      await emitTicketHaptic('light');
+      showToast(TOAST_MESSAGES.ticketCleared, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       return reportMutationFailure(error);
@@ -194,30 +208,152 @@ export const useTicketsStore = defineStore('tickets', () => {
     }
   }
 
-  async function discardDraftTicket(ticketId: string): Promise<boolean> {
+  async function applyHouseDiscount(input: ApplyHouseDiscountActionInput): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    const applied = await runDraftMutation(current.ticket.id, async () => {
+      const targetItem = input.ticketItemId
+        ? current.items.find((item) => item.id === input.ticketItemId)
+        : undefined;
+      const baseAmountCents = targetItem
+        ? targetItem.unitPriceCentsSnapshot * targetItem.quantity
+        : current.totals.grossTotalCents;
+      const payload = buildHouseDiscountPayload({
+        ticketId: current.ticket.id,
+        mode: input.mode,
+        value: input.value,
+        baseAmountCents,
+        ticketItemId: targetItem?.id ?? null,
+        reason: input.reason,
+      });
+      await getAppServices().repos.tickets.addManualDiscount(payload);
+    });
+    if (applied) {
+      showToast(TOAST_MESSAGES.discountApplied, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return applied;
+  }
+
+  async function applyManualPromotion(promotionId: string): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    const applied = await runDraftMutation(current.ticket.id, async () => {
+      const { repos } = getAppServices();
+      const promo =
+        promotionsStore.promotions.find((item) => item.id === promotionId) ??
+        (await repos.promotions.getPromotionById(promotionId));
+      if (!promo) {
+        return;
+      }
+      const lines = buildPromoCartLines(current.items, catalogStore.findVariantSnapshot);
+      const payload = buildManualPromotionPayload(
+        current.ticket.id,
+        promo,
+        lines,
+        current.totals.grossTotalCents,
+      );
+      await repos.tickets.addManualDiscount(payload);
+    });
+    if (applied) {
+      showToast(TOAST_MESSAGES.promoApplied, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return applied;
+  }
+
+  async function applyCourtesy(reason?: string | null): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
     mutating.value = true;
     try {
-      const { repos } = getAppServices();
-      await repos.tickets.discardDraftTicket(ticketId);
-      const remaining = activeSessionId.value
-        ? await fetchHydratedDrafts(activeSessionId.value)
-        : [];
-      if (remaining.length === 0 && activeSessionId.value) {
-        const replacement = await repos.tickets.createDraftTicket({
-          sessionId: activeSessionId.value,
-        });
-        await reloadDrafts(replacement.id);
-      } else {
-        const nextPreferred =
-          activeTicketId.value === ticketId ? undefined : (activeTicketId.value ?? undefined);
-        await reloadDrafts(nextPreferred);
-      }
-      await emitHaptic('light');
+      const payload = buildCourtesyDiscountPayload(
+        current.ticket.id,
+        current.totals.grossTotalCents,
+        reason,
+      );
+      await getAppServices().repos.tickets.addManualDiscount(payload);
+      await reloadDrafts(current.ticket.id);
+      await emitTicketHaptic('light');
+      showToast(TOAST_MESSAGES.courtesyApplied, 'success', TOAST_DURATION_SHORT_MS);
       return true;
     } catch (error) {
       return reportMutationFailure(error);
     } finally {
       mutating.value = false;
+    }
+  }
+
+  async function removeDiscount(discountId: string): Promise<boolean> {
+    const current = activeTicket.value;
+    if (!current) {
+      return false;
+    }
+    const removed = await runDraftMutation(current.ticket.id, async () => {
+      await getAppServices().repos.tickets.removeTicketDiscount(current.ticket.id, discountId);
+    });
+    if (removed) {
+      showToast(TOAST_MESSAGES.discountRemoved, 'success', TOAST_DURATION_SHORT_MS);
+    }
+    return removed;
+  }
+
+  async function discardDraftTicket(ticketId: string): Promise<boolean> {
+    mutating.value = true;
+    try {
+      await getAppServices().repos.tickets.discardDraftTicket(ticketId);
+      const preferred =
+        activeTicketId.value === ticketId ? undefined : (activeTicketId.value ?? undefined);
+      await reloadDrafts(await resolveRemainingOrReplacementDraftId(activeSessionId.value, preferred));
+      await emitTicketHaptic('light');
+      return true;
+    } catch (error) {
+      return reportMutationFailure(error);
+    } finally {
+      mutating.value = false;
+    }
+  }
+
+  async function confirmActiveTicket(
+    payments: readonly ConfirmTicketPaymentInput[],
+    notes?: string | null,
+  ): Promise<TicketDetail | null> {
+    const current = activeTicket.value;
+    if (!current) {
+      return null;
+    }
+    mutating.value = true;
+    try {
+      validateSplitPayments(current.totals.grossTotalCents, payments);
+      const confirmed = await getAppServices().repos.tickets.confirmTicket({
+        ticketId: current.ticket.id,
+        payments,
+        notes: notes ?? null,
+      });
+      await emitTicketHaptic('medium');
+      showToast(TOAST_MESSAGES.saleConfirmed, 'success', TOAST_DURATION_SHORT_MS);
+      await reloadDrafts(await resolveRemainingOrReplacementDraftId(activeSessionId.value));
+      return confirmed;
+    } catch (error) {
+      await reportMutationFailure(error);
+      return null;
+    } finally {
+      mutating.value = false;
+    }
+  }
+
+  async function shareTicketPdf(detail: TicketDetail): Promise<boolean> {
+    try {
+      await shareTicketPdfOp(detail);
+      showToast(TOAST_MESSAGES.pdfShared, 'success', TOAST_DURATION_SHORT_MS);
+      return true;
+    } catch (error) {
+      showToast(getUserErrorMessage(error), 'error');
+      return false;
     }
   }
 
@@ -245,7 +381,13 @@ export const useTicketsStore = defineStore('tickets', () => {
     updateItemQuantity,
     removeItem,
     clearActiveTicket,
+    applyHouseDiscount,
+    applyManualPromotion,
+    applyCourtesy,
+    removeDiscount,
     discardDraftTicket,
+    confirmActiveTicket,
+    shareTicketPdf,
     reset,
   };
 });

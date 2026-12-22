@@ -21,6 +21,7 @@ interface Props {
   readonly disabled?: boolean;
   readonly loading?: boolean;
   readonly fullWidth?: boolean;
+  readonly iconOnly?: boolean;
 }
 
 const {
@@ -29,6 +30,7 @@ const {
   disabled = false,
   loading = false,
   fullWidth = false,
+  iconOnly = false,
 } = defineProps<Props>();
 
 const VARIANT_CLASSES: Record<TouchButtonVariant, string> = {
@@ -46,7 +48,8 @@ const VARIANT_CLASSES: Record<TouchButtonVariant, string> = {
 };
 
 const buttonClasses = computed(() => [
-  'inline-flex min-w-touch items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
+  'inline-flex min-w-touch items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-[background-color,border-color,color,transform,box-shadow] duration-100 ease-pos disabled:cursor-not-allowed disabled:opacity-55 disabled:shadow-none',
+  iconOnly ? 'px-0 py-0' : 'px-4 py-2',
   VARIANT_CLASSES[variant],
   fullWidth ? 'w-full' : '',
 ]);

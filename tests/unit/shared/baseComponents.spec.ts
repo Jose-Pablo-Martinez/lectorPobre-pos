@@ -5,10 +5,12 @@ import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import CloseButton from '@/shared/components/CloseButton.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import DemoBanner from '@/shared/components/DemoBanner.vue';
+import HoldConfirmButton from '@/shared/components/HoldConfirmButton.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
 import ToastRegion from '@/shared/components/ToastRegion.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { resetBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { clearOverlayStack, closeTopOverlay } from '@/shared/composables/useModalStack';
 import { clearToasts, showToast } from '@/shared/composables/useToast';
 
@@ -26,6 +28,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     }
     clearToasts();
     clearOverlayStack();
+    resetBodyScrollLock();
     vi.restoreAllMocks();
   });
 
@@ -79,23 +82,45 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     expect(dangerSubtle.get('button').classes()).toContain('shadow-hard-danger');
     expect(dangerSubtle.get('button').classes()).toContain('text-status-danger');
 
+    const iconOnly = track(
+      mount(TouchButton, {
+        props: { variant: 'danger-subtle', iconOnly: true },
+        slots: { default: '×' },
+      }),
+    );
+    expect(iconOnly.get('button').classes()).toContain('px-0');
+    expect(iconOnly.get('button').classes()).toContain('min-w-touch');
+
     const loading = track(
       mount(TouchButton, { props: { loading: true }, slots: { default: 'Guardando' } }),
     );
     expect(loading.get('button').attributes('disabled')).toBeDefined();
     expect(loading.get('button').attributes('aria-busy')).toBe('true');
 
-    expect(
-      track(mount(StockBadge, { props: { status: 'available', quantity: 10 } })).text(),
-    ).toContain('Disponible (10)');
+    const availableBadge = track(mount(StockBadge, { props: { status: 'available', quantity: 10 } }));
+    expect(availableBadge.text()).toBe('10 disponibles');
+    expect(availableBadge.find('svg').exists()).toBe(false);
+    expect(availableBadge.get('span').classes()).toContain('text-sm');
+
+    const lowBadge = track(mount(StockBadge, { props: { status: 'low_stock', quantity: 2 } }));
+    expect(lowBadge.text()).toBe('2 disponibles');
+    expect(lowBadge.find('svg').exists()).toBe(false);
+
+    const singleLowBadge = track(mount(StockBadge, { props: { status: 'low_stock', quantity: 1 } }));
+    expect(singleLowBadge.text()).toBe('1 disponible');
+
+    const fallbackLowBadge = track(mount(StockBadge, { props: { status: 'low_stock' } }));
+    expect(fallbackLowBadge.text()).toBe('Pocas piezas');
+
     expect(
       track(
         mount(StockBadge, { props: { status: 'low_stock', quantity: 2, compact: true } }),
       ).text(),
     ).toBe('2');
-    expect(track(mount(StockBadge, { props: { status: 'out_of_stock' } })).text()).toContain(
-      'Agotado',
-    );
+
+    const soldOutBadge = track(mount(StockBadge, { props: { status: 'out_of_stock' } }));
+    expect(soldOutBadge.text()).toContain('Agotado');
+    expect(soldOutBadge.find('svg').exists()).toBe(false);
   });
 
   it('QuantityStepper actualiza v-model respetando límites min/max y disabled', async () => {
@@ -158,8 +183,11 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       }),
     );
     expect(sheet.get('dialog').attributes('aria-modal')).toBe('true');
+    expect(document.body.style.overflow).toBe('hidden');
     expect(closeTopOverlay()).toBe(true);
     expect(sheet.emitted('close')).toHaveLength(1);
+    await sheet.setProps({ open: false });
+    expect(document.body.style.overflow).toBe('');
 
     const modal = track(
       mount(ConfirmModal, {
@@ -189,8 +217,18 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     showToast('Venta confirmada', 'success', 0);
     const region = track(mount(ToastRegion));
     expect(region.text()).toContain('Venta confirmada');
+    expect(region.get('output[aria-label="Notificaciones"]').classes()).toContain('z-[60]');
+    expect(region.find('span.truncate').exists()).toBe(false);
+    expect(region.get('div.pointer-events-auto').classes()).toContain('bg-toast-ok');
+    expect(region.get('div.pointer-events-auto').classes()).toContain('border-status-ok');
     await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
     expect(region.find('output[aria-label="Notificaciones"]').exists()).toBe(false);
+
+    showToast('Error al guardar', 'error', 0);
+    await region.vm.$nextTick();
+    expect(region.get('div.pointer-events-auto').classes()).toContain('bg-toast-danger');
+    expect(region.get('div.pointer-events-auto').classes()).toContain('border-status-danger');
+    await region.get('button[aria-label="Cerrar notificación"]').trigger('click');
 
     const closeBtn = track(mount(CloseButton, { props: { label: 'Cerrar hoja', variant: 'bordered' } }));
     await closeBtn.get('button[aria-label="Cerrar hoja"]').trigger('click');
@@ -251,6 +289,23 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       expect(bottom.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
       expect(bottom.get('dialog').classes()).toContain('h-dvh');
 
+      // placement="form" se centra en tableta vertical (evita espacio blanco muerto)
+      const formSheet = track(
+        mount(BottomSheet, {
+          props: { open: true, title: 'Formulario', placement: 'form' },
+          slots: { default: '<p>Campos</p>' },
+        }),
+      );
+      expect(formSheet.get('dialog').classes()).toContain('h-dvh');
+      setSize(768, 1024);
+      await formSheet.vm.$nextTick();
+      expect(formSheet.get('dialog').classes()).not.toContain('h-dvh');
+      expect(formSheet.get('dialog').classes()).toContain('rounded-2xl');
+
+      setSize(360, 800);
+      await formSheet.vm.$nextTick();
+      expect(formSheet.find('[data-testid="sheet-drag-handle"]').exists()).toBe(true);
+
       const alertDialog = track(
         mount(ConfirmModal, {
           props: {
@@ -266,6 +321,71 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       expect(alertDialog.find('[data-testid="sheet-drag-handle"]').exists()).toBe(false);
     } finally {
       setSize(originalWidth, originalHeight);
+    }
+  });
+
+  it('HoldConfirmButton exige mantener 2 s, progresa de amarillo a verde y cancela al soltar antes', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = track(
+        mount(HoldConfirmButton, {
+          props: { fullWidth: true },
+          slots: { default: 'Confirmar venta' },
+        }),
+      );
+      const btn = wrapper.get('button');
+      const bar = () => wrapper.get('[data-testid="hold-progress-bar"]');
+
+      // Clic secundario del mouse se ignora
+      await btn.trigger('pointerdown', { pointerType: 'mouse', button: 2 });
+      vi.advanceTimersByTime(2000);
+      expect(wrapper.emitted('confirm')).toBeUndefined();
+
+      // Toque corto (500 ms) y soltar cancela sin emitir
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(500);
+      await wrapper.vm.$nextTick();
+      expect(bar().classes()).toContain('bg-demo-bg');
+      await btn.trigger('pointerup');
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toBeUndefined();
+      expect(bar().attributes('style')).toContain('width: 0%');
+
+      // Mantener 2 s completos: pasa de amarillo (<50 %) a verde (>=50 %) y confirma 1 vez
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(1200);
+      await wrapper.vm.$nextTick();
+      expect(bar().classes()).toContain('bg-[#22c55e]');
+      vi.advanceTimersByTime(800);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toHaveLength(1);
+      expect(bar().classes()).toContain('bg-status-ok');
+      expect(wrapper.text()).toContain('Confirmando...');
+
+      // Al pasar loading true -> false permite volver a usar el botón
+      await wrapper.setProps({ loading: true });
+      await wrapper.setProps({ loading: false });
+      expect(wrapper.text()).toContain('Mantener 2 s para confirmar');
+
+      // Soporte teclado: Space sostenido 2 s confirma; soltar antes cancela
+      await btn.trigger('keydown', { key: 'a' });
+      await btn.trigger('keydown', { key: ' ', repeat: false });
+      vi.advanceTimersByTime(400);
+      await btn.trigger('keyup', { key: ' ' });
+      expect(wrapper.emitted('confirm')).toHaveLength(1);
+
+      await btn.trigger('keydown', { key: 'Enter', repeat: false });
+      vi.advanceTimersByTime(2000);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toHaveLength(2);
+
+      // disabled ignora pulsación y limpia progreso activo
+      await wrapper.setProps({ disabled: true, loading: false });
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(2000);
+      expect(wrapper.emitted('confirm')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

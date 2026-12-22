@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, nextTick, ref } from 'vue';
 import type { IAppLifecycleAdapter, IPreferencesAdapter } from '@/core/ports';
+import { resetBodyScrollLock, useBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import {
   clearOverlayStack,
@@ -32,6 +33,7 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
     resetThemeState();
     clearToasts();
     clearOverlayStack();
+    resetBodyScrollLock();
     vi.useRealTimers();
     vi.unstubAllGlobals();
     document.body.replaceChildren();
@@ -184,11 +186,48 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
     expect(idB).toBeGreaterThan(idA);
   });
 
+  it('useBodyScrollLock aplica conteo de referencias para modales anidados y libera al desmontar', () => {
+    document.body.style.overflow = 'auto';
+    document.documentElement.style.overflow = '';
+
+    const outerOpen = ref(false);
+    const innerOpen = ref(false);
+
+    const outerScope = effectScope();
+    const innerScope = effectScope();
+    outerScope.run(() => useBodyScrollLock(outerOpen));
+    innerScope.run(() => useBodyScrollLock(innerOpen));
+
+    expect(document.body.style.overflow).toBe('auto');
+
+    outerOpen.value = true;
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(document.documentElement.style.overflow).toBe('hidden');
+
+    innerOpen.value = true;
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Al cerrar solo la capa interna, el fondo permanece bloqueado hasta cerrar la externa
+    innerOpen.value = false;
+    expect(document.body.style.overflow).toBe('hidden');
+
+    innerOpen.value = true;
+    innerScope.stop();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    outerScope.stop();
+    expect(document.body.style.overflow).toBe('auto');
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
   it('useViewportLayout clasifica las 4 clases MD3 (vertical/horizontal en celular y tableta) y limpia resize', () => {
     expect(classifyViewport(360, 800)).toBe('phone-portrait');
+    expect(classifyViewport(360, 430)).toBe('phone-portrait');
+    expect(classifyViewport(205, 457)).toBe('phone-portrait');
     expect(classifyViewport(800, 360)).toBe('phone-landscape');
     expect(classifyViewport(768, 1024)).toBe('tablet-portrait');
     expect(classifyViewport(1024, 768)).toBe('tablet-landscape');
+    expect(classifyViewport(1024, 450)).toBe('tablet-landscape');
     expect(classifyViewport(1376, 1032)).toBe('tablet-landscape');
 
     const originalWidth = window.innerWidth;
@@ -223,9 +262,14 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
       expect(api!.isTabletLandscape.value).toBe(true);
       expect(api!.usesSplitView.value).toBe(true);
 
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 360 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+      window.dispatchEvent(new Event('orientationchange'));
+      expect(api!.isPhonePortrait.value).toBe(true);
+
       scope.stop();
-      setSize(360, 800);
-      expect(api!.isTabletLandscape.value).toBe(true);
+      setSize(800, 360);
+      expect(api!.isPhonePortrait.value).toBe(true);
     } finally {
       setSize(originalWidth, originalHeight);
     }

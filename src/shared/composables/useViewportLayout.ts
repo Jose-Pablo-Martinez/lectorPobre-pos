@@ -33,7 +33,13 @@ export type ViewportLayoutClass =
  * @satisfies RC-01, RC-02
  */
 export function classifyViewport(width: number, height: number): ViewportLayoutClass {
-  if (height <= COMPACT_MAX_HEIGHT_PX) {
+  // Exigir orientación horizontal (width > height) y ancho menor a tableta evita que el teclado
+  // virtual en vertical o el zoom de accesibilidad oculten la barra inferior o el riel lateral.
+  if (
+    height <= COMPACT_MAX_HEIGHT_PX &&
+    width > height &&
+    width < TABLET_LANDSCAPE_MIN_WIDTH_PX
+  ) {
     return 'phone-landscape';
   }
   if (width >= TABLET_LANDSCAPE_MIN_WIDTH_PX) {
@@ -68,12 +74,14 @@ export function useViewportLayout() {
 
   if (globalThis.window !== undefined) {
     globalThis.window.addEventListener('resize', update);
+    globalThis.window.addEventListener('orientationchange', update);
   }
 
   if (getCurrentScope()) {
     onScopeDispose(() => {
       if (globalThis.window !== undefined) {
         globalThis.window.removeEventListener('resize', update);
+        globalThis.window.removeEventListener('orientationchange', update);
       }
     });
   }

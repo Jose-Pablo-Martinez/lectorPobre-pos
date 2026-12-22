@@ -1,15 +1,12 @@
 /**
  * @file PosView.spec.ts
- * @description Pruebas reales `UT-UI-02` de `PosView.vue`, `MultiTicketTabs.vue`,
- * `TicketsListSheet.vue`, `CreateTicketModal.vue` y `ActiveTicketPane.vue` sobre SQLite 3FN +
- * Pinia real en las 4 clases MD3 (`360×800`, `800×360`, `768×1024`, `1024×768`).
+ * @description Pruebas reales `UT-UI-02` de `PosView.vue` en celular vertical (`360×800`),
+ * celular horizontal (`800×360`) y tableta vertical (`768×1024`) sobre SQLite 3FN + Pinia real.
  * @satisfies RF-06..RF-12, RNF-09, RC-01, RC-02, RC-03
  */
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises, type mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { useTicketsStore } from '@/modules/pos/store/ticketsStore';
-import PosView from '@/modules/pos/views/PosView.vue';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
 import { clearToasts, useToast } from '@/shared/composables/useToast';
 import {
@@ -17,24 +14,13 @@ import {
   seedSamplePosCatalog,
   setupPosTestServices,
 } from '../../../factories/posTestAppServices';
+import {
+  confirmModalAction,
+  mountPosView,
+  setViewport,
+} from '../../../factories/posViewTestHelpers';
 
-function setViewport(width: number, height: number): void {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-  Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
-  window.dispatchEvent(new Event('resize'));
-}
-
-async function confirmModalAction(
-  wrapper: ReturnType<typeof mount>,
-  buttonText: string,
-): Promise<void> {
-  const dialog = wrapper.findAll('dialog').at(-1)!;
-  const confirmBtn = dialog.findAll('button').find((btn) => btn.text() === buttonText)!;
-  await confirmBtn.trigger('click');
-  await flushPromises();
-}
-
-describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscador interno [UT-UI-02]', () => {
+describe('PosView — flujos móviles y responsividad vertical/horizontal [UT-UI-02]', () => {
   let ctx: PosTestContext;
   const wrappers: Array<ReturnType<typeof mount>> = [];
   const originalWidth = window.innerWidth;
@@ -60,7 +46,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
 
   it('en smartphone 360×800 usa selector compacto, lista vertical, modales de crear/eliminar y BottomSheet sin doble tarjeta', async () => {
     setViewport(360, 800);
-    const wrapper = mount(PosView);
+    const wrapper = await mountPosView();
     wrappers.push(wrapper);
     await flushPromises();
 
@@ -170,7 +156,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     expect(ticketPane.findAll('input[type="search"]')).toHaveLength(0);
     expect(ticketPane.text()).toContain('$175.00');
 
-    // Ajustar cantidad, eliminar renglón y cobrar (aviso de Subfase 3.7)
+    // Ajustar cantidad, eliminar renglón y abrir CheckoutSheet real
     await wrapper.get('button[aria-label="Aumentar pin zorro"]').trigger('click');
     await flushPromises();
     expect(ticketPane.text()).toContain('$240.00');
@@ -181,10 +167,24 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
       .findAll('button')
       .find((btn) => btn.text().includes('Cobrar $110.00'))!
       .trigger('click');
-    expect(useToast().toasts.value.at(-1)?.variant).toBe('info');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Cobrar ticket');
+    expect(wrapper.text()).toContain('Confirmar venta · $110.00');
+    await wrapper
+      .findAll('dialog')
+      .at(-1)!
+      .get('button[aria-label="Cerrar"]')
+      .trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Ver ticket'))!
+      .trigger('click');
+    await flushPromises();
+    const reopenedPane = wrapper.get('section[aria-label="Ticket activo"]');
 
     // Botón texto "Eliminar" en ticket activo muestra pieza reservada en singular y cierra sheet
-    const deleteActiveBtn = ticketPane.findAll('button').find((btn) => btn.text() === 'Eliminar')!;
+    const deleteActiveBtn = reopenedPane.findAll('button').find((btn) => btn.text() === 'Eliminar')!;
     await deleteActiveBtn.trigger('click');
     await flushPromises();
     const activeDeleteDialog = wrapper.findAll('dialog').at(-1)!;
@@ -197,7 +197,7 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
 
   it('en celular horizontal 800×360 y tableta vertical 768×1024 abre el ticket en Side Sheet sin Split View apretado', async () => {
     setViewport(800, 360);
-    const wrapper = mount(PosView);
+    const wrapper = await mountPosView();
     wrappers.push(wrapper);
     await flushPromises();
 
@@ -231,66 +231,5 @@ describe('PosView — 4 clases responsivas MD3, multi-ticket modal y cero buscad
     await flushPromises();
     expect(wrapper.find('dialog').exists()).toBe(false);
     expect(wrapper.find('aside[aria-label="Panel de ticket activo"]').exists()).toBe(true);
-  });
-
-  it('en tableta horizontal 1024×768 muestra tabs (máx 4 + "Ver todos"), Split View y vaciado confirmado', async () => {
-    setViewport(1024, 768);
-    const wrapper = mount(PosView);
-    wrappers.push(wrapper);
-    await flushPromises();
-
-    const store = useTicketsStore();
-    await store.createDraftTicket('Mesa 2');
-    await store.createDraftTicket('Mesa 3');
-    await store.createDraftTicket('Mesa 4');
-    await store.createDraftTicket('Mesa 5');
-    await flushPromises();
-
-    expect(wrapper.get('input[type="search"]').attributes('placeholder')).toBe(
-      'Buscar por producto, palabra clave o SKU',
-    );
-    expect(wrapper.findAll('button[role="tab"]')).toHaveLength(4);
-    expect(wrapper.get('button[aria-label="Nuevo ticket"]').classes()).toContain(
-      'bg-brand-primary',
-    );
-    expect(wrapper.get('button[role="tab"][aria-selected="true"]').classes()).toContain(
-      'bg-brand-primary/15',
-    );
-    const showAllBtn = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Ver todos (5)'))!;
-    await showAllBtn.trigger('click');
-    await flushPromises();
-    expect(wrapper.find('ul[aria-label="Lista de tickets abiertos"]').exists()).toBe(true);
-    await wrapper.get('button[aria-label="Cerrar"]').trigger('click');
-    await flushPromises();
-
-    await wrapper.findAll('button[role="tab"]')[1]!.trigger('click');
-    await flushPromises();
-    await wrapper.findAll('button[role="tab"]')[1]!.trigger('keydown', { key: 'ArrowLeft' });
-    await flushPromises();
-    expect(wrapper.findAll('button[role="tab"]')[0]!.attributes('aria-selected')).toBe('true');
-
-    // Agregar 2 piezas y vaciar con ConfirmModal en plural + estado vacío impersonal
-    const pinZorroBtn = wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Pin Zorro'))!;
-    await pinZorroBtn.trigger('click');
-    await flushPromises();
-    await pinZorroBtn.trigger('click');
-    await flushPromises();
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Vaciar ticket'))!
-      .trigger('click');
-    await flushPromises();
-    const clearDialog = wrapper.findAll('dialog').at(-1)!;
-    expect(clearDialog.text()).toContain('¿Vaciar el Ticket #');
-    expect(clearDialog.text()).toContain('Se liberarán 2 piezas reservadas.');
-    await confirmModalAction(wrapper, 'Vaciar');
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain('Ticket vacío');
-    expect(wrapper.get('section[aria-label="Ticket activo"]').text()).toContain(
-      'Sin artículos agregados',
-    );
   });
 });

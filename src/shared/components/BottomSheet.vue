@@ -10,19 +10,21 @@
  * @satisfies RC-01, RC-02, RNF-09
  */
 import { computed, onBeforeUnmount, ref, toRef, useId, useTemplateRef, watch } from 'vue';
+import { useBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
 import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import CloseButton from './CloseButton.vue';
 
-export type SheetPlacement = 'auto' | 'bottom' | 'side' | 'center';
-export type DialogMaxWidth = 'sm' | 'md' | 'lg';
+export type SheetPlacement = 'auto' | 'bottom' | 'side' | 'center' | 'form';
+export type DialogMaxWidth = 'sm' | 'md' | 'lg' | 'xl';
 
 const DRAG_CLOSE_THRESHOLD_PX = 80;
 const CENTER_WIDTH_CLASSES: Record<DialogMaxWidth, string> = {
   sm: 'max-w-sm',
   md: 'max-w-md',
   lg: 'max-w-lg',
+  xl: 'max-w-xl lg:max-w-2xl',
 };
 
 interface Props {
@@ -67,6 +69,12 @@ const sheetMode = computed<'bottom' | 'side' | 'center'>(() => {
   if (placement === 'bottom') {
     return 'bottom';
   }
+  if (placement === 'form') {
+    if (isPhoneLandscape.value) {
+      return 'side';
+    }
+    return isPhonePortrait.value ? 'bottom' : 'center';
+  }
   if (isPhoneLandscape.value || isTabletPortrait.value) {
     return 'side';
   }
@@ -90,7 +98,9 @@ const containerLayoutClass = computed(() => {
 
 const panelLayoutClass = computed(() => {
   if (sheetMode.value === 'side') {
-    return 'pr-safe-viewport pb-safe-viewport h-dvh w-full max-w-[min(420px,88vw)] rounded-l-2xl border-0 border-l';
+    const maxWidthClass =
+      placement === 'form' ? 'max-w-[min(460px,88vw)]' : 'max-w-[min(420px,88vw)]';
+    return `pr-safe-viewport pb-safe-viewport h-dvh w-full ${maxWidthClass} rounded-l-2xl border-0 border-l`;
   }
   if (sheetMode.value === 'bottom') {
     return 'pb-safe-viewport max-h-[90dvh] w-full rounded-t-2xl border border-b-0';
@@ -153,6 +163,7 @@ function handleDragEnd(): void {
   resetDragState();
 }
 
+useBodyScrollLock(isOpenRef);
 useFocusTrap(panelRef, isOpenRef, handleClose);
 
 watch(
@@ -243,7 +254,11 @@ onBeforeUnmount(() => {
           <slot />
         </div>
 
-        <footer v-if="$slots.footer" class="border-t border-border-subtle/30 px-4 pt-3">
+        <footer
+          v-if="$slots.footer"
+          class="border-t border-border-subtle/30 px-4"
+          :class="sheetMode === 'side' ? 'pt-2.5' : 'pt-3'"
+        >
           <slot name="footer" />
         </footer>
       </dialog>

@@ -96,9 +96,11 @@ describe('ticketsStore — multi-ticket concurrente y persistencia inmediata [UT
     expect(reloadedCatalog.getAvailableStockForVariant(pinVarId)).toBe(1);
     expect(await reloadedTickets.updateItemQuantity(pinVarId, 0)).toBe(true);
     expect(reloadedTickets.activeItemCount).toBe(0);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Artículo quitado');
 
     expect(await reloadedTickets.addVariantToActiveTicket(pinVarId, 1)).toBe(true);
     expect(await reloadedTickets.clearActiveTicket()).toBe(true);
+    expect(useToast().toasts.value.at(-1)?.message).toBe('Ticket vaciado');
     expect(reloadedTickets.activeItemCount).toBe(0);
     expect(reloadedCatalog.getAvailableStockForVariant(pinVarId)).toBe(2);
 

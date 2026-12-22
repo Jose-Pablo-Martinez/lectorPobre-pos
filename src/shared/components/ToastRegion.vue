@@ -2,31 +2,37 @@
 /**
  * @file ToastRegion.vue
  * @description Región accesible `<output>` / `aria-live="polite"` para confirmaciones rápidas
- * del punto de venta (ej. monto copiado o venta confirmada).
+ * discretas con fondo semántico opaco (verde éxito, rojo error, ámbar aviso, azul info).
  * @satisfies RF-36, RC-02
  */
-import { AlertTriangle, CheckCircle2, Info, XCircle } from '@lucide/vue';
+import { AlertTriangle, CheckCircle2, Info, X, XCircle } from '@lucide/vue';
 import { type ToastVariant, useToast } from '@/shared/composables/useToast';
-import CloseButton from './CloseButton.vue';
 
 const { toasts, dismissToast } = useToast();
 
-const VARIANT_META: Record<ToastVariant, { icon: typeof Info; classes: string }> = {
+const VARIANT_META: Record<
+  ToastVariant,
+  { icon: typeof Info; boxClasses: string; iconClasses: string }
+> = {
   info: {
     icon: Info,
-    classes: 'border-brand-primary/50 bg-surface-elevated text-ink',
+    boxClasses: 'border-brand-primary bg-toast-info text-ink',
+    iconClasses: 'text-brand-primary',
   },
   success: {
     icon: CheckCircle2,
-    classes: 'border-status-ok/50 bg-surface-elevated text-ink',
+    boxClasses: 'border-status-ok bg-toast-ok text-ink',
+    iconClasses: 'text-status-ok',
   },
   warning: {
     icon: AlertTriangle,
-    classes: 'border-status-warn/60 bg-surface-elevated text-ink',
+    boxClasses: 'border-status-warn bg-toast-warn text-ink',
+    iconClasses: 'text-status-warn',
   },
   error: {
     icon: XCircle,
-    classes: 'border-status-danger/60 bg-surface-elevated text-ink',
+    boxClasses: 'border-status-danger bg-toast-danger text-ink',
+    iconClasses: 'text-status-danger',
   },
 };
 </script>
@@ -36,32 +42,36 @@ const VARIANT_META: Record<ToastVariant, { icon: typeof Info; classes: string }>
     v-if="toasts.length > 0"
     aria-live="polite"
     aria-label="Notificaciones"
-    class="px-safe-viewport pointer-events-none fixed inset-x-0 bottom-20 z-50 md:bottom-6 md:left-auto md:right-6"
+    class="px-safe-viewport pointer-events-none fixed inset-x-0 top-[calc(0.625rem+var(--app-safe-top))] z-[60] md:left-auto md:right-4"
   >
     <TransitionGroup
       name="pos-toast"
       tag="div"
-      class="flex w-full flex-col items-center gap-2 md:items-end"
+      class="flex w-full flex-col items-center gap-1.5 md:items-end"
     >
       <div
         v-for="item in toasts"
         :key="item.id"
-        class="pointer-events-auto flex w-full max-w-sm items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-medium shadow-hard-sm"
-        :class="VARIANT_META[item.variant].classes"
+        class="pointer-events-auto flex w-auto max-w-[min(21rem,calc(100vw-2rem))] items-center justify-between gap-2 rounded-xl border-[1.5px] py-1.5 pl-3 pr-1.5 text-xs font-semibold shadow-hard-sm sm:text-sm"
+        :class="VARIANT_META[item.variant].boxClasses"
       >
-        <div class="flex min-w-0 items-center gap-2">
+        <div class="flex min-w-0 flex-1 items-center gap-2">
           <component
             :is="VARIANT_META[item.variant].icon"
             class="h-4 w-4 shrink-0"
+            :class="VARIANT_META[item.variant].iconClasses"
             aria-hidden="true"
           />
-          <span class="truncate">{{ item.message }}</span>
+          <span class="min-w-0 flex-1 break-words leading-snug">{{ item.message }}</span>
         </div>
-        <CloseButton
-          label="Cerrar notificación"
-          icon-size="sm"
+        <button
+          type="button"
+          aria-label="Cerrar notificación"
+          class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors duration-150 ease-pos hover:bg-ink/10 hover:text-ink"
           @click="dismissToast(item.id)"
-        />
+        >
+          <X class="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
     </TransitionGroup>
   </output>

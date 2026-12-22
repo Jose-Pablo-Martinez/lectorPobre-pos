@@ -9,6 +9,7 @@
  */
 import { ReceiptText } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import type { ProductVariant, ProductWithVariants, TicketDetail } from '@/core/domain';
 import { hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
@@ -19,10 +20,14 @@ import { showToast } from '@/shared/composables/useToast';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import ActiveTicketPane from '../components/ActiveTicketPane.vue';
+import CheckoutSheet from '../components/CheckoutSheet.vue';
 import CreateTicketModal from '../components/CreateTicketModal.vue';
+import DiscountQuickSheet from '../components/DiscountQuickSheet.vue';
 import MultiTicketTabs from '../components/MultiTicketTabs.vue';
 import TicketsListSheet from '../components/TicketsListSheet.vue';
+import { usePosCheckoutFlow } from '../composables/usePosCheckoutFlow';
 import { useCatalogStore } from '../store/catalogStore';
+import { usePromotionsStore } from '../store/promotionsStore';
 import { useTicketsStore } from '../store/ticketsStore';
 import {
   formatDeleteTicketTitle,
@@ -35,7 +40,9 @@ import {
 const BADGE_PULSE_MS = 160;
 const TICKET_TOAST_DURATION_MS = 2200;
 
+const router = useRouter();
 const catalogStore = useCatalogStore();
+const promotionsStore = usePromotionsStore();
 const ticketsStore = useTicketsStore();
 const { isPhonePortrait, usesSplitView } = useViewportLayout();
 
@@ -45,6 +52,25 @@ const createModalOpen = ref(false);
 const pendingDeleteTicket = ref<TicketDetail | null>(null);
 const badgePulsing = ref(false);
 let pulseTimer: ReturnType<typeof setTimeout> | null = null;
+
+const {
+  discountSheetOpen,
+  checkoutOpen,
+  confirmedSale,
+  sharingPdf,
+  paymentMethods,
+  transferInfo,
+  loadCheckoutConfig,
+  openCheckout,
+  handleConfirmSale,
+  handleCloseCheckout,
+  handleShareTicketPdf,
+  handleApplyHouseDiscount,
+  handleApplyManualPromo,
+  handleApplyCourtesy,
+  navigateToPromosAdmin,
+  navigateToSettings,
+} = usePosCheckoutFlow({ router, ticketsStore, ticketSheetOpen });
 
 const containerPaddingClass = computed(() => {
   if (usesSplitView.value) {
@@ -102,7 +128,12 @@ onMounted(async () => {
   if (!hasAppServices()) {
     return;
   }
-  await Promise.all([catalogStore.loadCatalog(), ticketsStore.initializeSessionDrafts()]);
+  await Promise.all([
+    catalogStore.loadCatalog(),
+    promotionsStore.loadPromotions(),
+    ticketsStore.initializeSessionDrafts(),
+    loadCheckoutConfig(),
+  ]);
 });
 
 onBeforeUnmount(() => {
@@ -154,8 +185,7 @@ async function confirmDeleteFromList(): Promise<void> {
   if (!target) {
     return;
   }
-  const discarded = await ticketsStore.discardDraftTicket(target.ticket.id);
-  if (discarded) {
+  if (await ticketsStore.discardDraftTicket(target.ticket.id)) {
     showToast(formatTicketDeletedToast(target), 'success', TICKET_TOAST_DURATION_MS);
   }
 }
@@ -163,10 +193,6 @@ async function confirmDeleteFromList(): Promise<void> {
 function openCreateFromList(): void {
   listSheetOpen.value = false;
   createModalOpen.value = true;
-}
-
-function handleCheckoutPlaceholder(): void {
-  showToast('El cobro y Pago Mixto se conectan en la siguiente subfase', 'info');
 }
 </script>
 
@@ -213,9 +239,11 @@ function handleCheckoutPlaceholder(): void {
           v-bind="ticketPaneProps"
           @update-quantity="ticketsStore.updateItemQuantity"
           @remove-item="ticketsStore.removeItem"
+          @open-discounts="discountSheetOpen = true"
+          @remove-discount="ticketsStore.removeDiscount"
           @clear="ticketsStore.clearActiveTicket"
           @discard="handleDiscardTicket"
-          @checkout="handleCheckoutPlaceholder"
+          @checkout="openCheckout"
         />
       </aside>
     </div>
@@ -251,7 +279,7 @@ function handleCheckoutPlaceholder(): void {
         <TouchButton
           variant="cta"
           :disabled="ticketsStore.activeItemCount === 0 || ticketsStore.mutating"
-          @click="handleCheckoutPlaceholder"
+          @click="openCheckout"
         >
           Cobrar
         </TouchButton>
@@ -269,9 +297,11 @@ function handleCheckoutPlaceholder(): void {
           v-bind="ticketPaneProps"
           @update-quantity="ticketsStore.updateItemQuantity"
           @remove-item="ticketsStore.removeItem"
+          @open-discounts="discountSheetOpen = true"
+          @remove-discount="ticketsStore.removeDiscount"
           @clear="ticketsStore.clearActiveTicket"
           @discard="handleDiscardTicket"
-          @checkout="handleCheckoutPlaceholder"
+          @checkout="openCheckout"
         />
       </BottomSheet>
     </template>
@@ -292,6 +322,34 @@ function handleCheckoutPlaceholder(): void {
       @request-create="openCreateFromList"
       @request-delete="pendingDeleteTicket = $event"
       @close="listSheetOpen = false"
+    />
+
+    <DiscountQuickSheet
+      v-if="ticketsStore.activeTicket"
+      :open="discountSheetOpen"
+      :ticket-detail="ticketsStore.activeTicket"
+      :manual-promotions="promotionsStore.manualPromotions"
+      :busy="ticketsStore.mutating"
+      @apply-house="handleApplyHouseDiscount"
+      @apply-manual-promo="handleApplyManualPromo"
+      @apply-courtesy="handleApplyCourtesy"
+      @open-promos-admin="navigateToPromosAdmin"
+      @close="discountSheetOpen = false"
+    />
+
+    <CheckoutSheet
+      :open="checkoutOpen"
+      :ticket-detail="ticketsStore.activeTicket"
+      :confirmed-ticket="confirmedSale"
+      :payment-methods="paymentMethods"
+      :transfer-info="transferInfo"
+      :busy="ticketsStore.mutating"
+      :sharing-pdf="sharingPdf"
+      @confirm="handleConfirmSale"
+      @share-pdf="handleShareTicketPdf"
+      @next-sale="handleCloseCheckout"
+      @go-settings="navigateToSettings"
+      @close="handleCloseCheckout"
     />
 
     <ConfirmModal

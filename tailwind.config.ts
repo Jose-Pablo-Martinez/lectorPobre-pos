@@ -42,6 +42,12 @@ export default {
           danger: 'rgb(var(--color-status-danger) / <alpha-value>)',
           'danger-bg': 'rgb(var(--color-status-danger-bg) / <alpha-value>)',
         },
+        toast: {
+          ok: 'rgb(var(--color-toast-ok) / <alpha-value>)',
+          danger: 'rgb(var(--color-toast-danger) / <alpha-value>)',
+          warn: 'rgb(var(--color-toast-warn) / <alpha-value>)',
+          info: 'rgb(var(--color-toast-info) / <alpha-value>)',
+        },
         demo: {
           bg: 'rgb(var(--color-demo-bg) / <alpha-value>)',
           ink: 'rgb(var(--color-demo-ink) / <alpha-value>)',
