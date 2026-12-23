@@ -98,6 +98,11 @@ describe('PartnerSettlementSheet.vue — Liquidación de consignación y vista p
       .findAll('button')
       .find((btn) => btn.text().trim() === 'Todo')
       ?.trigger('click');
+    await wrapper.find('input[inputmode="decimal"]').setValue('20');
+    wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'cash');
+    wrapper
+      .findComponent({ name: 'DateRangePicker' })
+      .vm.$emit('update:range', { startDate: '2026-12-01', endDate: '2026-12-15' });
     await flushPromises();
     expect(wrapper.text()).toContain('$400.00 MXN');
     expect(wrapper.text()).toContain('-$80.00 MXN');
@@ -112,7 +117,7 @@ describe('PartnerSettlementSheet.vue — Liquidación de consignación y vista p
       expect.objectContaining({
         partnerId: 'par-1',
         commissionBpsOverride: 2000,
-        paymentMethodCode: 'transfer',
+        paymentMethodCode: 'cash',
         items: [{ variantId: 'var-1', quantitySold: 4 }],
       }),
     );

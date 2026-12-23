@@ -12,6 +12,7 @@ import {
 import { usePagination } from '@/shared/composables/usePagination';
 import { THEME_PREF_KEY, resetThemeState, useTheme } from '@/shared/composables/useTheme';
 import { clearToasts, dismissToast, showToast, useToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { classifyViewport, useViewportLayout } from '@/shared/composables/useViewportLayout';
 
 function createPrefs(initial: Record<string, string> = {}): IPreferencesAdapter {
@@ -303,5 +304,35 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
       expect(pager.currentPage.value).toBe(1);
     });
     scope.stop();
+  });
+
+  it('useTransientFormError muestra error + toast, reinicia timer, limpia y libera al desmontar', () => {
+    vi.useFakeTimers();
+    const scope = effectScope();
+    scope.run(() => {
+      const formError = useTransientFormError(2000);
+      formError.showFormError('Error 1', new Set(['name']), { name: 'Obligatorio' });
+      expect(formError.errorText.value).toBe('Error 1');
+      expect(formError.invalidFields.value.has('name')).toBe(true);
+      expect(formError.fieldErrors.value.name).toBe('Obligatorio');
+      expect(useToast().toasts.value[0]?.message).toBe('Error 1');
+
+      // Un segundo error reinicia el temporizador previo
+      vi.advanceTimersByTime(1500);
+      formError.showFormError('Error 2');
+      expect(formError.errorText.value).toBe('Error 2');
+      expect(formError.invalidFields.value.size).toBe(0);
+      expect(formError.fieldErrors.value).toEqual({});
+
+      vi.advanceTimersByTime(1999);
+      expect(formError.errorText.value).toBe('Error 2');
+      vi.advanceTimersByTime(1);
+      expect(formError.errorText.value).toBeNull();
+
+      // Deja un timer pendiente para comprobar limpieza en onScopeDispose
+      formError.showFormError('Error final');
+    });
+    scope.stop();
+    vi.advanceTimersByTime(5000);
   });
 });
