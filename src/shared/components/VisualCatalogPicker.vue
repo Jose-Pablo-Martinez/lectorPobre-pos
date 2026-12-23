@@ -7,7 +7,7 @@
  * @satisfies RF-06, RF-07, RNF-02, RNF-04, RC-01, RC-02
  */
 import { Search } from '@lucide/vue';
-import { computed, ref, useId } from 'vue';
+import { computed, onBeforeUnmount, ref, useId } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
@@ -19,12 +19,14 @@ import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
 
 const DEFAULT_SEARCH_PLACEHOLDER_COMPACT = 'Buscar producto o SKU';
 const DEFAULT_SEARCH_PLACEHOLDER_WIDE = 'Buscar por producto, palabra clave o SKU';
+const ADDED_HIGHLIGHT_MS = 380;
 
 interface Props {
   readonly products: readonly ProductWithVariants[];
   readonly categories: readonly Category[];
   readonly subcategories?: readonly Subcategory[];
   readonly availableStockByVariantId?: Readonly<Record<string, number>>;
+  readonly selectedQuantityByVariantId?: Readonly<Record<string, number>>;
   readonly defaultLowStockThreshold?: number;
   readonly allowOutOfStockSelection?: boolean;
   readonly pageSize?: number;
@@ -36,6 +38,7 @@ const {
   categories,
   subcategories = [],
   availableStockByVariantId = undefined,
+  selectedQuantityByVariantId = undefined,
   defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   allowOutOfStockSelection = false,
   pageSize = 24,
@@ -62,6 +65,37 @@ const selectedCategoryId = ref<string | null>(null);
 const selectedSubcategoryIds = ref<string[]>([]);
 const visibleLimit = ref(pageSize);
 const activeProductForVariants = ref<ProductWithVariants | null>(null);
+const recentlyAddedProductId = ref<string | null>(null);
+let addedHighlightTimer: ReturnType<typeof setTimeout> | null = null;
+
+function clearAddedHighlightTimer(): void {
+  if (addedHighlightTimer !== null) {
+    clearTimeout(addedHighlightTimer);
+    addedHighlightTimer = null;
+  }
+}
+
+function markProductAdded(productId: string): void {
+  clearAddedHighlightTimer();
+  recentlyAddedProductId.value = productId;
+  addedHighlightTimer = setTimeout(() => {
+    recentlyAddedProductId.value = null;
+    addedHighlightTimer = null;
+  }, ADDED_HIGHLIGHT_MS);
+}
+
+function getSelectedCount(product: ProductWithVariants): number {
+  if (!selectedQuantityByVariantId) {
+    return 0;
+  }
+  let total = 0;
+  for (const variant of product.variants) {
+    total += selectedQuantityByVariantId[variant.id] ?? 0;
+  }
+  return total;
+}
+
+onBeforeUnmount(clearAddedHighlightTimer);
 
 const searchIndex = computed(() => buildCatalogSearchIndex(products, categories, subcategories));
 
@@ -118,6 +152,7 @@ function clearFilters(): void {
 }
 
 function handleSimpleSelect(product: ProductWithVariants, variant: ProductVariant): void {
+  markProductAdded(product.id);
   emit('select-variant', product, variant);
 }
 
@@ -127,6 +162,7 @@ function handleVariantSelect(variant: ProductVariant): void {
     return;
   }
   activeProductForVariants.value = null;
+  markProductAdded(product.id);
   emit('select-variant', product, variant);
 }
 </script>
@@ -220,6 +256,8 @@ function handleVariantSelect(variant: ProductVariant): void {
         :product="product"
         :category-name="categoryNameMap.get(product.categoryId) ?? ''"
         :available-stock-by-variant-id="availableStockByVariantId"
+        :selected-count="getSelectedCount(product)"
+        :recently-added="recentlyAddedProductId === product.id"
         :default-low-stock-threshold="defaultLowStockThreshold"
         :allow-out-of-stock-selection="allowOutOfStockSelection"
         @select-simple="handleSimpleSelect(product, $event)"

@@ -22,6 +22,8 @@ interface Props {
   readonly availableStockByVariantId?: Readonly<Record<string, number>>;
   readonly defaultLowStockThreshold?: number;
   readonly allowOutOfStockSelection?: boolean;
+  readonly recentlyAdded?: boolean;
+  readonly selectedCount?: number;
 }
 
 const {
@@ -30,6 +32,8 @@ const {
   availableStockByVariantId = undefined,
   defaultLowStockThreshold = DEFAULT_LOW_STOCK_THRESHOLD,
   allowOutOfStockSelection = false,
+  recentlyAdded = false,
+  selectedCount = 0,
 } = defineProps<Props>();
 
 const emit = defineEmits<{
@@ -72,6 +76,16 @@ const thumbnailSrc = computed(
     null,
 );
 
+const cardStateClass = computed(() => {
+  if (recentlyAdded) {
+    return 'border-2 border-status-ok bg-status-ok/15 ring-2 ring-status-ok/35 dark:bg-status-ok/20';
+  }
+  if (selectedCount > 0) {
+    return 'border-2 border-brand-primary/70 bg-surface-elevated hover:border-brand-primary';
+  }
+  return 'border border-border-subtle/60 bg-surface-elevated hover:border-brand-primary';
+});
+
 function handlePress(): void {
   if (isDisabled.value) {
     return;
@@ -91,15 +105,26 @@ function handlePress(): void {
   <button
     type="button"
     :disabled="isDisabled"
-    class="flex min-h-touch w-full flex-col gap-2 rounded-2xl border border-border-subtle/60 bg-surface-elevated p-3 text-left text-ink transition-colors duration-150 ease-pos hover:border-brand-primary active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+    class="flex min-h-touch w-full flex-col gap-2 rounded-2xl p-3 text-left text-ink transition-[background-color,border-color,box-shadow,transform] duration-150 ease-pos active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+    :class="cardStateClass"
     @click="handlePress"
   >
     <div class="flex w-full items-start gap-3">
       <CachedThumbnail :src="thumbnailSrc" :alt="product.name" size="sm" />
       <div class="min-w-0 flex-1">
-        <p v-if="categoryName" class="truncate text-xs font-medium text-ink-muted">
-          {{ categoryName }}
-        </p>
+        <div class="flex items-start justify-between gap-1.5">
+          <p v-if="categoryName" class="truncate text-xs font-medium text-ink-muted">
+            {{ categoryName }}
+          </p>
+          <span v-else class="flex-1" />
+          <span
+            v-if="selectedCount > 0"
+            :aria-label="`Cantidad agregada: ${selectedCount}`"
+            class="shrink-0 rounded-md bg-brand-primary px-1.5 py-0.5 text-xs font-bold leading-none tabular-nums text-brand-primary-ink"
+          >
+            {{ selectedCount }}
+          </span>
+        </div>
         <h3 class="line-clamp-2 font-display text-sm font-semibold leading-snug text-ink">
           {{ product.name }}
         </h3>
