@@ -6,6 +6,7 @@
  * @satisfies RF-01, RF-02, RF-32, RF-36, RC-07
  */
 import type { AppRepositories } from '@/platform/appServices';
+import { seedDemoPartners } from './demoPartnerSeed';
 
 /** Resumen numérico retornado al completar o omitir la siembra de demostración. */
 export interface DemoSeedSummary {
@@ -13,6 +14,9 @@ export interface DemoSeedSummary {
   readonly categoriesCount: number;
   readonly productsCount: number;
   readonly promotionsCount: number;
+  readonly partnersCount: number;
+  readonly inventoryNotesCount: number;
+  readonly settlementsCount: number;
 }
 
 /** Opciones de ejecución de `seedDemoDatabase`. */
@@ -39,7 +43,10 @@ const DEMO_TRANSFER_QR_DATA_URI =
       '"/></svg>',
   );
 
-type DemoSeedRepos = Pick<AppRepositories, 'products' | 'promotions' | 'settings'>;
+type DemoSeedRepos = Pick<
+  AppRepositories,
+  'products' | 'promotions' | 'settings' | 'partners' | 'inventoryNotes'
+>;
 
 async function seedCatalog(repos: DemoSeedRepos) {
   const stickers = await repos.products.createCategory({
@@ -247,12 +254,26 @@ export async function seedDemoDatabase(
   options: DemoSeedOptions = {},
 ): Promise<DemoSeedSummary> {
   const existing = await repos.products.listProductsWithVariants(true);
-  if (existing.length > 0 && !options.force) {
+  const existingPartners = await repos.partners.listPartners(true);
+  if (existing.length > 0 && existingPartners.length > 0 && !options.force) {
     return {
       seeded: false,
       categoriesCount: 0,
       productsCount: existing.length,
       promotionsCount: 0,
+      partnersCount: existingPartners.length,
+      inventoryNotesCount: 0,
+      settlementsCount: 0,
+    };
+  }
+  if (existing.length > 0 && existingPartners.length === 0 && !options.force) {
+    const partnerStats = await seedDemoPartners(repos, existing);
+    return {
+      seeded: true,
+      categoriesCount: 0,
+      productsCount: existing.length,
+      promotionsCount: 0,
+      ...partnerStats,
     };
   }
 
@@ -308,10 +329,13 @@ export async function seedDemoDatabase(
     qrLocalPath: DEMO_TRANSFER_QR_DATA_URI,
   });
 
+  const partnerStats = await seedDemoPartners(repos, products);
+
   return {
     seeded: true,
     categoriesCount: 4,
     productsCount: products.length,
     promotionsCount: 3,
+    ...partnerStats,
   };
 }

@@ -38,6 +38,241 @@ function parseCliArgs(argv) {
   return { outPath, pushAndroidTarget };
 }
 
+function nextDemoFolio(db, settingKey, prefix) {
+  db.prepare(
+    'UPDATE app_settings SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ? WHERE key = ?',
+  ).run(NOW_ISO, settingKey);
+  const row = db.prepare('SELECT value FROM app_settings WHERE key = ?').get(settingKey);
+  const datePart = NOW_ISO.slice(0, 10).replaceAll('-', '');
+  return `${prefix}-${datePart}-${String(row.value).padStart(4, '0')}`;
+}
+
+function insertInventoryNoteFixture(db, variantBySku, spec) {
+  const noteId = randomUUID();
+  const prefix = spec.noteType === 'entry' ? 'ENT' : 'REM';
+  const folio = nextDemoFolio(db, 'last_inventory_note_seq', prefix);
+  const paymentStatus = spec.paymentStatus ?? 'not_applicable';
+  const paymentMethodCode = spec.paymentMethodCode ?? null;
+  const paidAt = paymentStatus === 'paid' ? NOW_ISO : null;
+
+  db.prepare(
+    `INSERT INTO inventory_notes (
+      id, folio, note_type, partner_id, source, sync_log_id,
+      payment_method_code, payment_status, paid_at, notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, 'manual', NULL, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    noteId,
+    folio,
+    spec.noteType,
+    spec.partnerId ?? null,
+    paymentMethodCode,
+    paymentStatus,
+    paidAt,
+    spec.notes,
+    NOW_ISO,
+    NOW_ISO,
+  );
+
+  const insItem = db.prepare(
+    `INSERT INTO inventory_note_items (
+      id, note_id, variant_id, product_name_snapshot, variant_label_snapshot,
+      sku_snapshot, quantity, unit_price_cents_snapshot, unit_cost_cents_snapshot
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const updStock = db.prepare(
+    'UPDATE product_variants SET stock = ?, updated_at = ? WHERE id = ?',
+  );
+  const insMove = db.prepare(
+    `INSERT INTO inventory_movements (
+      id, variant_id, movement_type, quantity_delta, stock_before, stock_after,
+      reference_type, reference_id, reason, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 'inventory_note', ?, ?, ?)`,
+  );
+  const movementType = spec.noteType === 'entry' ? 'restock' : spec.noteType;
+
+  for (const line of spec.items) {
+    const v = variantBySku.get(line.sku);
+    const delta = line.stockDelta;
+    const stockBefore = v.stock;
+    const stockAfter = stockBefore + delta;
+    v.stock = stockAfter;
+
+    insItem.run(
+      randomUUID(),
+      noteId,
+      v.id,
+      v.productName,
+      v.variantLabel,
+      v.sku,
+      line.quantity,
+      line.unitPriceCents ?? v.priceCents,
+      v.costCents,
+    );
+    updStock.run(stockAfter, NOW_ISO, v.id);
+    insMove.run(
+      randomUUID(),
+      v.id,
+      movementType,
+      delta,
+      stockBefore,
+      stockAfter,
+      noteId,
+      spec.notes,
+      NOW_ISO,
+    );
+  }
+}
+
+function insertSettlementFixture(db, variantBySku, partnerId) {
+  const settlementId = randomUUID();
+  const folio = nextDemoFolio(db, 'last_settlement_seq', 'LIQ');
+  db.prepare(
+    `INSERT INTO partner_settlements (
+      id, folio, partner_id, payment_method_code, applied_partner_commission_bps,
+      gross_sales_cents, partner_commission_cents, net_payout_cents,
+      total_production_cost_cents, net_profit_cents, period_start_at, period_end_at,
+      settled_at, notes, created_at
+    ) VALUES (?, ?, ?, 'transfer', 2000, 17000, 3400, 13600, 5300, 8300, NULL, NULL, ?, ?, ?)`,
+  ).run(
+    settlementId,
+    folio,
+    partnerId,
+    NOW_ISO,
+    'Corte quincenal de prueba liquidado por transferencia.',
+    NOW_ISO,
+  );
+
+  const insSettlementItem = db.prepare(
+    `INSERT INTO partner_settlement_items (
+      id, settlement_id, variant_id, product_name_snapshot, variant_label_snapshot,
+      quantity_sold, unit_price_cents_snapshot, unit_cost_cents_snapshot
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  for (const [sku, quantitySold] of [
+    ['STK-PERI-01', 2],
+    ['PIN-LUN-01', 1],
+  ]) {
+    const v = variantBySku.get(sku);
+    insSettlementItem.run(
+      randomUUID(),
+      settlementId,
+      v.id,
+      v.productName,
+      v.variantLabel,
+      quantitySold,
+      v.priceCents,
+      v.costCents,
+    );
+  }
+}
+
+function insertPartnerFixtures(db, variantBySku) {
+  const insPartner = db.prepare(
+    `INSERT INTO partner_locations (
+      id, name, business_model, default_commission_bps, contact_name,
+      contact_phone, address, notes, is_active, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+  );
+
+  const casaEsmeraldaId = randomUUID();
+  const galeriaNubeId = randomUUID();
+  const cafeLibretaId = randomUUID();
+
+  insPartner.run(
+    casaEsmeraldaId,
+    'Casa Esmeralda',
+    'both',
+    2000,
+    'Sofía Pech',
+    '9991234567',
+    'Calle 60 #412, Centro, Mérida',
+    'Tienda colectiva de diseño independiente. Corte quincenal los viernes.',
+    NOW_ISO,
+    NOW_ISO,
+  );
+  insPartner.run(
+    galeriaNubeId,
+    'Galería Nube Papel',
+    'consignment',
+    2500,
+    'Mateo Carrillo',
+    '9994567890',
+    'Av. Montejo #215, Local 4',
+    'Exhibición en vitrina principal. Liquidación mensual por transferencia.',
+    NOW_ISO,
+    NOW_ISO,
+  );
+  insPartner.run(
+    cafeLibretaId,
+    'Café & Libreta Sur',
+    'wholesale',
+    0,
+    'Valeria Dzib',
+    '9997890123',
+    'Calle 47 #508, Santa Ana',
+    'Pedidos mayoristas mensuales de stickers y prints A6.',
+    NOW_ISO,
+    NOW_ISO,
+  );
+
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'entry',
+    notes: 'Reposición inicial de taller para surtido a aliados.',
+    items: [
+      { sku: 'STK-PERI-01', quantity: 6, stockDelta: 6 },
+      { sku: 'PRT-JAR-A6', quantity: 5, stockDelta: 5 },
+      { sku: 'PIN-LUN-01', quantity: 3, stockDelta: 3 },
+    ],
+  });
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'partner_consignment_out',
+    partnerId: casaEsmeraldaId,
+    notes: 'Reposición quincenal en vitrina principal.',
+    items: [
+      { sku: 'STK-PERI-01', quantity: 6, stockDelta: -6 },
+      { sku: 'LLA-DRG-AZ', quantity: 3, stockDelta: -3 },
+      { sku: 'PIN-LUN-01', quantity: 3, stockDelta: -3 },
+    ],
+  });
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'partner_consignment_return',
+    partnerId: casaEsmeraldaId,
+    notes: 'Devolución de 1 llavero por rotación de exhibición.',
+    items: [{ sku: 'LLA-DRG-AZ', quantity: 1, stockDelta: 1 }],
+  });
+  insertSettlementFixture(db, variantBySku, casaEsmeraldaId);
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'partner_wholesale_out',
+    partnerId: casaEsmeraldaId,
+    paymentStatus: 'pending',
+    notes: 'Pedido mayorista de postales con pago pendiente al corte.',
+    items: [{ sku: 'PRT-JAR-A6', quantity: 4, stockDelta: -4, unitPriceCents: 4200 }],
+  });
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'partner_consignment_out',
+    partnerId: galeriaNubeId,
+    notes: 'Primera entrega en consignación para exhibidor de arte.',
+    items: [
+      { sku: 'STK-GATO-02', quantity: 4, stockDelta: -4 },
+      { sku: 'PIN-ZOR-DR', quantity: 2, stockDelta: -2 },
+      { sku: 'PRT-JAR-A5', quantity: 2, stockDelta: -2 },
+    ],
+  });
+  insertInventoryNoteFixture(db, variantBySku, {
+    noteType: 'partner_wholesale_out',
+    partnerId: cafeLibretaId,
+    paymentStatus: 'paid',
+    paymentMethodCode: 'cash',
+    notes: 'Compra en firme liquidada en efectivo al entregar.',
+    items: [
+      { sku: 'STK-PERI-01', quantity: 4, stockDelta: -4, unitPriceCents: 1800 },
+      { sku: 'PRT-JAR-A6', quantity: 3, stockDelta: -3, unitPriceCents: 4500 },
+    ],
+  });
+
+  return { partnersCount: 3, inventoryNotesCount: 6, settlementsCount: 1 };
+}
+
 function insertDemoFixtures(db) {
   const insCat = db.prepare(
     `INSERT INTO categories (id, name, slug, sort_order, updated_at)
@@ -178,6 +413,7 @@ function insertDemoFixtures(db) {
   ];
 
   let variantsCount = 0;
+  const variantBySku = new Map();
   for (const item of catalog) {
     const prodId = randomUUID();
     insProd.run(prodId, item.name, item.slug, catIds[item.cat], NOW_ISO, NOW_ISO);
@@ -202,6 +438,15 @@ function insertDemoFixtures(db) {
         NOW_ISO,
         NOW_ISO,
       );
+      variantBySku.set(variant.sku, {
+        id: varId,
+        productName: item.name,
+        variantLabel: variant.label,
+        sku: variant.sku,
+        stock: variant.stock,
+        priceCents: variant.price,
+        costCents: variant.cost,
+      });
       for (const [attrName, attrValue] of variant.attrs) {
         insAttr.run(varId, attrName, attrValue);
       }
@@ -243,7 +488,14 @@ function insertDemoFixtures(db) {
   upsertSetting.run('transfer_beneficiary', 'Lector Pobre Estudio (Demo)', NOW_ISO);
   upsertSetting.run('transfer_qr_local_path', demoQrSvg, NOW_ISO);
 
-  return { productsCount: catalog.length, variantsCount, promotionsCount: 3 };
+  const partnerStats = insertPartnerFixtures(db, variantBySku);
+
+  return {
+    productsCount: catalog.length,
+    variantsCount,
+    promotionsCount: 3,
+    ...partnerStats,
+  };
 }
 
 /**
@@ -337,7 +589,7 @@ function main() {
   }
 
   console.log(
-    `[OK] Base demo generada en ${outPath} (4 categorías, ${stats.productsCount} productos, ${stats.variantsCount} variantes, ${stats.promotionsCount} promociones).`,
+    `[OK] Base demo generada en ${outPath} (4 categorías, ${stats.productsCount} productos, ${stats.variantsCount} variantes, ${stats.promotionsCount} promociones, ${stats.partnersCount} aliados, ${stats.inventoryNotesCount} notas, ${stats.settlementsCount} liquidación).`,
   );
   if (pushAndroidTarget) {
     pushDatabaseToAndroid(outPath, pushAndroidTarget);
