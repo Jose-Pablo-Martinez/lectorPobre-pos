@@ -40,4 +40,13 @@ export const UI_VALIDATION_MESSAGES = {
   incompleteVariantAttribute: 'Cada atributo debe incluir nombre y valor',
   emptyEntryItems: 'Falta agregar al menos una pieza a la nota de entrada',
   noVariantsForPdf: 'No hay artículos visibles para exportar en el reporte PDF',
+  partnerNameLength: 'El nombre del aliado debe tener entre 2 y 100 caracteres',
+  invalidCommissionPercent: 'La comisión debe ser un porcentaje válido entre 0 % y 100 %',
+  emptyPartnerNoteItems: 'Falta agregar al menos una pieza a la nota',
+  emptySettlementItems: 'Falta capturar al menos una pieza vendida para liquidar',
+  exceedsConsignmentStock: (available: number): string =>
+    `La cantidad supera el saldo en consignación (${available} ${available === 1 ? 'pieza' : 'piezas'})`,
+  exceedsLocalStock: (available: number): string =>
+    `La cantidad supera las existencias locales (${available} ${available === 1 ? 'pieza' : 'piezas'})`,
+  missingPaymentMethod: 'Falta seleccionar el método de cobro',
 } as const;

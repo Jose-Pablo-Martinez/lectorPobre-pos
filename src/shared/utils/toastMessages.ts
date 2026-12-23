@@ -43,4 +43,13 @@ export const TOAST_MESSAGES = {
   attributeAdded: 'Atributo agregado',
   attributeRemoved: 'Atributo quitado',
   entryItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
+  partnerCreated: 'Aliado registrado',
+  partnerUpdated: 'Aliado actualizado',
+  dispatchNoteCreated: 'Remisión registrada',
+  returnNoteCreated: 'Devolución registrada',
+  wholesaleMarkedPaid: 'Compra marcada como pagada',
+  settlementCreated: 'Liquidación registrada',
+  remissionPdfShared: 'Nota de remisión PDF generada',
+  settlementPdfShared: 'Comprobante de liquidación PDF generado',
+  partnerItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
 } as const;
