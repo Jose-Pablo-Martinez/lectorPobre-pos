@@ -2,13 +2,13 @@
 /**
  * @file App.vue
  * @description Raíz del shell adaptativo LectorPobre POS: coordina tema Claro/Oscuro (`useTheme`),
- * banner persistente Modo Demo (`RC-07`) y botón físico Atrás Android (`IAppLifecycleAdapter`).
+ * banner persistente reactivo Modo Demo (`RC-07`) y botón físico Atrás Android (`IAppLifecycleAdapter`).
  * @satisfies RC-01, RC-02, RC-06, RC-07, RNF-05, RNF-09, RNF-10
  */
-import { computed, onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { RouterView, useRoute, useRouter } from 'vue-router';
 import type { UnsubscribeFn } from '@/core/ports';
-import { getAppServices, hasAppServices } from '@/platform';
+import { type DatabaseMode, getAppServices, hasAppServices, subscribeAppServices } from '@/platform';
 import AppShellLayout from '@/shared/components/AppShellLayout.vue';
 import { closeTopOverlay } from '@/shared/composables/useModalStack';
 import { useTheme } from '@/shared/composables/useTheme';
@@ -24,15 +24,14 @@ const route = useRoute();
 const router = useRouter();
 const config = computed<AppEnvConfig>(() => readEnvConfig(envSource));
 const services = hasAppServices() ? getAppServices() : null;
+const activeDbMode = ref<DatabaseMode>(services?.dbMode ?? 'prod');
 
 const { isDark, initTheme, toggleLightDark } = useTheme({
   preferences: services?.preferences,
   appLifecycle: services?.appLifecycle,
 });
 
-const isDemoMode = computed(
-  () => config.value.forceDemoMode || (hasAppServices() && getAppServices().dbMode === 'demo'),
-);
+const isDemoMode = computed(() => config.value.forceDemoMode || activeDbMode.value === 'demo');
 
 const activeTitle = computed(() => {
   const title = route.meta.title;
@@ -40,6 +39,7 @@ const activeTitle = computed(() => {
 });
 
 let unsubscribeBack: UnsubscribeFn | null = null;
+let unsubscribeServices: UnsubscribeFn | null = null;
 
 async function handleBackButton(): Promise<boolean> {
   if (closeTopOverlay()) {
@@ -53,6 +53,9 @@ async function handleBackButton(): Promise<boolean> {
 }
 
 onMounted(async () => {
+  unsubscribeServices = subscribeAppServices((next) => {
+    activeDbMode.value = next?.dbMode ?? 'prod';
+  });
   await initTheme();
   if (services) {
     unsubscribeBack = await services.appLifecycle.onBackButton(handleBackButton);
@@ -62,6 +65,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   unsubscribeBack?.();
   unsubscribeBack = null;
+  unsubscribeServices?.();
+  unsubscribeServices = null;
 });
 </script>
 
@@ -70,7 +75,6 @@ onBeforeUnmount(() => {
     :is-demo-mode="isDemoMode"
     :active-title="activeTitle"
     :is-dark="isDark"
-    :low-stock-default="config.lowStockDefault"
     :app-env="config.appEnv"
     @toggle-theme="toggleLightDark"
   >
