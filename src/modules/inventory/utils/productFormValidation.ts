@@ -11,8 +11,7 @@ import {
   type ProductFormDraft,
   type VariantDraftRow,
   parseDecimalMxnToCents,
-  parseNonNegativeInteger,
-  parseOptionalNonNegativeInteger,
+  parseUnsignedIntegerStatus,
 } from './productFormHelpers';
 
 /** Resultado tipado de validación de formulario de producto. */
@@ -92,17 +91,36 @@ function validateSingleVariant(
     const msg = UI_VALIDATION_MESSAGES.invalidAmount('precio de venta');
     return fail(msg, { [`variant-${index}-price`]: msg });
   }
+  if (variant.costRaw.trim().length === 0) {
+    const msg = UI_VALIDATION_MESSAGES.missingField('costo de producción');
+    return fail(msg, { [`variant-${index}-cost`]: msg });
+  }
   if (parseDecimalMxnToCents(variant.costRaw) === null) {
     const msg = UI_VALIDATION_MESSAGES.invalidAmount('costo de producción');
     return fail(msg, { [`variant-${index}-cost`]: msg });
   }
-  if (variant.id === null && parseNonNegativeInteger(variant.stockRaw) === null) {
-    const msg = UI_VALIDATION_MESSAGES.invalidStockQuantity;
-    return fail(msg, { [`variant-${index}-stock`]: msg });
+  if (variant.id === null) {
+    const stockParsed = parseUnsignedIntegerStatus(variant.stockRaw, MAX_VARIANT_STOCK);
+    if (stockParsed.status !== 'ok') {
+      const msg =
+        stockParsed.status === 'exceeds_max'
+          ? UI_VALIDATION_MESSAGES.quantityExceedsMax
+          : UI_VALIDATION_MESSAGES.invalidStockQuantity;
+      return fail(msg, { [`variant-${index}-stock`]: msg });
+    }
   }
-  if (!parseOptionalNonNegativeInteger(variant.lowStockThresholdRaw).ok) {
-    const msg = UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas');
-    return fail(msg, { [`variant-${index}-threshold`]: msg });
+  if (variant.lowStockThresholdRaw.trim().length > 0) {
+    const thresholdParsed = parseUnsignedIntegerStatus(
+      variant.lowStockThresholdRaw,
+      MAX_VARIANT_STOCK,
+    );
+    if (thresholdParsed.status !== 'ok') {
+      const msg =
+        thresholdParsed.status === 'exceeds_max'
+          ? UI_VALIDATION_MESSAGES.quantityExceedsMax
+          : UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas');
+      return fail(msg, { [`variant-${index}-threshold`]: msg });
+    }
   }
   return validateVariantAttributes(variant, index, isSimple);
 }
@@ -179,8 +197,17 @@ export interface StockAdjustFormInput {
 export function validateStockAdjustForm(
   input: StockAdjustFormInput,
 ): StockAdjustValidationResult {
-  const quantity = parseNonNegativeInteger(input.quantityRaw, MAX_VARIANT_STOCK);
-  if (quantity === null || quantity === 0) {
+  const parsedQuantity = parseUnsignedIntegerStatus(input.quantityRaw, MAX_VARIANT_STOCK);
+  if (parsedQuantity.status === 'exceeds_max') {
+    const msg = UI_VALIDATION_MESSAGES.quantityExceedsMax;
+    return {
+      valid: false,
+      message: msg,
+      invalidFields: new Set(['quantity']),
+      fieldErrors: { quantity: msg },
+    };
+  }
+  if (parsedQuantity.status === 'invalid' || parsedQuantity.value === 0) {
     const msg = UI_VALIDATION_MESSAGES.invalidAdjustQuantity;
     return {
       valid: false,
@@ -189,7 +216,7 @@ export function validateStockAdjustForm(
       fieldErrors: { quantity: msg },
     };
   }
-  const signedDelta = input.direction === 'add' ? quantity : -quantity;
+  const signedDelta = input.direction === 'add' ? parsedQuantity.value : -parsedQuantity.value;
   const stockAfter = input.currentStock + signedDelta;
   if (stockAfter < 0) {
     const msg = UI_VALIDATION_MESSAGES.stockWouldBeNegative;

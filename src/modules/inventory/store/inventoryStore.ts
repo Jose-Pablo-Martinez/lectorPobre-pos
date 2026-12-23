@@ -12,6 +12,7 @@ import {
   type Category,
   type InventoryMovement,
   type InventoryNote,
+  type MovementType,
   type ProductWithVariants,
   type StockAdjustInput,
   type Subcategory,
@@ -73,14 +74,47 @@ async function cleanupOrphanImages(previousPaths: readonly string[]): Promise<vo
   }
 }
 
-async function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
+/** Consulta paginada y filtrable del historial de movimientos (`inventory_movements`). */
+export interface KardexPageQuery {
+  readonly variantId: string;
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly movementTypes?: readonly MovementType[];
+  readonly fromIso?: string;
+}
+
+/** Resultado paginado del historial Kardex para habilitar carga incremental. */
+export interface KardexPageResult {
+  readonly items: readonly InventoryMovement[];
+  readonly hasMore: boolean;
+}
+
+const DEFAULT_KARDEX_PAGE_SIZE = 30;
+const DEACTIVATED_TOAST_DURATION_MS = 4000;
+
+async function loadVariantKardexPage(query: KardexPageQuery): Promise<KardexPageResult> {
+  const pageSize = query.limit ?? DEFAULT_KARDEX_PAGE_SIZE;
   try {
     const { repos } = getAppServices();
-    return await repos.inventory.listMovementsByVariant(variantId, 100);
+    const rows = await repos.inventory.listMovementsByVariant(query.variantId, {
+      limit: pageSize + 1,
+      offset: query.offset ?? 0,
+      movementTypes: query.movementTypes,
+      fromIso: query.fromIso,
+    });
+    return {
+      items: rows.slice(0, pageSize),
+      hasMore: rows.length > pageSize,
+    };
   } catch (error) {
     showToast(getUserErrorMessage(error), 'error');
-    return [];
+    return { items: [], hasMore: false };
   }
+}
+
+async function loadVariantKardex(variantId: string): Promise<readonly InventoryMovement[]> {
+  const page = await loadVariantKardexPage({ variantId, limit: 100, offset: 0 });
+  return page.items;
 }
 
 async function loadEntryNoteDetail(noteId: string): Promise<InventoryNotePdfDetail | null> {
@@ -179,6 +213,13 @@ export const useInventoryStore = defineStore('inventory', () => {
         saved = await repos.products.createProduct(request.input);
         showToast(TOAST_MESSAGES.productCreated, 'success', TOAST_DURATION_SHORT_MS);
       } else {
+        let anyDeactivated = false;
+        for (const variantId of request.deletedVariantIds) {
+          const result = await repos.products.deleteVariant(variantId);
+          if (result.outcome === 'deactivated') {
+            anyDeactivated = true;
+          }
+        }
         await repos.products.updateProduct(request.productId, request.patch);
         for (const entry of request.variantUpdates) {
           await repos.products.updateVariant(entry.variantId, entry.patch);
@@ -188,7 +229,15 @@ export const useInventoryStore = defineStore('inventory', () => {
         }
         await cleanupOrphanImages(request.previousImagePaths);
         saved = (await repos.products.getProductById(request.productId))!;
-        showToast(TOAST_MESSAGES.productUpdated, 'success', TOAST_DURATION_SHORT_MS);
+        if (anyDeactivated) {
+          showToast(
+            TOAST_MESSAGES.variantDeactivatedWithHistory,
+            'info',
+            DEACTIVATED_TOAST_DURATION_MS,
+          );
+        } else {
+          showToast(TOAST_MESSAGES.productUpdated, 'success', TOAST_DURATION_SHORT_MS);
+        }
       }
       await loadInventory();
       return saved;
@@ -330,6 +379,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     pickImageForDraft,
     adjustStock,
     loadVariantKardex,
+    loadVariantKardexPage,
     createEntryNote,
     loadEntryNoteDetail,
     shareEntryNotePdf,

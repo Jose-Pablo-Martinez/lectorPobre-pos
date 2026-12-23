@@ -22,7 +22,13 @@ export { MAX_VARIANT_STOCK };
 
 const CENTS_PER_PESO = 100;
 const DECIMAL_MXN_REGEX = /^\d{1,7}(?:\.\d{1,2})?$/;
-const INTEGER_REGEX = /^\d{1,6}$/;
+const DIGITS_ONLY_REGEX = /^\d+$/;
+
+/** Resultado explícito al parsear un entero no negativo diferenciando formato vs tope máximo. */
+export type UnsignedIntParseResult =
+  | { readonly status: 'ok'; readonly value: number }
+  | { readonly status: 'invalid' }
+  | { readonly status: 'exceeds_max' };
 
 /** Par atributo clave-valor editable para una variante. */
 export interface AttributeDraftRow {
@@ -98,17 +104,39 @@ export function parseDecimalMxnToCents(raw: string): number | null {
   return cents;
 }
 
+/**
+ * Parsea dígitos enteros sin signo distinguiendo entrada inválida frente a valores que superan `max`.
+ *
+ * @param raw - Cadena capturada por el operador.
+ * @param max - Tope máximo permitido (`MAX_VARIANT_STOCK` por defecto).
+ * @returns Estado estructurado (`'ok'`, `'invalid'` o `'exceeds_max'`).
+ */
+export function parseUnsignedIntegerStatus(
+  raw: string,
+  max = MAX_VARIANT_STOCK,
+): UnsignedIntParseResult {
+  const clean = raw.trim();
+  if (!DIGITS_ONLY_REGEX.test(clean)) {
+    return { status: 'invalid' };
+  }
+  const normalized = clean.replace(/^0+/, '') || '0';
+  if (normalized.length > String(max).length) {
+    return { status: 'exceeds_max' };
+  }
+  const value = Number(normalized);
+  if (!Number.isSafeInteger(value)) {
+    return { status: 'exceeds_max' };
+  }
+  if (value > max) {
+    return { status: 'exceeds_max' };
+  }
+  return { status: 'ok', value };
+}
+
 /** Parsea un entero no negativo estricto (`0..max`). */
 export function parseNonNegativeInteger(raw: string, max = MAX_VARIANT_STOCK): number | null {
-  const clean = raw.trim();
-  if (!INTEGER_REGEX.test(clean)) {
-    return null;
-  }
-  const value = Number(clean);
-  if (!Number.isSafeInteger(value) || value < 0 || value > max) {
-    return null;
-  }
-  return value;
+  const parsed = parseUnsignedIntegerStatus(raw, max);
+  return parsed.status === 'ok' ? parsed.value : null;
 }
 
 /** Parsea un entero opcional no negativo (`""` → `null`). */
@@ -151,7 +179,7 @@ export function createEmptyVariantDraft(overrides?: Partial<VariantDraftRow>): V
     isDefault: overrides?.isDefault ?? false,
     sku: overrides?.sku ?? '',
     priceRaw: overrides?.priceRaw ?? '',
-    costRaw: overrides?.costRaw ?? '0.00',
+    costRaw: overrides?.costRaw ?? '',
     stockRaw: overrides?.stockRaw ?? '0',
     lowStockThresholdRaw: overrides?.lowStockThresholdRaw ?? '',
     isActive: overrides?.isActive ?? true,
@@ -207,6 +235,9 @@ function mapVariantToDraft(variant: ProductVariant): VariantDraftRow {
 /** Hidrata un borrador editable a partir de un producto existente de SQLite. */
 export function createProductDraftFromEntity(product: ProductWithVariants): ProductFormDraft {
   const mappedVariants = product.variants.map(mapVariantToDraft);
+  const multiVariant =
+    mappedVariants.length > 1 || (mappedVariants[0] !== undefined && !mappedVariants[0].isDefault);
+  const primaryVariant = mappedVariants[0];
   return {
     productId: product.id,
     productScope: product.productScope,
@@ -217,9 +248,14 @@ export function createProductDraftFromEntity(product: ProductWithVariants): Prod
     description: product.description ?? '',
     keywordsRaw: product.keywords.join(', '),
     isActive: product.isActive,
-    localImagePath: product.localImagePath,
-    remoteImageUrl: product.remoteImageUrl,
-    multiVariant: mappedVariants.length > 1 || (mappedVariants[0] !== undefined && !mappedVariants[0].isDefault),
+    // En productos simples, recupera la imagen aunque haya quedado guardada en la variante implícita.
+    localImagePath: multiVariant
+      ? product.localImagePath
+      : (product.localImagePath ?? primaryVariant?.localImagePath ?? null),
+    remoteImageUrl: multiVariant
+      ? product.remoteImageUrl
+      : (product.remoteImageUrl ?? primaryVariant?.remoteImageUrl ?? null),
+    multiVariant,
     variants:
       mappedVariants.length > 0
         ? mappedVariants

@@ -55,6 +55,7 @@ const emit = defineEmits<{
 
 const formRef = useTemplateRef<HTMLFormElement>('formRef');
 const draft = ref<ProductFormDraft>(createEmptyProductDraft());
+const removedVariantIds = ref<string[]>([]);
 const errorText = ref<string | null>(null);
 const invalidFields = ref<ReadonlySet<string>>(new Set());
 const fieldErrors = ref<Readonly<Record<string, string>>>({});
@@ -92,17 +93,20 @@ function setTransientError(
 }
 
 watch(
-  () => [open, product?.id] as const,
-  ([isOpen]) => {
+  () => [open, product] as const,
+  ([isOpen, nextProduct]) => {
     if (!isOpen) {
+      removedVariantIds.value = [];
       clearError();
       return;
     }
-    draft.value = product
-      ? createProductDraftFromEntity(product)
+    removedVariantIds.value = [];
+    draft.value = nextProduct
+      ? createProductDraftFromEntity(nextProduct)
       : createEmptyProductDraft(categories[0]?.id ?? '');
     clearError();
   },
+  { immediate: true },
 );
 
 onBeforeUnmount(clearErrorTimer);
@@ -162,6 +166,13 @@ function handleAddVariant(): void {
 }
 
 function handleRemoveVariant(index: number): void {
+  const target = draft.value.variants[index];
+  if (!target || draft.value.variants.length <= 1) {
+    return;
+  }
+  if (target.id !== null) {
+    removedVariantIds.value = [...removedVariantIds.value, target.id];
+  }
   updateDraft({ variants: draft.value.variants.filter((_, idx) => idx !== index) });
   showToast(TOAST_MESSAGES.variantRemoved, 'info', TOAST_DURATION_SHORT_MS);
 }
@@ -205,7 +216,7 @@ async function handleSubmit(): Promise<void> {
     }
     return;
   }
-  emit('save', buildSaveProductRequest(draft.value, product));
+  emit('save', buildSaveProductRequest(draft.value, product, removedVariantIds.value));
 }
 </script>
 

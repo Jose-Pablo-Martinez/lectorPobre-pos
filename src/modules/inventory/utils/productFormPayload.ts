@@ -37,6 +37,7 @@ export type SaveProductRequest =
       readonly patch: UpdateProductInput;
       readonly variantUpdates: readonly VariantUpdateEntry[];
       readonly newVariants: readonly CreateProductVariantInput[];
+      readonly deletedVariantIds: readonly string[];
       readonly previousImagePaths: readonly string[];
     };
 
@@ -77,12 +78,14 @@ function buildCreateVariantPayload(
  *
  * @param draft - Borrador validado previamente con `validateProductFormDraft`.
  * @param original - Entidad original en caso de edición (para detectar imágenes huérfanas).
+ * @param removedVariantIds - IDs de variantes existentes marcadas para eliminar o desactivar.
  * @returns `SaveProductRequest` lista para persistir en SQLite 3FN.
  * @satisfies RF-01, RF-02, RNF-03
  */
 export function buildSaveProductRequest(
   draft: ProductFormDraft,
   original: ProductWithVariants | null,
+  removedVariantIds: readonly string[] = [],
 ): SaveProductRequest {
   const keywords = parseKeywordsInput(draft.keywordsRaw);
   const description = draft.description.trim() || null;
@@ -118,6 +121,15 @@ export function buildSaveProductRequest(
   const origVariantImageMap = new Map(
     original.variants.map((variant) => [variant.id, variant.localImagePath]),
   );
+  const deletedVariantIds = Array.from(
+    new Set(removedVariantIds.filter((variantId) => origVariantImageMap.has(variantId))),
+  );
+  for (const deletedId of deletedVariantIds) {
+    const deletedImg = origVariantImageMap.get(deletedId);
+    if (deletedImg) {
+      previousImagePaths.push(deletedImg);
+    }
+  }
   const variantUpdates: VariantUpdateEntry[] = [];
   const newVariants: CreateProductVariantInput[] = [];
 
@@ -127,7 +139,9 @@ export function buildSaveProductRequest(
       return;
     }
     const prevPath = origVariantImageMap.get(variant.id);
-    if (prevPath && prevPath !== variant.localImagePath) {
+    // En productos simples, la foto principal vive en `products.local_image_path` para evitar sombras.
+    const nextVariantImagePath = isSimple && draft.localImagePath ? null : variant.localImagePath;
+    if (prevPath && prevPath !== nextVariantImagePath) {
       previousImagePaths.push(prevPath);
     }
     variantUpdates.push({
@@ -139,7 +153,7 @@ export function buildSaveProductRequest(
         costCents: parseDecimalMxnToCents(variant.costRaw) ?? 0,
         isActive: variant.isActive,
         lowStockThreshold: parseThresholdValue(variant.lowStockThresholdRaw),
-        localImagePath: variant.localImagePath,
+        localImagePath: nextVariantImagePath,
         remoteImageUrl: variant.remoteImageUrl,
         sortOrder: index,
         attributes: isSimple ? [] : cleanAttributes(variant.attributes),
@@ -162,6 +176,7 @@ export function buildSaveProductRequest(
     },
     variantUpdates,
     newVariants,
-    previousImagePaths,
+    deletedVariantIds,
+    previousImagePaths: Array.from(new Set(previousImagePaths)),
   };
 }

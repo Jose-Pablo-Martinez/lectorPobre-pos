@@ -233,7 +233,11 @@ function fieldBorderClass(key: string): string {
     <div
       class="flex flex-wrap items-center gap-2.5 rounded-xl border border-border-subtle/50 bg-surface-base/60 p-3"
     >
-      <CachedThumbnail :src="draft.localImagePath" :alt="draft.name || 'Producto'" size="md" />
+      <CachedThumbnail
+        :src="draft.localImagePath ?? draft.remoteImageUrl"
+        :alt="draft.name || 'Producto'"
+        size="md"
+      />
       <div class="flex flex-wrap gap-2">
         <TouchButton variant="secondary" @click="emit('pick-image')">
           <ImagePlus class="h-4 w-4 shrink-0" aria-hidden="true" />

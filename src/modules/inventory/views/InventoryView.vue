@@ -9,7 +9,6 @@
 import { FileDown, PackagePlus, Plus } from '@lucide/vue';
 import { onMounted, ref } from 'vue';
 import type {
-  InventoryMovement,
   ProductVariant,
   ProductWithVariants,
   StockAdjustInput,
@@ -56,8 +55,6 @@ const productFormOpen = ref(false);
 const editingProduct = ref<ProductWithVariants | null>(null);
 const adjustTarget = ref<{ product: ProductWithVariants; variant: ProductVariant } | null>(null);
 const kardexTarget = ref<{ product: ProductWithVariants; variant: ProductVariant } | null>(null);
-const kardexMovements = ref<readonly InventoryMovement[]>([]);
-const loadingKardex = ref(false);
 const entrySheetOpen = ref(false);
 const pdfModalOpen = ref(false);
 const exportingPdf = ref(false);
@@ -89,11 +86,15 @@ function openEditProduct(product: ProductWithVariants): void {
   productFormOpen.value = true;
 }
 
+function closeProductForm(): void {
+  productFormOpen.value = false;
+  editingProduct.value = null;
+}
+
 async function handleSaveProduct(request: SaveProductRequest): Promise<void> {
   const saved = await inventoryStore.saveProduct(request);
   if (saved) {
-    productFormOpen.value = false;
-    editingProduct.value = null;
+    closeProductForm();
   }
 }
 
@@ -104,15 +105,8 @@ async function handleAdjustSubmit(input: StockAdjustInput): Promise<void> {
   }
 }
 
-async function openKardex(product: ProductWithVariants, variant: ProductVariant): Promise<void> {
+function openKardex(product: ProductWithVariants, variant: ProductVariant): void {
   kardexTarget.value = { product, variant };
-  kardexMovements.value = [];
-  loadingKardex.value = true;
-  try {
-    kardexMovements.value = await inventoryStore.loadVariantKardex(variant.id);
-  } finally {
-    loadingKardex.value = false;
-  }
 }
 
 async function handleEntryDateRange(range: DateRangeValue): Promise<void> {
@@ -296,7 +290,7 @@ async function handleExportStockPdf(options: {
       :subcategories="inventoryStore.subcategories"
       :saving="inventoryStore.saving"
       :pick-image="inventoryStore.pickImageForDraft"
-      @close="productFormOpen = false"
+      @close="closeProductForm"
       @save="handleSaveProduct"
     />
 
@@ -313,8 +307,7 @@ async function handleExportStockPdf(options: {
       :open="kardexTarget !== null"
       :product="kardexTarget?.product ?? null"
       :variant="kardexTarget?.variant ?? null"
-      :movements="kardexMovements"
-      :loading="loadingKardex"
+      :load-page="inventoryStore.loadVariantKardexPage"
       @close="kardexTarget = null"
     />
 

@@ -11,7 +11,6 @@ import type { ProductVariant, ProductWithVariants, StockStatus } from '@/core/do
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   evaluateVariantStockStatus,
-  resolveVariantImagePath,
 } from '@/core/services/stockRules';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
@@ -38,11 +37,14 @@ const emit = defineEmits<{
 }>();
 
 const primaryImagePath = computed(() => {
-  const firstVariant = product.variants[0];
-  if (firstVariant) {
-    return resolveVariantImagePath(product, firstVariant);
+  if (product.localImagePath) {
+    return product.localImagePath;
   }
-  return product.localImagePath;
+  if (product.remoteImageUrl) {
+    return product.remoteImageUrl;
+  }
+  const withImage = product.variants.find((variant) => variant.localImagePath || variant.remoteImageUrl);
+  return withImage?.localImagePath ?? withImage?.remoteImageUrl ?? null;
 });
 
 const scopeBadgeClass = computed(() =>
