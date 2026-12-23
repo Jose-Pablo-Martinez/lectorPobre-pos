@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/core/domain';
 import {
+  MAX_QR_DIMENSION_PX,
+  MAX_THUMBNAIL_DIMENSION_PX,
   SQLITE_HEADER_MAGIC,
   assertValidUserVersionInteger,
   base64ToUint8Array,
   extractErrorMessage,
   hasValidSqliteHeader,
   isShareCancelledError,
+  resolveImageMaxDimensionPx,
   sanitizePathSegment,
   uint8ArrayToBase64,
 } from '@/platform/platformBinaryHelpers';
@@ -69,5 +72,7 @@ describe('platformBinaryHelpers — utilidades binarias y saneamiento compartido
     expect(isShareCancelledError(new Error('Dialog dismissed'))).toBe(true);
     expect(isShareCancelledError(new Error('IO failure'))).toBe(false);
     expect(isShareCancelledError('cancel')).toBe(false);
+    expect(resolveImageMaxDimensionPx('transfer_qr')).toBe(MAX_QR_DIMENSION_PX);
+    expect(resolveImageMaxDimensionPx('prod-123')).toBe(MAX_THUMBNAIL_DIMENSION_PX);
   });
 });

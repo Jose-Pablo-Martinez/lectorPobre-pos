@@ -76,8 +76,8 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
     expect(await adapter.pickDatabaseBackupFile()).toBeNull();
 
     const imageUri = await adapter.pickImageFile('transfer_qr');
-    expect(imageUri).toContain('images/transfer_qr.jpg');
-    expect(resizeSpy).toHaveBeenCalledWith(expect.any(Uint8Array), 240);
+    expect(imageUri).toContain('images/transfer_qr.png');
+    expect(resizeSpy).toHaveBeenCalledWith(expect.any(Uint8Array), 512, 'png');
     expect(written.size).toBe(2);
     expect(await adapter.pickImageFile('transfer_qr')).toBeNull();
   });
@@ -164,5 +164,19 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
       'https://localhost/_capacitor_file_//data/user/0/app/files/img.jpg',
     );
     expect(convertFileSrc).toHaveBeenCalledTimes(2);
+  });
+
+  it('limpia carpetas temporales exports e imports en Directory.Cache sin afectar Directory.Data', async () => {
+    const { filesystem, share } = createFakeFsAndShare();
+    filesystem.readdir = vi
+      .fn()
+      .mockResolvedValueOnce({ files: [{ name: 'a.csv' }, { name: 'b.pdf' }] })
+      .mockRejectedValueOnce(new Error('ENOENT'));
+    filesystem.rmdir = vi.fn().mockResolvedValue(undefined);
+
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share });
+    const removed = await adapter.clearTempFiles();
+    expect(removed).toBe(2);
+    expect(filesystem.rmdir).toHaveBeenCalledTimes(1);
   });
 });
