@@ -71,6 +71,7 @@ export const TOAST_MESSAGES = {
   backupRestored: 'Respaldo restaurado',
   demoModeEnabled: 'Modo Demo activado',
   demoModeDisabled: 'Modo Demo desactivado',
+  unsavedSettingsWarning: 'Guarda o corrige los cambios resaltados antes de salir',
   tempCacheCleared: (count: number): string => {
     if (count === 0) {
       return 'Sin archivos temporales por limpiar';

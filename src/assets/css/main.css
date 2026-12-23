@@ -8,6 +8,7 @@
  * Contraste verificado >= 4.5:1 en texto y >= 3:1 en bordes bajo luz exterior de bazar.
  */
 :root {
+  color-scheme: light;
   --color-surface: 237 248 241;
   --color-surface-elevated: 255 255 255;
   --color-surface-input: 244 250 246;
@@ -42,6 +43,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --color-surface: 15 18 23;
   --color-surface-elevated: 24 30 38;
   --color-surface-input: 34 42 54;
@@ -110,6 +112,20 @@ html.dark {
     -webkit-appearance: none;
     appearance: none;
     display: none;
+  }
+
+  /* Evita el fondo blanco/azul claro quemado de autofill en Modo Oscuro y Android WebView */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px rgb(var(--color-surface-input)) inset;
+    box-shadow: 0 0 0 1000px rgb(var(--color-surface-input)) inset;
+    -webkit-text-fill-color: rgb(var(--color-ink));
+    caret-color: rgb(var(--color-ink));
+    transition: background-color 9999s ease-out 0s;
   }
 }
 
