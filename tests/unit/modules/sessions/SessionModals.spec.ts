@@ -2,7 +2,7 @@
  * @file SessionModals.spec.ts
  * @description Pruebas focalizadas de `SessionMetadataSheet`, `CloseSessionCutModal`,
  * `CancelTicketModal`, `TicketDetailModal` y `ActiveSessionTicketsList` (validaciones inline,
- * filtros, paginación y cierre limpio sin mocks sobre lógica crítica).
+ * buscador, filtros, paginación y cierre limpio sin mocks sobre lógica crítica).
  * @satisfies RF-14, RF-16, RF-17, RF-18, RF-37, RC-01..RC-03
  */
 import { flushPromises, mount } from '@vue/test-utils';
@@ -134,20 +134,20 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
 
-    await wrapper.find('input[placeholder*="Santa Lucía"]').setValue('Taller Abierto');
+    await wrapper.find('input[placeholder*="Santa Lucía"]').setValue('Tienda Sur');
     wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'workshop');
     await wrapper.find('input[placeholder*="Stand"]').setValue('Estudio Sur');
     await wrapper.find('input[inputmode="decimal"]').setValue('350.00');
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.emitted('save')?.[0]?.[0]).toEqual({
-      name: 'Taller Abierto',
+      name: 'Tienda Sur',
       sessionType: 'workshop',
       location: 'Estudio Sur',
       openingCashFloatCents: 35000,
     });
   });
 
-  it('CloseSessionCutModal valida efectivo contado inválido, nombre corto y emite confirm', async () => {
+  it('CloseSessionCutModal muestra fondo inicial actual, valida errores y advierte borradores con artículos', async () => {
     const wrapper = mount(CloseSessionCutModal, {
       props: {
         open: false,
@@ -157,6 +157,10 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
       },
     });
     await wrapper.setProps({ open: true });
+    expect(wrapper.text()).toContain('Realizar corte');
+    expect(wrapper.text()).toContain('Fondo inicial actual');
+    expect(wrapper.text()).toContain('$200.00 MXN');
+    expect(wrapper.text()).toContain('Fondo inicial siguiente ($ MXN)');
 
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.find('[role="alert"]').text()).toContain('efectivo contado');
@@ -174,6 +178,10 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
       nextSessionName: 'Nueva Jornada',
       nextSessionType: 'other',
     });
+
+    await wrapper.setProps({ draftTicketsCount: 1, draftReservedPiecesCount: 3 });
+    expect(wrapper.text()).toContain('1 ticket en borrador con artículos');
+    expect(wrapper.text()).toContain('3 piezas reservadas');
   });
 
   it('CancelTicketModal y TicketDetailModal cubren no devolver stock, descuentos y cierre', async () => {
@@ -206,7 +214,7 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
     });
   });
 
-  it('ActiveSessionTicketsList filtra por estado, pagina y emite PDF / cancelar', async () => {
+  it('ActiveSessionTicketsList busca por folio/cliente, filtra por estado, pagina y emite PDF / cancelar', async () => {
     const tickets = [
       ...Array.from({ length: 6 }, (_, i) => makeTicketDetail(i + 1, 'confirmed')),
       makeTicketDetail(7, 'cancelled'),
@@ -234,6 +242,14 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
       .findAll('button[role="tab"]')
       .find((btn) => btn.text().trim() === 'Confirmados')
       ?.trigger('click');
+    await wrapper.find('input[placeholder*="folio"]').setValue('0002');
+    expect(wrapper.text()).toContain('1 ticket');
+    expect(wrapper.text()).toContain('LP-20261223-0002');
+    await wrapper.find('input[placeholder*="folio"]').setValue('zzz-no-match');
+    expect(wrapper.text()).toContain('Sin tickets que coincidan con la búsqueda');
+    await wrapper.get('button[aria-label="Limpiar búsqueda de tickets"]').trigger('click');
+    expect(wrapper.text()).toContain('6 tickets');
+
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().trim() === 'PDF')

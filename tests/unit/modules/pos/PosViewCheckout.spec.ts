@@ -155,8 +155,10 @@ describe('PosView — tableta horizontal, descuentos, cobro y PDF [UT-UI-02]', (
       .trigger('click');
     await flushPromises();
     const confirmSaleBtn = wrapper
+      .findAll('dialog')
+      .at(-1)!
       .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!;
+      .find((btn) => btn.text().includes('Cobrar $117.00'))!;
     vi.useFakeTimers();
     try {
       await confirmSaleBtn.trigger('pointerdown', { pointerType: 'touch', button: 0 });

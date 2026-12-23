@@ -53,7 +53,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     const tabLinks = wrapper.findAll('nav[aria-label="Navegación principal"] a');
     expect(tabLinks).toHaveLength(4);
     const tabLabels = tabLinks.map((link) => link.text());
-    expect(tabLabels).toEqual(['Ventas', 'Catálogo', 'Promos', 'Sesiones']);
+    expect(tabLabels).toEqual(['Ventas', 'Catálogo', 'Promos', 'Cortes']);
     expect(wrapper.find('header a[aria-label="Promociones"]').exists()).toBe(false);
     expect(wrapper.find('nav[aria-label="Navegación principal"] a[aria-label="Promociones"]').exists()).toBe(true);
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
@@ -117,7 +117,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
       'Catálogo',
       'Promos',
       'Aliados',
-      'Sesiones',
+      'Cortes',
       'Archivos',
       'Ajustes',
     ]);

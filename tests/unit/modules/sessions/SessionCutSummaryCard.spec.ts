@@ -64,7 +64,7 @@ describe('SessionCutSummaryCard.vue', () => {
     await wrapper.setProps({ countedCashRaw: '700' });
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Cerrar sesión y hacer corte'))
+      .find((btn) => btn.text().includes('Realizar corte'))
       ?.trigger('click');
     expect(wrapper.emitted('request-close')).toHaveLength(1);
   });

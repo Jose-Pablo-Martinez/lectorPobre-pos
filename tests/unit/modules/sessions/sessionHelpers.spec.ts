@@ -17,11 +17,18 @@ import {
   parseNonNegativeMxnCents,
   parseOptionalMxnCents,
 } from '@/modules/sessions/utils/sessionFormatters';
-import { validateSessionMetadataDraft } from '@/modules/sessions/utils/sessionValidation';
+import {
+  SESSION_NAME_MAX_LENGTH,
+  validateSessionMetadataDraft,
+} from '@/modules/sessions/utils/sessionValidation';
 
 describe('sessionFormatters', () => {
   it('cubre etiquetas, resumen de pago único/mixto, parseo MXN y nombres PDF seguros', () => {
-    expect(Object.keys(SESSION_TYPE_LABELS)).toHaveLength(4);
+    expect(Object.keys(SESSION_TYPE_LABELS)).toHaveLength(6);
+    expect(SESSION_TYPE_LABELS.workshop).toBe('Tienda');
+    expect(SESSION_TYPE_LABELS.tsunami).toBe('Tsunami');
+    expect(SESSION_TYPE_LABELS.filey).toBe('FILEY');
+    expect(SESSION_NAME_MAX_LENGTH).toBe(48);
     expect(Object.keys(TICKET_STATUS_LABELS)).toHaveLength(3);
     expect(Object.keys(SESSION_PAYMENT_METHOD_LABELS)).toHaveLength(3);
 

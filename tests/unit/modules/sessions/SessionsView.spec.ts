@@ -40,7 +40,7 @@ describe('SessionsView.vue — Flujos integrales sobre SQLite real', () => {
     });
     const variantId = seeded.simplePin.variants[0]!.id;
 
-    // 1 ticket confirmado y 1 borrador abierto
+    // 1 ticket confirmado, 1 borrador vacío (ignorado) y 1 borrador CON artículos (alertado)
     const confirmed = await ctx.services.repos.tickets.createDraftTicket({
       sessionId: session.id,
       customerLabel: 'Cliente 1',
@@ -55,6 +55,14 @@ describe('SessionsView.vue — Flujos integrales sobre SQLite real', () => {
       payments: [{ paymentMethodCode: 'cash', amountCents: 6500 }],
     });
     await ctx.services.repos.tickets.createDraftTicket({ sessionId: session.id });
+    const nonEmptyDraft = await ctx.services.repos.tickets.createDraftTicket({
+      sessionId: session.id,
+    });
+    await ctx.services.repos.tickets.upsertTicketItem({
+      ticketId: nonEmptyDraft.id,
+      variantId: seeded.multiKeychain.variants[1]!.id,
+      quantity: 2,
+    });
 
     const wrapper = mount(SessionsView);
     await flushPromises();
@@ -113,18 +121,19 @@ describe('SessionsView.vue — Flujos integrales sobre SQLite real', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Cancelado');
 
-    // Cerrar sesión con advertencia de borrador abierto
+    // Realizar corte con advertencia solo por el borrador CON artículos (2 piezas)
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Cerrar sesión y hacer corte'))
+      .find((btn) => btn.text().includes('Realizar corte'))
       ?.trigger('click');
     await flushPromises();
     const closeModal = wrapper.findComponent({ name: 'CloseSessionCutModal' });
-    expect(closeModal.text()).toContain('1 ticket en borrador');
+    expect(closeModal.text()).toContain('1 ticket en borrador con artículos');
+    expect(closeModal.text()).toContain('2 piezas reservadas');
     await closeModal.find('input[type="checkbox"]').setValue(true);
     await closeModal.find('form').trigger('submit.prevent');
     await flushPromises();
-    expect(wrapper.text()).toContain('Nueva sesión');
+    expect(wrapper.text()).toContain('Nueva jornada');
 
     // Ir a Historial archivado y seleccionar la sesión recién cerrada
     await wrapper

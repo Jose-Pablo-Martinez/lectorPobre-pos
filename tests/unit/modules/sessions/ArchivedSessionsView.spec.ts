@@ -72,6 +72,23 @@ describe('ArchivedSessionsView.vue', () => {
       },
     });
 
+    // En Split View selecciona automáticamente el primer corte si no hay detalle
+    await wrapper.setProps({ selectedDetail: null });
+    await flushPromises();
+    expect(wrapper.emitted('select-session')?.[0]).toEqual(['s-1']);
+
+    // Filtro por búsqueda y por tipo de evento
+    await wrapper.find('input[placeholder*="nombre o ubicación"]').setValue('Antiguo');
+    expect(wrapper.text()).toContain('Bazar Antiguo');
+    expect(wrapper.text()).not.toContain('Bazar Reciente');
+    await wrapper.get('button[aria-label="Limpiar búsqueda de historial"]').trigger('click');
+    wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'filey');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Sin cortes que coincidan con los filtros');
+    wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'all');
+    await flushPromises();
+    await wrapper.setProps({ selectedDetail: detail });
+
     // Sesión dentro de 60 días -> doble confirmación obligatoria
     await wrapper
       .findAll('button')
@@ -123,6 +140,17 @@ describe('ArchivedSessionsView.vue', () => {
       ?.trigger('click');
     expect(wrapper.emitted('select-session')?.[0]).toEqual(['s-1']);
     expect(wrapper.text()).toContain('Volver al historial');
+
+    // En móvil el detalle divide en sub-pestañas Resumen | Tickets (0)
+    await wrapper.setProps({
+      selectedDetail: { session: many[0]!, cut: null, breakdowns: [], tickets: [] },
+    });
+    expect(wrapper.text()).toContain('Resumen');
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().includes('Tickets (0)'))
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('Sin tickets históricos en esta sesión');
 
     await wrapper
       .findAll('button')

@@ -114,6 +114,27 @@ describe('useSessionStore — sesiones, cortes, cancelaciones, PDF y retención 
     expect(archiveDetail?.tickets).toHaveLength(1);
     expect(await store.loadArchivedSessionDetail('no-existe')).toBeNull();
 
+    // Verifica que el consecutivo visible por sesión reinicia en 1 mientras el folio global sigue subiendo
+    expect(ticket.sessionNumber).toBe(1);
+    const nextTicket = await ctx.services.repos.tickets.createDraftTicket({
+      sessionId: closed!.nextSession.id,
+    });
+    expect(nextTicket.sessionNumber).toBe(1);
+    expect(nextTicket.folio).not.toBe(ticket.folio);
+
+    // Un borrador vacío no activa alerta de corte; uno con artículos sí suma contador y piezas
+    await store.loadActiveSession();
+    expect(store.draftTicketsCount).toBe(0);
+    expect(store.draftReservedPiecesCount).toBe(0);
+    await ctx.services.repos.tickets.upsertTicketItem({
+      ticketId: nextTicket.id,
+      variantId: seeded.multiKeychain.variants[1]!.id,
+      quantity: 2,
+    });
+    await store.loadActiveSession();
+    expect(store.draftTicketsCount).toBe(1);
+    expect(store.draftReservedPiecesCount).toBe(2);
+
     expect(await store.purgeArchivedSession(closed!.closedSession.id)).toBe(true);
     expect(store.archivedSessions).toHaveLength(0);
     expect(store.selectedArchiveDetail).toBeNull();
