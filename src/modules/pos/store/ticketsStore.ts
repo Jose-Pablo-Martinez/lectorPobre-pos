@@ -76,6 +76,9 @@ export const useTicketsStore = defineStore('tickets', () => {
     ticketId: string,
     operation: () => Promise<void>,
   ): Promise<boolean> {
+    if (mutating.value) {
+      return false;
+    }
     mutating.value = true;
     try {
       await operation();

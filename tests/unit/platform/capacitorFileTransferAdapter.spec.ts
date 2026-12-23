@@ -19,6 +19,7 @@ function createFakeSelectedFile(name: string, content: string): SelectedBrowserF
 function createFakeFsAndShare(existingPaths: string[] = []) {
   const existing = new Set(existingPaths);
   const written = new Map<string, string>();
+  const deleted: string[] = [];
   const filesystem: FileTransferFilesystemFacade = {
     writeFile: vi.fn(({ path, data, directory }) => {
       const key = `${directory}/${path}`;
@@ -34,11 +35,18 @@ function createFakeFsAndShare(existingPaths: string[] = []) {
       }
       return Promise.resolve({ size: 128 });
     }),
+    deleteFile: vi.fn(({ path }) => {
+      if (path === 'fail://missing') {
+        return Promise.reject(new Error('ENOENT'));
+      }
+      deleted.push(path);
+      return Promise.resolve();
+    }),
   };
   const share: ShareFacade = {
     share: vi.fn().mockResolvedValue(undefined),
   };
-  return { filesystem, share, written };
+  return { filesystem, share, written, deleted };
 }
 
 describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nativo', () => {
@@ -124,5 +132,37 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
       await adapter.cacheThumbnail('pin-offline', 'https://example.invalid/pin.jpg'),
     ).toBeNull();
     expect(new CapacitorFileTransferAdapter()).toBeInstanceOf(CapacitorFileTransferAdapter);
+  });
+
+  it('elimina archivos locales huérfanos de forma no bloqueante', async () => {
+    const { filesystem, share, deleted } = createFakeFsAndShare();
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share });
+
+    await adapter.deleteLocalFile('   ');
+    await adapter.deleteLocalFile('file:///data/images/old.jpg');
+    await adapter.deleteLocalFile('fail://missing');
+
+    expect(deleted).toEqual(['file:///data/images/old.jpg']);
+  });
+
+  it('convierte URIs file:// y content:// con convertFileSrc sin alterar data/https', () => {
+    const { filesystem, share } = createFakeFsAndShare();
+    const convertFileSrc = vi.fn((path: string) => `https://localhost/_capacitor_file_/${path}`);
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share, convertFileSrc });
+
+    expect(adapter.resolveDisplayUrl('   ')).toBe('');
+    expect(adapter.resolveDisplayUrl('data:image/jpeg;base64,abc')).toBe(
+      'data:image/jpeg;base64,abc',
+    );
+    expect(adapter.resolveDisplayUrl('https://cdn.example.com/a.jpg')).toBe(
+      'https://cdn.example.com/a.jpg',
+    );
+    expect(adapter.resolveDisplayUrl('file:///data/user/0/app/files/img.jpg')).toContain(
+      'https://localhost/_capacitor_file_/file:///data/user/0/app/files/img.jpg',
+    );
+    expect(adapter.resolveDisplayUrl('/data/user/0/app/files/img.jpg')).toContain(
+      'https://localhost/_capacitor_file_//data/user/0/app/files/img.jpg',
+    );
+    expect(convertFileSrc).toHaveBeenCalledTimes(2);
   });
 });

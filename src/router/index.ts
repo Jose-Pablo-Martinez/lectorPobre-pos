@@ -43,6 +43,9 @@ function resolveRouteComponent(path: string, label: string) {
   if (path === '/pos') {
     return () => import('@/modules/pos/views/PosView.vue');
   }
+  if (path === '/inventory') {
+    return () => import('@/modules/inventory/views/InventoryView.vue');
+  }
   if (path === '/promotions') {
     return () => import('@/modules/pos/views/PromotionsAdminView.vue');
   }

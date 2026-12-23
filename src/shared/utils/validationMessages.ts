@@ -29,4 +29,15 @@ export const UI_VALIDATION_MESSAGES = {
     labels.length === 1
       ? `Importe no válido en ${labels[0]}`
       : `Importes no válidos en ${labels.join(', ')}`,
+  missingSanityId: 'Falta capturar el identificador de Sanity para sincronizar con Web',
+  invalidStockQuantity: 'Las existencias deben ser un número entero entre 0 y 99,999',
+  quantityExceedsMax: 'La cantidad supera el límite máximo permitido (99,999 piezas)',
+  invalidAdjustQuantity: 'La cantidad a ajustar debe ser un número entero mayor a 0',
+  stockWouldBeNegative: 'El ajuste no puede dejar existencias por debajo de cero',
+  stockExceedsMax: 'Las existencias resultantes superan el límite máximo permitido (99,999 piezas)',
+  missingAdjustReason: 'Falta indicar el motivo del ajuste',
+  invalidVariantLabel: 'Cada variante requiere una etiqueta',
+  incompleteVariantAttribute: 'Cada atributo debe incluir nombre y valor',
+  emptyEntryItems: 'Falta agregar al menos una pieza a la nota de entrada',
+  noVariantsForPdf: 'No hay artículos visibles para exportar en el reporte PDF',
 } as const;

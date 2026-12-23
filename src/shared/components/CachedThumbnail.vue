@@ -8,6 +8,7 @@
  */
 import { Package } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { resolveLocalMediaUrl } from '@/shared/utils/mediaUrl';
 
 interface Props {
   readonly src?: string | null;
@@ -32,17 +33,17 @@ const ICON_CLASSES = {
   lg: 'h-10 w-10',
 } as const;
 
-const normalizedSrc = computed(() => {
-  const value = src?.trim() ?? '';
-  return value.length > 0 ? value : null;
-});
+const normalizedSrc = computed(() => resolveLocalMediaUrl(src));
 
-watch(normalizedSrc, (nextSrc, prevSrc) => {
-  loadFailed.value = false;
-  if (revokeOnUnmount && prevSrc && prevSrc !== nextSrc && prevSrc.startsWith('blob:')) {
-    URL.revokeObjectURL(prevSrc);
-  }
-});
+watch(
+  [() => src, normalizedSrc],
+  ([, nextSrc], [, prevSrc]) => {
+    loadFailed.value = false;
+    if (revokeOnUnmount && prevSrc && prevSrc !== nextSrc && prevSrc.startsWith('blob:')) {
+      URL.revokeObjectURL(prevSrc);
+    }
+  },
+);
 
 onBeforeUnmount(() => {
   if (revokeOnUnmount && normalizedSrc.value?.startsWith('blob:')) {
@@ -58,9 +59,9 @@ onBeforeUnmount(() => {
   >
     <img
       v-if="normalizedSrc && !loadFailed"
+      :key="normalizedSrc"
       :src="normalizedSrc"
       :alt="alt"
-      loading="lazy"
       decoding="async"
       class="h-full w-full object-cover"
       @error="loadFailed = true"

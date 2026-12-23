@@ -4,6 +4,7 @@
  * miniaturas cacheadas `<= 240×240 px` y compartición vía hoja nativa Share de Android.
  * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-03, RNF-10
  */
+import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppError } from '@/core/domain';
@@ -34,6 +35,7 @@ export interface FileTransferFilesystemFacade {
   }): Promise<{ uri: string }>;
   getUri(options: { path: string; directory: Directory }): Promise<{ uri: string }>;
   stat(options: { path: string; directory: Directory }): Promise<{ size: number }>;
+  deleteFile?(options: { path: string; directory?: Directory }): Promise<void>;
 }
 
 /** Fachada mínima inyectable de `@capacitor/share`. */
@@ -48,6 +50,7 @@ export interface CapacitorFileTransferAdapterDeps {
   readonly pickFile?: (accept: string) => Promise<SelectedBrowserFile | null>;
   readonly fetchBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly resizeImageBytes?: (bytes: Uint8Array, maxDimensionPx: number) => Promise<Uint8Array>;
+  readonly convertFileSrc?: (filePath: string) => string;
 }
 
 /** Implementación nativa Android de `IFileTransferAdapter` usando Filesystem + Share + SAF. */
@@ -60,6 +63,7 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     bytes: Uint8Array,
     maxDimensionPx: number,
   ) => Promise<Uint8Array>;
+  private readonly convertFileSrc: (filePath: string) => string;
 
   constructor(deps: CapacitorFileTransferAdapterDeps = {}) {
     this.filesystem = deps.filesystem ?? Filesystem;
@@ -67,6 +71,7 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     this.pickFile = deps.pickFile ?? pickBrowserFile;
     this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
     this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytesToJpeg;
+    this.convertFileSrc = deps.convertFileSrc ?? ((filePath) => Capacitor.convertFileSrc(filePath));
   }
 
   public async pickCsvFile(): Promise<PickedTextFile | null> {
@@ -190,5 +195,34 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     });
     const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
     return uri;
+  }
+
+  public async deleteLocalFile(localPath: string): Promise<void> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0 || !this.filesystem.deleteFile) {
+      return;
+    }
+    try {
+      await this.filesystem.deleteFile({ path: cleanPath });
+    } catch {
+      // Higiene no bloqueante: el archivo puede haber sido eliminado previamente por el sistema.
+    }
+  }
+
+  public resolveDisplayUrl(localPath: string): string {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return '';
+    }
+    if (
+      cleanPath.startsWith('data:') ||
+      cleanPath.startsWith('blob:') ||
+      cleanPath.startsWith('https://') ||
+      cleanPath.startsWith('http://') ||
+      (cleanPath.startsWith('/') && !cleanPath.startsWith('/data/'))
+    ) {
+      return cleanPath;
+    }
+    return this.convertFileSrc(cleanPath);
   }
 }

@@ -23,6 +23,7 @@ const promotionsStore = usePromotionsStore();
 const formOpen = ref(false);
 const editingPromo = ref<PromotionWithTargets | null>(null);
 const pendingDelete = ref<PromotionWithTargets | null>(null);
+const togglingPromoId = ref<string | null>(null);
 const deleteModalTitle = computed(() => `¿Eliminar "${pendingDelete.value?.name ?? ''}"?`);
 
 onMounted(async () => {
@@ -47,6 +48,18 @@ async function handleSave(input: SavePromotionInput): Promise<void> {
   if (saved) {
     formOpen.value = false;
     editingPromo.value = null;
+  }
+}
+
+async function handleToggleActive(promoId: string): Promise<void> {
+  if (togglingPromoId.value !== null) {
+    return;
+  }
+  togglingPromoId.value = promoId;
+  try {
+    await promotionsStore.togglePromotionActive(promoId);
+  } finally {
+    togglingPromoId.value = null;
   }
 }
 
@@ -115,8 +128,8 @@ async function confirmDelete(): Promise<void> {
           <TouchButton variant="secondary" @click="openEdit(promo)">Editar</TouchButton>
           <TouchButton
             variant="secondary"
-            :disabled="promotionsStore.saving"
-            @click="promotionsStore.togglePromotionActive(promo.id)"
+            :disabled="togglingPromoId === promo.id"
+            @click="handleToggleActive(promo.id)"
           >
             {{ promo.isActive ? 'Desactivar' : 'Activar' }}
           </TouchButton>
@@ -124,7 +137,7 @@ async function confirmDelete(): Promise<void> {
             variant="danger-subtle"
             icon-only
             class="ml-auto"
-            :disabled="promotionsStore.saving"
+            :disabled="togglingPromoId === promo.id"
             :aria-label="`Eliminar ${promo.name}`"
             @click="pendingDelete = promo"
           >

@@ -113,7 +113,8 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     const drawerLinks = drawer.findAll('nav[aria-label="Menú de secciones"] a');
     expect(drawerLinks).toHaveLength(7);
     expect(drawerLinks.map((link) => link.text())).toContain('Promociones');
-    expect(drawerLinks.map((link) => link.text())).toContain('Importar y exportar');
+    expect(drawerLinks.map((link) => link.text())).toContain('Archivos');
+    expect(drawerLinks.map((link) => link.text())).not.toContain('Importar y exportar');
     expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
     const overlay = wrapper.get('div.fixed.inset-0');
     expect(overlay.classes()).toContain('overscroll-contain');

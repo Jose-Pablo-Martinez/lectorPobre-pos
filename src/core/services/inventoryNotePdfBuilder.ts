@@ -53,7 +53,7 @@ export interface PartnerSettlementPdfDetail {
 function buildNoteMetadataLines(detail: InventoryNotePdfDetail): readonly string[] {
   const { note, partner } = detail;
   const meta: string[] = [
-    `Origen: ${note.source === 'csv_delta' ? 'Importación CSV delta' : 'Captura manual'}`,
+    `Origen: ${note.source === 'csv_delta' ? 'Importado desde CSV' : 'Captura manual'}`,
   ];
   if (partner) {
     meta.push(`Aliado comercial: ${partner.name}`);

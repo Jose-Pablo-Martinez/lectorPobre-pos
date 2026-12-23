@@ -55,7 +55,7 @@ export function usePosCheckoutFlow({
   }
 
   function openCheckout(): void {
-    if (!ticketsStore.activeTicket || ticketsStore.activeItemCount === 0) {
+    if (ticketsStore.mutating || !ticketsStore.activeTicket || ticketsStore.activeItemCount === 0) {
       return;
     }
     confirmedSale.value = null;

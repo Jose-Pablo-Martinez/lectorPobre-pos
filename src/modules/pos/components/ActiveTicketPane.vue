@@ -70,6 +70,41 @@ function getMaxQuantityForItem(item: TicketItem): number {
   return item.quantity + Math.max(0, remainingAvailable);
 }
 
+function handleUpdateQuantity(variantId: string, quantity: number): void {
+  if (busy) {
+    return;
+  }
+  emit('update-quantity', variantId, quantity);
+}
+
+function handleRemoveItem(variantId: string): void {
+  if (busy) {
+    return;
+  }
+  emit('remove-item', variantId);
+}
+
+function handleRemoveDiscount(discountId: string): void {
+  if (busy) {
+    return;
+  }
+  emit('remove-discount', discountId);
+}
+
+function handleOpenDiscounts(): void {
+  if (busy) {
+    return;
+  }
+  emit('open-discounts');
+}
+
+function handleCheckout(): void {
+  if (busy || isEmpty.value) {
+    return;
+  }
+  emit('checkout');
+}
+
 function confirmClear(): void {
   clearModalOpen.value = false;
   emit('clear');
@@ -100,7 +135,6 @@ function confirmDiscard(): void {
       <TouchButton
         v-if="canDiscard"
         variant="danger-subtle"
-        :disabled="busy"
         :aria-label="`Eliminar ${ticketLabel}`"
         @click="discardModalOpen = true"
       >
@@ -147,16 +181,14 @@ function confirmDiscard(): void {
               :model-value="item.quantity"
               :min="1"
               :max="getMaxQuantityForItem(item)"
-              :disabled="busy"
               :label="item.productNameSnapshot"
-              @update:model-value="emit('update-quantity', item.variantId, $event)"
+              @update:model-value="handleUpdateQuantity(item.variantId, $event)"
             />
             <TouchButton
               variant="danger-subtle"
               icon-only
-              :disabled="busy"
               :aria-label="`Eliminar ${item.productNameSnapshot}`"
-              @click="emit('remove-item', item.variantId)"
+              @click="handleRemoveItem(item.variantId)"
             >
               <Trash2 class="h-5 w-5" aria-hidden="true" />
             </TouchButton>
@@ -193,9 +225,8 @@ function confirmDiscard(): void {
               v-if="discount.sourceType !== 'auto_promo'"
               variant="danger-subtle"
               icon-only
-              :disabled="busy"
               :aria-label="`Quitar ${discount.labelSnapshot}`"
-              @click="emit('remove-discount', discount.id)"
+              @click="handleRemoveDiscount(discount.id)"
             >
               <Trash2 class="h-4 w-4" aria-hidden="true" />
             </TouchButton>
@@ -221,8 +252,7 @@ function confirmDiscard(): void {
           v-if="!isEmpty && showDiscountsAction"
           variant="secondary"
           full-width
-          :disabled="busy"
-          @click="emit('open-discounts')"
+          @click="handleOpenDiscounts"
         >
           <Tag class="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Aplicar descuento</span>
@@ -231,8 +261,8 @@ function confirmDiscard(): void {
         <TouchButton
           variant="cta"
           full-width
-          :disabled="isEmpty || busy"
-          @click="emit('checkout')"
+          :disabled="isEmpty"
+          @click="handleCheckout"
         >
           Cobrar {{ formatMoney(ticketDetail.totals.grossTotalCents) }}
         </TouchButton>
@@ -241,7 +271,6 @@ function confirmDiscard(): void {
           v-if="!isEmpty"
           variant="danger-subtle"
           full-width
-          :disabled="busy"
           @click="clearModalOpen = true"
         >
           Vaciar ticket
