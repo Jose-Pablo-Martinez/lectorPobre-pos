@@ -49,4 +49,8 @@ export const UI_VALIDATION_MESSAGES = {
   exceedsLocalStock: (available: number): string =>
     `La cantidad supera las existencias locales (${available} ${available === 1 ? 'pieza' : 'piezas'})`,
   missingPaymentMethod: 'Falta seleccionar el método de cobro',
+  sessionNameLength: 'El nombre de la sesión debe tener entre 2 y 80 caracteres',
+  invalidOpeningFloat: 'El fondo inicial de caja no es un importe MXN válido',
+  invalidCountedCash: 'El efectivo contado no es un importe MXN válido',
+  missingCancelStockDecision: 'Falta indicar si las piezas se devuelven al inventario',
 } as const;

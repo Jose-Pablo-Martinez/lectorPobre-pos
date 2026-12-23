@@ -111,7 +111,7 @@ onBeforeUnmount(() => {
                 @click="handleClose"
               >
                 <component :is="item.icon" class="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span class="truncate">{{ item.label }}</span>
+                <span class="truncate">{{ item.shortLabel }}</span>
               </RouterLink>
             </li>
           </ul>
