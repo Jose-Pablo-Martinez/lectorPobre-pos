@@ -13,6 +13,7 @@ import {
   type DatabaseMode,
   type PlatformAdapters,
   createAppServicesFromAdapters,
+  getAppServices,
   setAppServices,
 } from './appServices';
 
@@ -184,6 +185,39 @@ export async function bootstrapPlatformAppServices(
   return services;
 }
 
+/**
+ * Alterna en caliente la conexión SQLite activa entre `lectorpobre_prod.db` y
+ * `lectorpobre_demo.db`, persiste la preferencia, ejecuta migraciones, siembra datos demo
+ * idempotentes cuando entra a `'demo'` y notifica a los suscriptores (`DemoBanner` reactivo).
+ *
+ * @param targetMode - Modo destino (`'prod'` o `'demo'`).
+ * @param options - Opcional para inyectar corredor de migraciones en pruebas.
+ * @returns Nueva instancia registrada de `AppServices`.
+ * @satisfies RF-26, RC-07, RNF-07, RNF-10
+ */
+export async function switchPlatformDatabaseMode(
+  targetMode: DatabaseMode,
+  options: { readonly runMigrations?: (db: PlatformAdapters['db']) => Promise<number> } = {},
+): Promise<AppServices> {
+  const current = getAppServices();
+  await current.preferences.set(DEMO_MODE_PREF_KEY, targetMode === 'demo' ? 'true' : 'false');
+  const nextDbName = resolveDbNameForMode(targetMode);
+  await current.db.close();
+  await current.db.open(nextDbName);
+  const migrate = options.runMigrations ?? runDatabaseMigrations;
+  await migrate(current.db);
+  const nextServices = createAppServicesFromAdapters(current, {
+    dbMode: targetMode,
+    dbName: nextDbName,
+  });
+  if (targetMode === 'demo') {
+    const { seedDemoDatabase } = await import('@/database/demoSeed');
+    await seedDemoDatabase(nextServices.repos);
+  }
+  setAppServices(nextServices);
+  return nextServices;
+}
+
 export {
   type AppRepositories,
   type AppServices,
@@ -195,4 +229,5 @@ export {
   hasAppServices,
   resetAppServices,
   setAppServices,
+  subscribeAppServices,
 } from './appServices';

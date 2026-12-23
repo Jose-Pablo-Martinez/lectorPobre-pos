@@ -35,4 +35,5 @@ export interface IFileTransferAdapter {
   cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null>;
   deleteLocalFile(localPath: string): Promise<void>;
   resolveDisplayUrl(localPath: string): string;
+  clearTempFiles?(): Promise<number>;
 }
