@@ -30,6 +30,9 @@ export const TOAST_MESSAGES = {
   comboTargetRemoved: 'Objetivo quitado',
   productCreated: 'Producto creado',
   productUpdated: 'Producto actualizado',
+  productDeleted: 'Producto eliminado',
+  productDeactivatedWithHistory:
+    'Producto con historial desactivado para conservar registros',
   stockAdjusted: 'Existencias actualizadas',
   entryNoteCreated: 'Entrada registrada',
   stockPdfShared: 'Reporte PDF generado',
@@ -43,4 +46,13 @@ export const TOAST_MESSAGES = {
   attributeAdded: 'Atributo agregado',
   attributeRemoved: 'Atributo quitado',
   entryItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
+  partnerCreated: 'Aliado registrado',
+  partnerUpdated: 'Aliado actualizado',
+  dispatchNoteCreated: 'Remisión registrada',
+  returnNoteCreated: 'Devolución registrada',
+  wholesaleMarkedPaid: 'Compra marcada como pagada',
+  settlementCreated: 'Liquidación registrada',
+  remissionPdfShared: 'Nota de remisión PDF generada',
+  settlementPdfShared: 'Comprobante de liquidación PDF generado',
+  partnerItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
 } as const;

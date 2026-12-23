@@ -251,6 +251,34 @@ export const useInventoryStore = defineStore('inventory', () => {
     }
   }
 
+  async function deleteProduct(productId: string): Promise<'deleted' | 'deactivated' | null> {
+    saving.value = true;
+    errorMessage.value = null;
+    try {
+      const { repos } = getAppServices();
+      const result = await repos.products.deleteProduct(productId);
+      if (result.outcome === 'deleted') {
+        await cleanupOrphanImages(result.orphanedImagePaths);
+        showToast(TOAST_MESSAGES.productDeleted, 'success', TOAST_DURATION_SHORT_MS);
+      } else {
+        showToast(
+          TOAST_MESSAGES.productDeactivatedWithHistory,
+          'info',
+          DEACTIVATED_TOAST_DURATION_MS,
+        );
+      }
+      await loadInventory();
+      return result.outcome;
+    } catch (error) {
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
+      return null;
+    } finally {
+      saving.value = false;
+    }
+  }
+
   async function pickImageForDraft(cacheKey: string): Promise<string | null> {
     try {
       const { fileTransfer } = getAppServices();
@@ -376,6 +404,7 @@ export const useInventoryStore = defineStore('inventory', () => {
     loadInventory,
     loadEntryNotes,
     saveProduct,
+    deleteProduct,
     pickImageForDraft,
     adjustStock,
     loadVariantKardex,

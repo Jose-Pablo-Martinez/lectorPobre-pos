@@ -18,6 +18,7 @@ import type { DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
+import DeleteProductModal from '../components/DeleteProductModal.vue';
 import InventoryEntrySheet from '../components/InventoryEntrySheet.vue';
 import InventoryFiltersBar from '../components/InventoryFiltersBar.vue';
 import InventoryNotesReportView from '../components/InventoryNotesReportView.vue';
@@ -53,6 +54,7 @@ const entryEndDate = ref('');
 
 const productFormOpen = ref(false);
 const editingProduct = ref<ProductWithVariants | null>(null);
+const deleteTarget = ref<ProductWithVariants | null>(null);
 const adjustTarget = ref<{ product: ProductWithVariants; variant: ProductVariant } | null>(null);
 const kardexTarget = ref<{ product: ProductWithVariants; variant: ProductVariant } | null>(null);
 const entrySheetOpen = ref(false);
@@ -89,6 +91,22 @@ function openEditProduct(product: ProductWithVariants): void {
 function closeProductForm(): void {
   productFormOpen.value = false;
   editingProduct.value = null;
+}
+
+function handleRequestDeleteFromForm(product: ProductWithVariants): void {
+  closeProductForm();
+  deleteTarget.value = product;
+}
+
+async function handleConfirmDeleteProduct(): Promise<void> {
+  const target = deleteTarget.value;
+  if (!target) {
+    return;
+  }
+  const outcome = await inventoryStore.deleteProduct(target.id);
+  if (outcome !== null) {
+    deleteTarget.value = null;
+  }
 }
 
 async function handleSaveProduct(request: SaveProductRequest): Promise<void> {
@@ -257,6 +275,7 @@ async function handleExportStockPdf(options: {
             :category-name="filters.categoryNameMap.value[product.categoryId] ?? 'Sin categoría'"
             :default-low-stock-threshold="inventoryStore.defaultLowStockThreshold"
             @edit-product="openEditProduct"
+            @delete-product="deleteTarget = $event"
             @adjust-stock="(prod, variant) => (adjustTarget = { product: prod, variant })"
             @view-kardex="openKardex"
           />
@@ -292,6 +311,15 @@ async function handleExportStockPdf(options: {
       :pick-image="inventoryStore.pickImageForDraft"
       @close="closeProductForm"
       @save="handleSaveProduct"
+      @request-delete="handleRequestDeleteFromForm"
+    />
+
+    <DeleteProductModal
+      :open="deleteTarget !== null"
+      :product="deleteTarget"
+      :deleting="inventoryStore.saving"
+      @close="deleteTarget = null"
+      @confirm="handleConfirmDeleteProduct"
     />
 
     <StockAdjustModal

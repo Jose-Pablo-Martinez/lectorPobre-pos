@@ -248,4 +248,44 @@ describe('useInventoryStore — Catálogo, Kardex, Entradas ENT- y PDF RF-39', (
     );
     expect(await store.loadEntryNoteDetail('note-x')).toBeNull();
   });
+
+  it('elimina físicamente un producto sin historial y desactiva lógicamente uno con historial', async () => {
+    const seeded = await seedSamplePosCatalog(ctx.services);
+    const store = useInventoryStore();
+    await store.loadInventory(true);
+
+    // 1. Producto sin historial -> borrado físico + limpieza de imagen huérfana
+    const cats = await ctx.services.repos.products.listCategories();
+    const deleteLocalSpy = vi
+      .spyOn(ctx.services.fileTransfer, 'deleteLocalFile')
+      .mockResolvedValue();
+    const unused = await ctx.services.repos.products.createProduct({
+      name: 'Sticker temporal',
+      categoryId: cats[0]!.id,
+      stock: 3,
+      priceCents: 2000,
+      costCents: 500,
+      localImagePath: 'file:///unused-sticker.jpg',
+    });
+    expect(await store.deleteProduct(unused.id)).toBe('deleted');
+    expect(deleteLocalSpy).toHaveBeenCalledWith('file:///unused-sticker.jpg');
+    expect(await ctx.services.repos.products.getProductById(unused.id)).toBeNull();
+
+    // 2. Producto con movimiento operativo -> baja lógica (isActive = false)
+    const usedVariantId = seeded.simplePin.variants[0]!.id;
+    await store.adjustStock({
+      variantId: usedVariantId,
+      quantityDelta: 1,
+      movementType: 'restock',
+      reason: 'Historial real',
+    });
+    expect(await store.deleteProduct(seeded.simplePin.id)).toBe('deactivated');
+    const afterSoftDelete = await ctx.services.repos.products.getProductById(seeded.simplePin.id);
+    expect(afterSoftDelete?.isActive).toBe(false);
+    expect(afterSoftDelete?.variants.every((v) => !v.isActive)).toBe(true);
+
+    // 3. Producto inexistente -> error seguro
+    expect(await store.deleteProduct('missing-id')).toBeNull();
+    expect(store.errorMessage).not.toBeNull();
+  });
 });

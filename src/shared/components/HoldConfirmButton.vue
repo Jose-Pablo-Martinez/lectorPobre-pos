@@ -17,6 +17,8 @@ interface Props {
   readonly loading?: boolean;
   readonly fullWidth?: boolean;
   readonly hintText?: string;
+  readonly variant?: 'cta' | 'danger';
+  readonly confirmingText?: string;
 }
 
 const {
@@ -24,7 +26,9 @@ const {
   disabled = false,
   loading = false,
   fullWidth = false,
-  hintText = 'Mantener 2 s para confirmar',
+  hintText = 'Mantener 2s',
+  variant = 'cta',
+  confirmingText = 'Confirmando...',
 } = defineProps<Props>();
 
 const emit = defineEmits<{ confirm: [] }>();
@@ -119,15 +123,24 @@ onBeforeUnmount(() => {
 
 const statusHint = computed(() => {
   if (completed.value || loading) {
-    return 'Confirmando...';
+    return confirmingText;
   }
   if (isHolding.value) {
-    return `Manteniendo... ${Math.round(progress.value)} %`;
+    return `${Math.round(progress.value)}%`;
   }
   return hintText;
 });
 
 const buttonSurfaceClass = computed(() => {
+  if (variant === 'danger') {
+    if (completed.value || loading) {
+      return 'bg-status-danger text-white';
+    }
+    if (isHolding.value) {
+      return 'bg-[#fee2e2] text-[#7f1d1d] dark:bg-[#450a0a] dark:text-[#fecaca]';
+    }
+    return 'bg-status-danger text-white hover:brightness-95';
+  }
   if (completed.value || loading) {
     return 'bg-status-ok text-white';
   }
@@ -138,6 +151,12 @@ const buttonSurfaceClass = computed(() => {
 });
 
 const progressBarClass = computed(() => {
+  if (variant === 'danger') {
+    if (completed.value || loading) {
+      return 'bg-status-danger';
+    }
+    return progress.value < HALF_PROGRESS_PERCENT ? 'bg-demo-bg' : 'bg-status-danger';
+  }
   if (completed.value || loading) {
     return 'bg-status-ok';
   }

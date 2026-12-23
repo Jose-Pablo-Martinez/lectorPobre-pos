@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Category, ProductWithVariants, Subcategory } from '@/core/domain';
 import ProductSelectorCard from '@/shared/components/ProductSelectorCard.vue';
 import VariantQuickPickerModal from '@/shared/components/VariantQuickPickerModal.vue';
@@ -283,5 +283,78 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
       mount(VariantQuickPickerModal, { props: { open: false, product: null } }),
     );
     expect(nullPicker.find('dialog').exists()).toBe(false);
+  });
+
+  it('resalta la tarjeta con color verde al agregar y muestra el badge numérico sin toast', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = track(
+        mount(VisualCatalogPicker, {
+          props: {
+            products: [simpleProduct, multiVariantProduct],
+            categories,
+            subcategories,
+            selectedQuantityByVariantId: { 'var-simple': 3, 'var-blue': 2 },
+          },
+        }),
+      );
+      expect(wrapper.get('span[aria-label="Cantidad agregada: 3"]').text()).toBe('3');
+      expect(wrapper.get('span[aria-label="Cantidad agregada: 2"]').text()).toBe('2');
+
+      const simpleBtn = wrapper
+        .findAll('button')
+        .find((btn) => btn.text().includes('Pin Zorro'))!;
+      await simpleBtn.trigger('click');
+      expect(simpleBtn.classes()).toContain('border-status-ok');
+
+      vi.advanceTimersByTime(380);
+      await wrapper.vm.$nextTick();
+      expect(simpleBtn.classes()).not.toContain('border-status-ok');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('en modo embedded usa TouchSelect para categorías, 2 columnas y PaginationBar', async () => {
+    const wrapper = track(
+      mount(VisualCatalogPicker, {
+        props: {
+          products: [simpleProduct, multiVariantProduct],
+          categories,
+          subcategories,
+          embedded: true,
+          pageSize: 1,
+        },
+      }),
+    );
+
+    expect(wrapper.findComponent({ name: 'TouchSelect' }).exists()).toBe(true);
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))!
+      .trigger('click');
+    expect(wrapper.text()).toContain('Página 2 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Anterior'))!
+      .trigger('click');
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', 'cat-pin');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain('Pin Zorro');
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(false);
+
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', '__all__');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(true);
   });
 });

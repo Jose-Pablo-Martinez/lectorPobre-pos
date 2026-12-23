@@ -5,12 +5,11 @@
  * ticket borrador, evitando folios creados por dedazos accidentales (`RC-03`).
  * @satisfies RF-08, RF-09, RC-01, RC-02, RC-03
  */
-import { computed, ref, useId, watch } from 'vue';
+import { ref, useId, watch } from 'vue';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { MAX_TICKET_LABEL_LENGTH } from '../utils/ticketDisplay';
-
-const LOW_REMAINING_CHARS_THRESHOLD = 5;
 
 interface Props {
   readonly open: boolean;
@@ -26,7 +25,6 @@ const emit = defineEmits<{
 
 const inputId = useId();
 const labelInput = ref('');
-const remainingChars = computed(() => MAX_TICKET_LABEL_LENGTH - labelInput.value.length);
 
 watch(
   () => open,
@@ -59,17 +57,11 @@ function handleSubmit(): void {
           <label :for="inputId" class="min-w-0 truncate text-sm font-medium text-ink">
             Referencia o cliente (opcional)
           </label>
-          <span
+          <CharCounter
             data-testid="ticket-label-counter"
-            class="shrink-0 text-xs tabular-nums"
-            :class="
-              remainingChars <= LOW_REMAINING_CHARS_THRESHOLD
-                ? 'font-semibold text-status-warn'
-                : 'text-ink-muted'
-            "
-          >
-            {{ labelInput.length }} / {{ MAX_TICKET_LABEL_LENGTH }}
-          </span>
+            :current="labelInput.length"
+            :max="MAX_TICKET_LABEL_LENGTH"
+          />
         </div>
         <input
           :id="inputId"

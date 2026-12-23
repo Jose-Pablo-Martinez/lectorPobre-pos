@@ -7,6 +7,9 @@
 import { AppError } from '../domain';
 import { assertBpsRange, assertNonNegativeInt, assertPositiveInt, roundBpsCents } from './money';
 
+/** Modo de cálculo de comisión en consignación: descontar del precio base o recargo del aliado. */
+export type ConsignmentCommissionMode = 'deduct_from_base' | 'markup_on_base';
+
 /** Renglón de venta reportado por un aliado para liquidación de consignación. */
 export interface ConsignmentSettlementItemInput {
   readonly quantitySold: number;
@@ -75,6 +78,7 @@ function sumPricedItems(
  *
  * @param items - Piezas vendidas reportadas por variante (debe tener `>= 1` renglón).
  * @param partnerCommissionBps - Comisión pactada del aliado en basis points (`0..10000`).
+ * @param commissionMode - `'deduct_from_base'` (descuenta % del precio base) o `'markup_on_base'` (el aliado suma % arriba del precio base).
  * @returns Resumen contable en centavos enteros MXN listo para `partner_settlements`.
  * @throws {AppError} `EMPTY_INVENTORY_NOTE` si no hay ítems o `INVALID_AMOUNT` ante datos negativos.
  * @satisfies RF-30, RNF-06
@@ -82,6 +86,7 @@ function sumPricedItems(
 export function calculateConsignmentSettlement(
   items: readonly ConsignmentSettlementItemInput[],
   partnerCommissionBps: number,
+  commissionMode: ConsignmentCommissionMode = 'deduct_from_base',
 ): ConsignmentSettlementSummary {
   if (items.length === 0) {
     throw new AppError(
@@ -100,11 +105,18 @@ export function calculateConsignmentSettlement(
     'consignación',
   );
   const partnerCommissionCents = roundBpsCents(totals.grossCents, partnerCommissionBps);
-  const netPayoutCents = totals.grossCents - partnerCommissionCents;
+  const grossSalesCents =
+    commissionMode === 'markup_on_base'
+      ? totals.grossCents + partnerCommissionCents
+      : totals.grossCents;
+  const netPayoutCents =
+    commissionMode === 'markup_on_base'
+      ? totals.grossCents
+      : totals.grossCents - partnerCommissionCents;
 
   return {
     totalUnitsSold: totals.totalUnits,
-    grossSalesCents: totals.grossCents,
+    grossSalesCents,
     partnerCommissionCents,
     netPayoutCents,
     totalProductionCostCents: totals.costCents,

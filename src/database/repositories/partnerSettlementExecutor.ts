@@ -7,7 +7,10 @@
 import type { PaymentMethodCode } from '@/core/domain';
 import type { IDatabaseAdapter, IDatabaseTransaction } from '@/core/ports';
 import type { PartnerSettlementPdfDetail } from '@/core/services/inventoryNotePdfBuilder';
-import { calculateConsignmentSettlement } from '@/core/services/partnerCalculator';
+import {
+  type ConsignmentCommissionMode,
+  calculateConsignmentSettlement,
+} from '@/core/services/partnerCalculator';
 import { validateConsignmentBalance } from '@/core/services/stockRules';
 import {
   type VariantNoteSnapshotRow,
@@ -33,6 +36,7 @@ export interface SettleConsignmentInput {
   readonly partnerId: string;
   readonly paymentMethodCode: PaymentMethodCode;
   readonly commissionBpsOverride?: number;
+  readonly commissionMode?: ConsignmentCommissionMode;
   readonly periodStartAt?: string | null;
   readonly periodEndAt?: string | null;
   readonly settledAt?: string;
@@ -140,6 +144,7 @@ export async function executeSettleConsignmentInTx(
       unitCostCents: entry.snapshot.cost_cents,
     })),
     commissionBps,
+    input.commissionMode ?? 'deduct_from_base',
   );
   const folio = await nextMonotonicFolio(tx, FOLIO_SETTING_KEYS.settlement, 'LIQ', nowIso);
 

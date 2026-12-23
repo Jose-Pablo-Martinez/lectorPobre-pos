@@ -10,6 +10,7 @@ import { ImagePlus } from '@lucide/vue';
 import { computed, useId } from 'vue';
 import type { Category, ProductScope, Subcategory } from '@/core/domain';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import { PRODUCT_SCOPE_LABELS } from '../utils/inventoryFormatters';
@@ -70,9 +71,7 @@ function fieldBorderClass(key: string): string {
     <div class="flex flex-col gap-1">
       <div class="flex items-center justify-between text-xs">
         <label :for="nameId" class="font-semibold text-ink">Nombre del producto</label>
-        <span class="tabular-nums text-ink-muted">
-          {{ draft.name.length }} / {{ PRODUCT_NAME_MAX_LENGTH }}
-        </span>
+        <CharCounter :current="draft.name.length" :max="PRODUCT_NAME_MAX_LENGTH" />
       </div>
       <input
         :id="nameId"
@@ -173,9 +172,7 @@ function fieldBorderClass(key: string): string {
     <div v-if="!isEditing && draft.productScope === 'web_sync'" class="flex flex-col gap-1">
       <div class="flex items-center justify-between text-xs">
         <label :for="sanityIdInput" class="font-semibold text-ink">Identificador Sanity</label>
-        <span class="tabular-nums text-ink-muted">
-          {{ draft.sanityId.length }} / {{ SANITY_ID_MAX_LENGTH }}
-        </span>
+        <CharCounter :current="draft.sanityId.length" :max="SANITY_ID_MAX_LENGTH" />
       </div>
       <input
         :id="sanityIdInput"
@@ -195,9 +192,7 @@ function fieldBorderClass(key: string): string {
     <div class="flex flex-col gap-1">
       <div class="flex items-center justify-between text-xs">
         <label :for="descId" class="font-semibold text-ink">Descripción opcional</label>
-        <span class="tabular-nums text-ink-muted">
-          {{ draft.description.length }} / {{ PRODUCT_DESCRIPTION_MAX_LENGTH }}
-        </span>
+        <CharCounter :current="draft.description.length" :max="PRODUCT_DESCRIPTION_MAX_LENGTH" />
       </div>
       <textarea
         :id="descId"
@@ -215,9 +210,7 @@ function fieldBorderClass(key: string): string {
         <label :for="keywordsId" class="font-semibold text-ink">
           Palabras clave (separadas por coma)
         </label>
-        <span class="tabular-nums text-ink-muted">
-          {{ draft.keywordsRaw.length }} / {{ KEYWORDS_MAX_LENGTH }}
-        </span>
+        <CharCounter :current="draft.keywordsRaw.length" :max="KEYWORDS_MAX_LENGTH" />
       </div>
       <input
         :id="keywordsId"

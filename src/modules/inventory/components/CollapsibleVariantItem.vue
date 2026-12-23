@@ -11,6 +11,7 @@
 import { ChevronDown, ImagePlus, Trash2 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
@@ -200,9 +201,7 @@ function confirmRemove(): void {
           <label :for="`var-label-${variant.key}`" class="font-semibold text-ink">
             Etiqueta de variante
           </label>
-          <span class="tabular-nums text-ink-muted">
-            {{ variant.label.length }} / {{ VARIANT_LABEL_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="variant.label.length" :max="VARIANT_LABEL_MAX_LENGTH" />
         </div>
         <input
           :id="`var-label-${variant.key}`"
@@ -277,9 +276,7 @@ function confirmRemove(): void {
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between text-xs">
             <label :for="`var-sku-${variant.key}`" class="font-semibold text-ink">SKU</label>
-            <span class="tabular-nums text-ink-muted">
-              {{ variant.sku.length }} / {{ SKU_MAX_LENGTH }}
-            </span>
+            <CharCounter :current="variant.sku.length" :max="SKU_MAX_LENGTH" />
           </div>
           <input
             :id="`var-sku-${variant.key}`"

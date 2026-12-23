@@ -6,12 +6,13 @@
  * Coordina `ProductMetadataFields`, `ProductVariantsEditor` y validación inline auto-descartable.
  * @satisfies RF-01, RF-02, RF-05, RNF-03, RC-01, RC-02
  */
-import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import type { Category, ProductScope, ProductWithVariants, Subcategory } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { showToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import {
   type ProductFormDraft,
@@ -27,8 +28,6 @@ import {
 import { validateProductFormDraft } from '../utils/productFormValidation';
 import ProductMetadataFields from './ProductMetadataFields.vue';
 import ProductVariantsEditor from './ProductVariantsEditor.vue';
-
-const VALIDATION_AUTODISMISS_MS = 4500;
 
 interface Props {
   readonly open: boolean;
@@ -51,46 +50,18 @@ const {
 const emit = defineEmits<{
   close: [];
   save: [request: SaveProductRequest];
+  'request-delete': [product: ProductWithVariants];
 }>();
 
 const formRef = useTemplateRef<HTMLFormElement>('formRef');
 const draft = ref<ProductFormDraft>(createEmptyProductDraft());
 const removedVariantIds = ref<string[]>([]);
-const errorText = ref<string | null>(null);
-const invalidFields = ref<ReadonlySet<string>>(new Set());
-const fieldErrors = ref<Readonly<Record<string, string>>>({});
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
+const { errorText, invalidFields, fieldErrors, clearError, showFormError } =
+  useTransientFormError();
 
 const isEditing = computed(() => product !== null);
 const sheetTitle = computed(() => (isEditing.value ? 'Editar producto' : 'Nuevo producto'));
 const submitLabel = computed(() => (isEditing.value ? 'Guardar cambios' : 'Crear producto'));
-
-function clearErrorTimer(): void {
-  if (errorTimer !== null) {
-    clearTimeout(errorTimer);
-    errorTimer = null;
-  }
-}
-
-function clearError(): void {
-  clearErrorTimer();
-  errorText.value = null;
-  invalidFields.value = new Set();
-  fieldErrors.value = {};
-}
-
-function setTransientError(
-  message: string,
-  fields: ReadonlySet<string>,
-  errors: Readonly<Record<string, string>>,
-): void {
-  clearErrorTimer();
-  errorText.value = message;
-  invalidFields.value = fields;
-  fieldErrors.value = errors;
-  showToast(message, 'error');
-  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
-}
 
 watch(
   () => [open, product] as const,
@@ -108,8 +79,6 @@ watch(
   },
   { immediate: true },
 );
-
-onBeforeUnmount(clearErrorTimer);
 
 function updateDraft(patch: Partial<ProductFormDraft>): void {
   draft.value = { ...draft.value, ...patch };
@@ -208,7 +177,7 @@ function handleRemoveVariantImage(index: number): void {
 async function handleSubmit(): Promise<void> {
   const result = validateProductFormDraft(draft.value, isEditing.value);
   if (!result.valid) {
-    setTransientError(result.message, result.invalidFields, result.fieldErrors);
+    showFormError(result.message, result.invalidFields, result.fieldErrors);
     await nextTick();
     const firstInvalid = formRef.value?.querySelector<HTMLElement>('[aria-invalid="true"]');
     if (firstInvalid && typeof firstInvalid.scrollIntoView === 'function') {
@@ -313,7 +282,23 @@ async function handleSubmit(): Promise<void> {
         @remove-variant-image="handleRemoveVariantImage"
       />
 
-      <div class="grid grid-cols-2 gap-2.5 pt-2">
+      <div
+        v-if="isEditing && product"
+        class="flex flex-col gap-2 rounded-xl border border-status-danger/35 bg-status-danger/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p class="text-xs text-ink-muted">
+          Si no tiene historial operativo se borrará; de lo contrario, se desactivará.
+        </p>
+        <TouchButton
+          variant="danger-subtle"
+          class="shrink-0"
+          @click="emit('request-delete', product)"
+        >
+          Eliminar producto
+        </TouchButton>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 pt-2">
         <TouchButton variant="secondary" @click="emit('close')">Cancelar</TouchButton>
         <TouchButton type="submit" variant="primary" :loading="saving">
           {{ submitLabel }}

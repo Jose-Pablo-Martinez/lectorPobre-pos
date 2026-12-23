@@ -12,7 +12,7 @@ const MODULE_DESCRIPTIONS: Readonly<Record<string, string>> = {
   '/pos': 'Selector visual y multi-ticket listos para conectarse en la siguiente subfase.',
   '/inventory': 'Gestión de inventario, variantes, entradas y existencias locales.',
   '/promotions': 'Reglas promocionales locales, paquetes y combos del punto de venta.',
-  '/partners': 'Remisiones en consignación, compras en firme y liquidaciones independientes.',
+  '/partners': 'Remisiones en consignación, confirmar compra y liquidaciones independientes.',
   '/sessions': 'Apertura de bazar, cortes de caja, arqueo y archivo histórico de 60 días.',
   '/csv-sync':
     'Importa listas de productos y exporta existencias para la tienda web o PDF sin internet.',
@@ -48,6 +48,9 @@ function resolveRouteComponent(path: string, label: string) {
   }
   if (path === '/promotions') {
     return () => import('@/modules/pos/views/PromotionsAdminView.vue');
+  }
+  if (path === '/partners') {
+    return () => import('@/modules/partners/views/PartnersView.vue');
   }
   return createModulePlaceholder(label, MODULE_DESCRIPTIONS[path] ?? label);
 }

@@ -126,3 +126,28 @@ Para mantener coherencia visual entre Android, tabletas XPPen y Web (Subfases `3
 - [ ] Botones `Trash2` usan `<TouchButton variant="danger-subtle" icon-only>` (`48×48 px`) y botones cortos en tarjetas llevan `whitespace-nowrap`.
 - [ ] Modales y viñetas bloquean scroll de fondo (`useBodyScrollLock`) y validan señalando cada campo faltante/inválido con `border-status-danger` + `aria-invalid`.
 - [ ] Límites de texto en inputs cortos acompañados de contador `tabular-nums` responsivo (`ej. 0 / 24`).
+
+---
+
+## 8. Lecciones Aprendidas Anti-Regresión (UI/UX, Formularios y SonarQube)
+
+Reglas destiladas de las correcciones de campo en las subfases `3.8` y `3.9` para evitar repetir fallos en `3.10`–`3.12`:
+
+1. **Cero destello blanco por `:disabled` global en mutaciones rápidas:** nunca deshabilitar visualmente botones hermanos (`QuantityStepper`, `Nuevo`, `Eliminar`, `Activar/Desactivar` de otras tarjetas) mientras corre una actualización rápida. Usar guardas internas de reentrancia en el store/handlers o un identificador puntual por tarjeta (`togglingId` / `loadingDetailId`).
+2. **Cero salto o parpadeo al filtrar listas/historiales:** mostrar `"Cargando..."` solo en la carga inicial (`hasLoadedOnce`), descartar respuestas fuera de orden (`activeRequestId`) y reservar una altura mínima estable (`min-h-44`) al alternar entre resultados y estado vacío.
+3. **Claridad monetaria, valores iniciales realistas y errores de rango específicos:**
+   - Mostrar sufijo explícito **`MXN`** en todos los campos y resúmenes monetarios (`$XX.XX MXN`).
+   - Iniciar vacíos (`''` con `placeholder="0.00"`) los campos numéricos obligatorios donde `0` no es un valor real habitual (ej. costo de producción).
+   - Diferenciar siempre formato inválido frente a límite máximo excedido (`99,999 piezas`, `0–100 %`).
+4. **Acciones contextuales y cero controles duplicados:** mostrar en el encabezado únicamente el CTA de la pestaña activa y no repetir `Limpiar filtros` ni botones primarios tanto en la barra superior como en el estado vacío.
+5. **Confirmación en 2 pasos para acciones sensibles o irreversibles:** exigir confirmación explícita (modal centrado `ConfirmModal`, confirmación inline o diálogo de selección de método de cobro) al marcar compras pagadas, registrar liquidaciones o eliminar registros.
+6. **Imágenes locales sin bloqueo lazy en WebView:** en `CachedThumbnail.vue`, usar `:key="normalizedSrc"` sin `loading="lazy"` (con `decoding="async"`) para reflejar cambios de imagen de inmediato dentro de `<dialog>`/`BottomSheet` animados.
+7. **Alta cohesión, bajo acoplamiento e higiene SonarQube:**
+   - Elevar helpers sin estado fuera de `defineStore` (`typescript:S7721`).
+   - Mantener complejidad cognitiva `<= 15` (`typescript:S3776`) extrayendo validadores puros.
+   - Reutilizar utilidades comunes desde `src/shared/utils/` (fechas UTC, nombres seguros de archivo PDF) para sostener duplicación `< 1 %` (CPD) y cero imports cruzados entre módulos de `src/modules/`.
+8. **Feedback visual silencioso en selección múltiple rápida (`VisualCatalogPicker`):** al agregar productos desde POS, Entradas o Remisiones, resaltar la tarjeta con pulso verde (`border-status-ok bg-status-ok/15`) y badge numérico de cantidad agregada (`selectedQuantityByVariantId`) en lugar de emitir un toast por cada clic (evita saturar la pantalla al agregar múltiples piezas seguidas).
+9. **Contadores de caracteres estandarizados (`CharCounter.vue`):** todo campo con `maxlength` debe usar `<CharCounter :current :max />` con progresión de color gris (`< 80 %`), ámbar (`>= 80 %`) y rojo (`100 %`). Prohibido renderizar contadores estáticos manuales.
+10. **Paginación discreta y selector embebido (`usePagination`, `PaginationBar.vue`, `VisualCatalogPicker embedded`):** en **todos** los listados largos —formularios de múltiples renglones (`PartnerSettlementSheet`, `PartnerReturnSheet`, resúmenes de `PartnerDispatchSheet`/`InventoryEntrySheet`), fichas de detalle (`PartnerConsignmentBalanceCard`) y reportes cronológicos— usar `usePagination` + `PaginationBar` (visible solo si `totalPages > 1`), preservando valores capturados por llave (`id`/`variantId`) entre páginas, mostrando el total acumulado visible en el encabezado y saltando a la última página al añadir un renglón. En modales de 2 columnas usar `VisualCatalogPicker` con `:embedded="true"` (máx. `2` columnas + `TouchSelect` de categorías) y `min-w-0` en cada columna grid.
+11. **Eliminación crítica en 2 pasos + pulsación sostenida (`HoldConfirmButton variant="danger"`):** al borrar entidades padre (ej. productos en inventario), abrir diálogo centrado con `HoldConfirmButton variant="danger"` (`2 s`), aplicando borrado físico si no hay historial o desactivación lógica automática si existe historial operativo SQLite.
+12. **Lenguaje cotidiano en infinitivo y aclaraciones contables:** evitar jerga comercial opaca (usar `"Confirmar compra"` en lugar de `"Compra en firme"`), incluir un aviso breve explicando el efecto en caja/stock dentro de modales contables como liquidaciones de consignación, y soportar ambas modalidades de comisión (`Descontar del precio` vs `Recargo del aliado`).

@@ -2,10 +2,12 @@ import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import CloseButton from '@/shared/components/CloseButton.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import DemoBanner from '@/shared/components/DemoBanner.vue';
 import HoldConfirmButton from '@/shared/components/HoldConfirmButton.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
 import ToastRegion from '@/shared/components/ToastRegion.vue';
@@ -357,6 +359,8 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       vi.advanceTimersByTime(1200);
       await wrapper.vm.$nextTick();
       expect(bar().classes()).toContain('bg-[#22c55e]');
+      expect(wrapper.text()).toContain('60%');
+      expect(wrapper.text()).not.toContain('Manteniendo');
       vi.advanceTimersByTime(800);
       await wrapper.vm.$nextTick();
       expect(wrapper.emitted('confirm')).toHaveLength(1);
@@ -366,7 +370,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       // Al pasar loading true -> false permite volver a usar el botón
       await wrapper.setProps({ loading: true });
       await wrapper.setProps({ loading: false });
-      expect(wrapper.text()).toContain('Mantener 2 s para confirmar');
+      expect(wrapper.text()).toContain('Mantener 2s');
 
       // Soporte teclado: Space sostenido 2 s confirma; soltar antes cancela
       await btn.trigger('keydown', { key: 'a' });
@@ -388,5 +392,64 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('HoldConfirmButton en variante danger usa rojo progresivo y confirmingText personalizado', async () => {
+    vi.useFakeTimers();
+    try {
+      const wrapper = track(
+        mount(HoldConfirmButton, {
+          props: { variant: 'danger', confirmingText: 'Eliminando...' },
+          slots: { default: 'Eliminar producto' },
+        }),
+      );
+      const btn = wrapper.get('button');
+      expect(btn.classes()).toContain('bg-status-danger');
+      await btn.trigger('pointerdown', { pointerType: 'touch', button: 0 });
+      vi.advanceTimersByTime(1200);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.get('[data-testid="hold-progress-bar"]').classes()).toContain(
+        'bg-status-danger',
+      );
+      vi.advanceTimersByTime(800);
+      await wrapper.vm.$nextTick();
+      expect(wrapper.emitted('confirm')).toHaveLength(1);
+      expect(wrapper.text()).toContain('Eliminando...');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('CharCounter aplica progresión gris (<80 %), ámbar (>=80 %) y rojo (100 %)', async () => {
+    const wrapper = track(mount(CharCounter, { props: { current: 5, max: 10 } }));
+    expect(wrapper.text()).toBe('5 / 10');
+    expect(wrapper.classes()).toContain('text-ink-muted');
+
+    await wrapper.setProps({ current: 8 });
+    expect(wrapper.classes()).toContain('text-status-warn');
+
+    await wrapper.setProps({ current: 10 });
+    expect(wrapper.classes()).toContain('text-status-danger');
+  });
+
+  it('PaginationBar se oculta con 1 página y navega entre páginas válidas', async () => {
+    const single = track(mount(PaginationBar, { props: { currentPage: 1, totalPages: 1 } }));
+    expect(single.find('nav').exists()).toBe(false);
+
+    const multi = track(mount(PaginationBar, { props: { currentPage: 1, totalPages: 3 } }));
+    const buttons = multi.findAll('button');
+    expect(buttons[0]!.attributes('disabled')).toBeDefined();
+    expect(buttons[1]!.attributes('disabled')).toBeUndefined();
+
+    await buttons[1]!.trigger('click');
+    expect(multi.emitted('update:currentPage')?.[0]).toEqual([2]);
+
+    await multi.setProps({ currentPage: 2 });
+    await multi.findAll('button')[0]!.trigger('click');
+    expect(multi.emitted('update:currentPage')?.[1]).toEqual([1]);
+
+    // Ignora navegación fuera de rango o hacia la misma página
+    (multi.vm as unknown as { goToPage: (p: number) => void }).goToPage?.(2);
+    expect(multi.emitted('update:currentPage')).toHaveLength(2);
   });
 });

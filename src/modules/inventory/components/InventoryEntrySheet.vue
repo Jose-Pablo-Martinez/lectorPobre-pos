@@ -13,15 +13,18 @@ import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBui
 import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
 import type { InventoryNoteLineInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
-import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { ENTRY_NOTE_NOTES_MAX_LENGTH } from '../utils/productFormHelpers';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
+const SUMMARY_LINES_PAGE_SIZE = 5;
 
 interface EntryDraftLine {
   readonly variantId: string;
@@ -67,8 +70,17 @@ const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
+const linesPager = usePagination(() => lines.value, SUMMARY_LINES_PAGE_SIZE);
+
 const activeProducts = computed(() => products.filter((product) => product.isActive));
 const totalUnits = computed(() => lines.value.reduce((acc, item) => acc + item.quantity, 0));
+const selectedQtyByVariantId = computed<Readonly<Record<string, number>>>(() => {
+  const map: Record<string, number> = {};
+  for (const line of lines.value) {
+    map[line.variantId] = line.quantity;
+  }
+  return map;
+});
 
 function clearErrorTimer(): void {
   if (errorTimer !== null) {
@@ -100,6 +112,7 @@ watch(
     notes.value = '';
     createdDetail.value = null;
     clearError();
+    linesPager.resetPage();
   },
 );
 
@@ -112,7 +125,7 @@ function scrollToSummary(): void {
   }
 }
 
-function handleSelectVariant(product: ProductWithVariants, variant: ProductVariant): void {
+function handleSelectVariant(_product: ProductWithVariants, variant: ProductVariant): void {
   clearError();
   const maxAddable = Math.max(0, MAX_VARIANT_STOCK - variant.stock);
   if (maxAddable === 0) {
@@ -126,25 +139,20 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       return;
     }
     existing.quantity += 1;
-    showToast(
-      TOAST_MESSAGES.entryItemAdded(product.name, existing.quantity),
-      'success',
-      TOAST_DURATION_SHORT_MS,
-    );
     return;
   }
   lines.value = [
     ...lines.value,
     {
       variantId: variant.id,
-      productName: product.name,
+      productName: _product.name,
       variantLabel: variant.label,
       sku: variant.sku,
       currentStock: variant.stock,
       quantity: 1,
     },
   ];
-  showToast(TOAST_MESSAGES.entryItemAdded(product.name, 1), 'success', TOAST_DURATION_SHORT_MS);
+  linesPager.goToLastPage();
 }
 
 function removeLine(variantId: string): void {
@@ -188,7 +196,7 @@ async function handleShareCreated(): Promise<void> {
         : 'Las cantidades capturadas se sumarán al inventario actual'
     "
     placement="form"
-    max-width="xl"
+    max-width="2xl"
     @close="emit('close')"
   >
     <div v-if="createdDetail" class="flex flex-col items-center gap-4 py-4 text-center">
@@ -231,16 +239,18 @@ async function handleShareCreated(): Promise<void> {
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <section
           aria-label="Seleccionar productos entrantes"
-          class="flex flex-col gap-2 lg:col-span-7"
+          class="flex min-w-0 flex-col gap-2 lg:col-span-7"
         >
           <h3 class="font-display text-sm font-bold text-ink">Agregar artículos recibidos</h3>
           <VisualCatalogPicker
             :products="activeProducts"
             :categories="categories"
             :subcategories="subcategories"
+            :selected-quantity-by-variant-id="selectedQtyByVariantId"
             :default-low-stock-threshold="defaultLowStockThreshold"
             :allow-out-of-stock-selection="true"
-            :page-size="12"
+            :embedded="true"
+            :page-size="6"
             @select-variant="handleSelectVariant"
           />
         </section>
@@ -248,7 +258,7 @@ async function handleShareCreated(): Promise<void> {
         <section
           ref="summarySectionRef"
           aria-label="Resumen de piezas entrantes"
-          class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5 lg:col-span-5"
+          class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5 lg:col-span-5"
         >
           <div class="flex items-center justify-between gap-2">
             <h3 class="font-display text-sm font-bold text-ink">Artículos en la nota</h3>
@@ -263,9 +273,9 @@ async function handleShareCreated(): Promise<void> {
 
           <ul v-else class="flex flex-col gap-2">
             <li
-              v-for="line in lines"
+              v-for="line in linesPager.paginatedItems.value"
               :key="line.variantId"
-              class="flex flex-col gap-2 rounded-xl border border-border-subtle/40 bg-surface-elevated p-2.5"
+              class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/40 bg-surface-elevated p-3"
             >
               <div class="min-w-0">
                 <p class="truncate text-sm font-semibold text-ink">{{ line.productName }}</p>
@@ -281,7 +291,7 @@ async function handleShareCreated(): Promise<void> {
                 </p>
               </div>
 
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <QuantityStepper
                   v-model="line.quantity"
                   :min="1"
@@ -300,12 +310,16 @@ async function handleShareCreated(): Promise<void> {
             </li>
           </ul>
 
+          <PaginationBar
+            :current-page="linesPager.currentPage.value"
+            :total-pages="linesPager.totalPages.value"
+            @update:current-page="linesPager.currentPage.value = $event"
+          />
+
           <div class="flex flex-col gap-1 pt-1">
             <div class="flex items-center justify-between text-xs">
               <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-              <span class="tabular-nums text-ink-muted">
-                {{ notes.length }} / {{ ENTRY_NOTE_NOTES_MAX_LENGTH }}
-              </span>
+              <CharCounter :current="notes.length" :max="ENTRY_NOTE_NOTES_MAX_LENGTH" />
             </div>
             <textarea
               :id="notesId"

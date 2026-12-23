@@ -7,13 +7,15 @@
  * @satisfies RF-28, RF-31, RC-01, RC-02
  */
 import { FileDown, FileText } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { InventoryNote } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
-import BottomSheet from '@/shared/components/BottomSheet.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailModal.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
@@ -35,6 +37,8 @@ const emit = defineEmits<{
   'update:dateRange': [range: DateRangeValue];
 }>();
 
+const NOTES_PAGE_SIZE = 6;
+
 const sourceFilter = ref<SourceFilterValue>('all');
 const activeDetail = ref<InventoryNotePdfDetail | null>(null);
 const loadingDetail = ref(false);
@@ -48,6 +52,12 @@ const filteredNotes = computed(() => {
     return notes;
   }
   return notes.filter((note) => note.source === sourceFilter.value);
+});
+
+const notesPager = usePagination(() => filteredNotes.value, NOTES_PAGE_SIZE);
+
+watch([sourceFilter, () => startDate, () => endDate], () => {
+  notesPager.resetPage();
 });
 
 const sourceLabel = (source: InventoryNote['source']): string =>
@@ -120,7 +130,7 @@ async function handleShareById(noteId: string): Promise<void> {
       aria-label="Historial de notas de entrada"
     >
       <li
-        v-for="note in filteredNotes"
+        v-for="note in notesPager.paginatedItems.value"
         :key="note.id"
         class="flex flex-col gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
       >
@@ -160,48 +170,16 @@ async function handleShareById(noteId: string): Promise<void> {
       </li>
     </ul>
 
-    <BottomSheet
-      :open="activeDetail !== null"
-      :title="activeDetail ? `Nota ${activeDetail.note.folio}` : 'Detalle de nota'"
-      :description="activeDetail ? formatLocalDateTime(activeDetail.note.createdAt) : undefined"
-      placement="center"
-      max-width="md"
+    <PaginationBar
+      :current-page="notesPager.currentPage.value"
+      :total-pages="notesPager.totalPages.value"
+      @update:current-page="notesPager.currentPage.value = $event"
+    />
+
+    <InventoryNoteDetailModal
+      :detail="activeDetail"
       @close="activeDetail = null"
-    >
-      <div v-if="activeDetail" class="flex flex-col gap-3">
-        <p v-if="activeDetail.note.notes" class="text-xs text-ink-muted">
-          {{ activeDetail.note.notes }}
-        </p>
-
-        <ul class="flex flex-col gap-2">
-          <li
-            v-for="item in activeDetail.items"
-            :key="item.id"
-            class="flex items-center justify-between gap-2 rounded-xl border border-border-subtle/40 bg-surface-input/60 p-2.5 text-sm"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-ink">{{ item.productNameSnapshot }}</p>
-              <p class="truncate text-xs text-ink-muted">
-                {{ item.variantLabelSnapshot }}
-                <span v-if="item.skuSnapshot" class="tabular-nums">
-                  · {{ item.skuSnapshot }}
-                </span>
-              </p>
-            </div>
-            <span class="shrink-0 font-bold tabular-nums text-status-ok">
-              +{{ item.quantity }}
-            </span>
-          </li>
-        </ul>
-
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <TouchButton variant="secondary" @click="activeDetail = null">Cerrar</TouchButton>
-          <TouchButton variant="primary" @click="sharePdf(activeDetail)">
-            <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Compartir PDF</span>
-          </TouchButton>
-        </div>
-      </div>
-    </BottomSheet>
+      @share-pdf="sharePdf"
+    />
   </div>
 </template>

@@ -81,6 +81,9 @@ describe('inventoryNotePdfBuilder — PDFs de entradas, terceros y liquidaciones
 
     expect(new TextDecoder('ascii').decode(consignmentBytes)).toContain('Casa Esmeralda');
     expect(new TextDecoder('ascii').decode(wholesalePaidBytes)).toContain(
+      encodeWinAnsiPdfText('Nota de Venta — Confirmar Compra'),
+    );
+    expect(new TextDecoder('ascii').decode(wholesalePaidBytes)).toContain(
       encodeWinAnsiPdfText('Pagada (Transferencia)'),
     );
     expect(new TextDecoder('ascii').decode(wholesalePendingBytes)).toContain('Pendiente de cobro');

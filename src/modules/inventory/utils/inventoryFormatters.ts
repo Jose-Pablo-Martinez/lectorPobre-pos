@@ -6,6 +6,9 @@
  */
 import type { MovementType, ProductScope } from '@/core/domain';
 import type { TouchSelectOption } from '@/shared/components/TouchSelect.vue';
+import { buildSafeDocumentFilename } from '@/shared/utils/formatDate';
+
+export { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
 
 /** Etiquetas descriptivas en español para los 10 tipos oficiales de `inventory_movements`. */
 export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
@@ -18,7 +21,7 @@ export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
   initial_load: 'Carga inicial',
   partner_consignment_out: 'Salida a consignación',
   partner_consignment_return: 'Devolución de consignación',
-  partner_wholesale_out: 'Venta en firme a aliado',
+  partner_wholesale_out: 'Confirmar compra a aliado',
 };
 
 /** Etiquetas cortas de origen del producto padre para badges y reportes. */
@@ -71,40 +74,5 @@ export function formatSignedDelta(delta: number): string {
  * @satisfies RF-28
  */
 export function buildEntryNotePdfFilename(folio: string): string {
-  const safeFolio = folio
-    .trim()
-    .toLowerCase()
-    .replaceAll(/[^a-z0-9-]+/g, '-')
-    .split('-')
-    .filter((segment) => segment.length > 0)
-    .join('-');
-  return `entrada-${safeFolio || 'nota'}.pdf`;
-}
-
-/**
- * Convierte un rango de fechas `YYYY-MM-DD` (local) a límites ISO-8601 UTC inclusivos.
- *
- * @param startDate - Fecha inicial opcional (`YYYY-MM-DD`).
- * @param endDate - Fecha final opcional (`YYYY-MM-DD`).
- * @returns Objeto con `fromIso` y `toIso` listos para consultar `listInventoryNotes`.
- * @satisfies RF-31
- */
-export function buildUtcDayRangeFromLocalDates(
-  startDate: string,
-  endDate: string,
-): { readonly fromIso?: string; readonly toIso?: string } {
-  const result: { fromIso?: string; toIso?: string } = {};
-  if (startDate.trim().length > 0) {
-    const start = new Date(`${startDate.trim()}T00:00:00`);
-    if (!Number.isNaN(start.getTime())) {
-      result.fromIso = start.toISOString();
-    }
-  }
-  if (endDate.trim().length > 0) {
-    const end = new Date(`${endDate.trim()}T23:59:59.999`);
-    if (!Number.isNaN(end.getTime())) {
-      result.toIso = end.toISOString();
-    }
-  }
-  return result;
+  return buildSafeDocumentFilename('entrada', folio, 'nota');
 }
