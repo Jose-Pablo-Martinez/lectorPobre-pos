@@ -8,7 +8,6 @@
  * evitando desbordes en cualquier pantalla.
  * @satisfies RC-01, RC-02, RC-03
  */
-import { HelpCircle } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 
@@ -102,12 +101,12 @@ onBeforeUnmount(() => {
     type="button"
     :aria-label="computedAriaLabel"
     :aria-describedby="hoverOpen ? popoverId : undefined"
-    class="relative inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border-subtle/70 bg-surface-input text-ink-muted transition-colors duration-150 ease-pos before:absolute before:-inset-2.5 before:content-[''] hover:border-brand-primary hover:text-brand-primary focus-visible:outline-none active:scale-95"
+    class="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-neopop-outline/25 bg-brand-cta text-brand-cta-ink transition-opacity duration-150 ease-pos before:absolute before:-inset-3 before:content-[''] hover:opacity-90 focus-visible:outline-none active:scale-95 dark:border-white/25"
     @pointerenter="handlePointerEnter"
     @pointerleave="handlePointerLeave"
     @click.stop="openDialog"
   >
-    <HelpCircle class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+    <span aria-hidden="true" class="font-display text-[11px] font-extrabold leading-none">?</span>
   </button>
 
   <Teleport to="body">

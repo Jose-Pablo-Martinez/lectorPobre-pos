@@ -131,7 +131,7 @@ function fieldBorderClass(key: string): string {
       aria-label="Origen del producto"
       class="flex flex-col gap-1.5 border-0 p-0"
     >
-      <legend class="flex items-center gap-1.5 text-xs font-semibold text-ink">
+      <legend class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
         <span>Origen del producto</span>
         <HelpTipButton
           title="Origen del producto"

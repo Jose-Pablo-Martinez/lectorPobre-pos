@@ -311,7 +311,7 @@ async function handleShare(): Promise<void> {
           </div>
 
           <fieldset aria-label="Forma de aplicar comisión" class="flex flex-col gap-1.5 border-0 p-0">
-            <legend class="flex items-center gap-1.5 text-xs font-semibold text-ink">
+            <legend class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
               <span>Cálculo de la comisión</span>
               <HelpTipButton
                 title="Cálculo de la comisión con aliado"
