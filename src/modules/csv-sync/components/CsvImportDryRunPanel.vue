@@ -11,6 +11,7 @@ import { computed, ref, useId, watch } from 'vue';
 import type { CsvImportMode, CsvImportPlan } from '@/core/domain';
 import type { PickedTextFile } from '@/core/ports';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
@@ -99,19 +100,42 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
     class="flex flex-col gap-3.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4 text-ink"
   >
     <div class="flex flex-col gap-1">
-      <h3 class="font-display text-base font-bold text-ink">Importar archivo CSV</h3>
+      <div class="flex items-center gap-2">
+        <h3 class="font-display text-base font-bold text-ink">Importar archivo CSV</h3>
+        <HelpTipButton
+          title="Requisitos del archivo CSV"
+          description="El archivo se valida antes de guardar para evitar cambios accidentales."
+          :details="[
+            'Codificación UTF-8 sin BOM.',
+            'Peso máximo: 1 MB.',
+            'Hasta 2,000 filas y 15 columnas.',
+          ]"
+        />
+      </div>
       <p class="text-xs text-ink-muted">
-        UTF-8 sin BOM · máx. 1 MB · 2,000 filas · 15 columnas. Vista previa obligatoria antes de
-        guardar.
+        Carga productos desde tu catálogo web o ajusta existencias por archivo. Podrás revisar los
+        cambios antes de guardar.
       </p>
     </div>
 
     <div class="flex flex-col gap-2.5 sm:flex-row sm:items-end">
       <div class="min-w-0 flex-1">
+        <div class="mb-1.5 flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-ink">Modo de importación</span>
+          <HelpTipButton
+            title="Modo de importación"
+            description="Elige cómo interpretar las columnas del archivo CSV."
+            :details="[
+              'Catálogo web completo: crea productos nuevos y actualiza nombres, precios o existencias desde la web.',
+              'Sumar o restar piezas (+N / -N): ajusta cantidades por SKU usando diferencias positivas o negativas.',
+            ]"
+          />
+        </div>
         <TouchSelect
           :model-value="importMode"
           :options="CSV_MODE_OPTIONS"
           label="Modo de importación"
+          :hide-label="true"
           :searchable="false"
           @update:model-value="emit('change-mode', $event as CsvImportMode)"
         />
@@ -145,22 +169,40 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       {{ errorMessage }}
     </p>
 
-    <div v-if="importMode === 'set'" class="flex flex-col gap-2">
-      <TouchSwitch
-        :id="adoptId"
-        :model-value="adoptCsvStock"
-        label="Adoptar existencias del CSV"
-        @update:model-value="emit('update:adoptCsvStock', $event)"
+    <div v-if="importMode === 'set'" class="flex items-center gap-2">
+      <div class="min-w-0 flex-1">
+        <TouchSwitch
+          :id="adoptId"
+          :model-value="adoptCsvStock"
+          label="Adoptar existencias del CSV"
+          @update:model-value="emit('update:adoptCsvStock', $event)"
+        />
+      </div>
+      <HelpTipButton
+        title="Adoptar existencias del CSV"
+        description="Define si el archivo reemplaza las cantidades que ya tienes en el POS."
+        :details="[
+          'Activado: sobrescribe tus existencias locales con la columna stock del CSV.',
+          'Desactivado: actualiza nombres/precios y crea productos nuevos, pero conserva tus existencias locales actuales.',
+        ]"
       />
     </div>
 
     <div v-else-if="plan?.hasPositiveEntries" class="flex flex-col gap-2.5">
-      <TouchSwitch
-        :id="entrySwitchId"
-        :model-value="createEntryNote"
-        label="Generar nota de entrada ENT-"
-        @update:model-value="emit('update:createEntryNote', $event)"
-      />
+      <div class="flex items-center gap-2">
+        <div class="min-w-0 flex-1">
+          <TouchSwitch
+            :id="entrySwitchId"
+            :model-value="createEntryNote"
+            label="Generar nota de entrada ENT-"
+            @update:model-value="emit('update:createEntryNote', $event)"
+          />
+        </div>
+        <HelpTipButton
+          title="Generar nota de entrada ENT-"
+          description="Crea automáticamente un comprobante en Inventario → Entradas para respaldar las piezas sumadas por este archivo."
+        />
+      </div>
       <div v-if="createEntryNote" class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="entryNoteId" class="font-semibold text-ink">Nota opcional de entrada</label>

@@ -11,7 +11,11 @@ import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { usePagination } from '@/shared/composables/usePagination';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
-import { SYNC_DIRECTION_LABELS } from '../utils/csvSyncFormatters';
+import {
+  SYNC_DIRECTION_LABELS,
+  SYNC_MODE_LABELS,
+  formatSyncLogSummary,
+} from '../utils/csvSyncFormatters';
 
 const LOGS_PAGE_SIZE = 5;
 
@@ -78,12 +82,11 @@ const pager = usePagination(() => recentLogs, LOGS_PAGE_SIZE);
             <div class="flex items-center justify-between gap-2">
               <span class="truncate font-semibold text-ink">{{ log.fileName }}</span>
               <span class="shrink-0 rounded-md border border-border-subtle/60 bg-surface-input px-1.5 py-0.5 text-[11px] font-bold text-ink-muted">
-                {{ SYNC_DIRECTION_LABELS[log.direction] }} · {{ log.mode }}
+                {{ SYNC_DIRECTION_LABELS[log.direction] }} · {{ SYNC_MODE_LABELS[log.mode] }}
               </span>
             </div>
             <p class="tabular-nums text-ink-muted">
-              {{ formatLocalDateTime(log.createdAt) }} · Total: {{ log.rowsTotal }} · Nuevos:
-              {{ log.rowsCreated }} · Act.: {{ log.rowsUpdated }} · Err.: {{ log.rowsFailed }}
+              {{ formatLocalDateTime(log.createdAt) }} · {{ formatSyncLogSummary(log) }}
             </p>
           </li>
         </ul>
