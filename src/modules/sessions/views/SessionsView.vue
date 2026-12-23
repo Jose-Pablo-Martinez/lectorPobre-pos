@@ -100,7 +100,7 @@ async function handlePurgeArchive(sessionId: string): Promise<void> {
   <div class="flex flex-col gap-4 pb-6">
     <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div class="min-w-0">
-        <h2 class="truncate font-display text-lg font-bold text-ink">Sesiones y cortes</h2>
+        <h2 class="truncate font-display text-lg font-bold text-ink">Cortes de caja</h2>
         <p class="truncate text-xs text-ink-muted">
           Fondo inicial, arqueo de caja, comprobantes PDF e historial de 60 días
         </p>
@@ -119,7 +119,7 @@ async function handlePurgeArchive(sessionId: string): Promise<void> {
 
     <div
       role="tablist"
-      aria-label="Secciones de sesiones"
+      aria-label="Secciones de cortes"
       class="grid grid-cols-2 gap-2 rounded-xl border border-border-subtle/50 bg-surface-elevated p-1.5"
     >
       <button
@@ -237,6 +237,7 @@ async function handlePurgeArchive(sessionId: string): Promise<void> {
       :summary="liveCutSummary"
       :counted-cash-raw="countedCashRaw"
       :draft-tickets-count="sessionStore.draftTicketsCount"
+      :draft-reserved-pieces-count="sessionStore.draftReservedPiecesCount"
       :saving="sessionStore.saving"
       @close="closeCutOpen = false"
       @confirm="handleConfirmCut"

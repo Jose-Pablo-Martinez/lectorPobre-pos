@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
  * @file CloseSessionCutModal.vue
- * @description Diálogo de confirmación para cerrar la sesión activa, registrar su corte inmutable
- * y abrir la siguiente jornada. Exige confirmación explícita si hay borradores `'draft'` abiertos (`RC-03`).
+ * @description Diálogo de confirmación para ejecutar el corte de la sesión activa, registrar su
+ * resumen inmutable y abrir la siguiente jornada. Exige confirmación explícita solo cuando existen
+ * borradores `'draft'` **con artículos** (`RC-03`).
  * @satisfies RF-18, RF-19, RF-20, RF-37, RC-01, RC-02, RC-03
  */
 import { computed, ref, useId, watch } from 'vue';
@@ -31,10 +32,18 @@ interface Props {
   readonly summary: SessionCutSummary | null;
   readonly countedCashRaw: string;
   readonly draftTicketsCount: number;
+  readonly draftReservedPiecesCount?: number;
   readonly saving?: boolean;
 }
 
-const { open, summary, countedCashRaw, draftTicketsCount, saving = false } = defineProps<Props>();
+const {
+  open,
+  summary,
+  countedCashRaw,
+  draftTicketsCount,
+  draftReservedPiecesCount = 0,
+  saving = false,
+} = defineProps<Props>();
 
 const emit = defineEmits<{
   close: [];
@@ -46,7 +55,7 @@ const nextLocationId = useId();
 const nextFloatId = useId();
 const ackDraftsId = useId();
 
-const nextName = ref('Nueva sesión');
+const nextName = ref('Nueva jornada');
 const nextType = ref<WorkSessionType>('bazar');
 const nextLocation = ref('');
 const nextFloatRaw = ref('');
@@ -56,6 +65,19 @@ const { errorText, invalidFields, fieldErrors, clearError, showFormError } =
 
 const canSubmit = computed(() => draftTicketsCount === 0 || ackDiscardDrafts.value);
 
+const draftWarningText = computed(() => {
+  const ticketsLabel =
+    draftTicketsCount === 1 ? '1 ticket en borrador' : `${draftTicketsCount} tickets en borrador`;
+  if (draftReservedPiecesCount > 0) {
+    const piecesLabel =
+      draftReservedPiecesCount === 1
+        ? '1 pieza reservada'
+        : `${draftReservedPiecesCount} piezas reservadas`;
+    return `Existen ${ticketsLabel} con artículos. Al cerrar la sesión se descartarán y se liberará ${piecesLabel}.`;
+  }
+  return `Existen ${ticketsLabel} con artículos sin cobrar. Al cerrar la sesión se descartarán.`;
+});
+
 watch(
   () => open,
   (isOpen) => {
@@ -63,7 +85,7 @@ watch(
     if (!isOpen) {
       return;
     }
-    nextName.value = 'Nueva sesión';
+    nextName.value = 'Nueva jornada';
     nextType.value = 'bazar';
     nextLocation.value = '';
     nextFloatRaw.value = '';
@@ -109,24 +131,39 @@ function handleSubmit(): void {
 <template>
   <BottomSheet
     :open="open && summary !== null"
-    title="Cerrar sesión y hacer corte"
+    title="Realizar corte"
     placement="form"
     max-width="md"
     @close="emit('close')"
   >
     <form v-if="summary" class="flex flex-col gap-3.5" @submit.prevent="handleSubmit">
-      <div class="grid grid-cols-2 gap-2 rounded-xl border border-border-subtle/50 bg-surface-input/60 p-3 text-xs">
-        <div class="flex flex-col gap-0.5">
-          <span class="text-ink-muted">Ingreso bruto</span>
-          <span class="font-display text-sm font-bold tabular-nums text-ink">
-            {{ formatMoney(summary.totalAllMethodsGrossCents) }} MXN
-          </span>
-        </div>
-        <div class="flex flex-col gap-0.5 text-right">
-          <span class="text-ink-muted">Ganancia neta</span>
-          <span class="font-display text-sm font-bold tabular-nums text-status-ok">
-            {{ formatMoney(summary.netProfitCents) }} MXN
-          </span>
+      <div class="flex flex-col gap-2 rounded-xl border border-border-subtle/50 bg-surface-input/60 p-3 text-xs">
+        <p class="font-semibold text-ink">Resumen del corte actual</p>
+        <div class="grid grid-cols-2 gap-x-3 gap-y-2">
+          <div class="flex flex-col gap-0.5">
+            <span class="text-ink-muted">Fondo inicial actual</span>
+            <span class="font-display text-sm font-bold tabular-nums text-ink">
+              {{ formatMoney(summary.openingCashFloatCents) }} MXN
+            </span>
+          </div>
+          <div class="flex flex-col gap-0.5 text-right">
+            <span class="text-ink-muted">Efectivo esperado</span>
+            <span class="font-display text-sm font-bold tabular-nums text-brand-primary">
+              {{ formatMoney(summary.expectedPhysicalCashCents) }} MXN
+            </span>
+          </div>
+          <div class="flex flex-col gap-0.5">
+            <span class="text-ink-muted">Ingreso bruto</span>
+            <span class="font-display text-sm font-bold tabular-nums text-ink">
+              {{ formatMoney(summary.totalAllMethodsGrossCents) }} MXN
+            </span>
+          </div>
+          <div class="flex flex-col gap-0.5 text-right">
+            <span class="text-ink-muted">Ganancia neta</span>
+            <span class="font-display text-sm font-bold tabular-nums text-status-ok">
+              {{ formatMoney(summary.netProfitCents) }} MXN
+            </span>
+          </div>
         </div>
       </div>
 
@@ -135,14 +172,12 @@ function handleSubmit(): void {
         class="flex flex-col gap-2 rounded-xl border border-status-danger/45 bg-status-danger/10 p-3"
       >
         <p class="text-xs font-semibold text-status-danger">
-          Existen {{ draftTicketsCount }}
-          {{ draftTicketsCount === 1 ? 'ticket en borrador' : 'tickets en borrador' }} sin cobrar.
-          Al cerrar la sesión se descartarán y liberarán sus reservas de inventario.
+          {{ draftWarningText }}
         </p>
         <TouchSwitch
           :id="ackDraftsId"
           v-model="ackDiscardDrafts"
-          label="Confirmar descarte de borradores abiertos"
+          label="Confirmar descarte de borradores con artículos"
           tone="danger"
         />
       </div>
@@ -156,7 +191,7 @@ function handleSubmit(): void {
       </p>
 
       <h3 class="border-t border-border-subtle/35 pt-3 font-display text-sm font-bold text-ink">
-        Datos de la siguiente sesión
+        Apertura de la siguiente jornada
       </h3>
 
       <div class="flex flex-col gap-1">
@@ -207,7 +242,7 @@ function handleSubmit(): void {
 
         <div class="flex flex-col gap-1">
           <label :for="nextFloatId" class="text-xs font-semibold text-ink">
-            Fondo inicial ($ MXN)
+            Fondo inicial siguiente ($ MXN)
           </label>
           <input
             :id="nextFloatId"
@@ -219,6 +254,7 @@ function handleSubmit(): void {
             :class="[BASE_INPUT_CLASS, fieldBorderClass('openingFloat')]"
             @input="clearError"
           />
+          <p class="text-[11px] text-ink-muted">Opcional · se puede editar después</p>
         </div>
       </div>
 

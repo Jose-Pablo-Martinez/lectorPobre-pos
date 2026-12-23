@@ -2,13 +2,15 @@
 /**
  * @file ActiveSessionTicketsList.vue
  * @description Historial cronológico paginado de tickets confirmados y cancelados de la sesión
- * activa (`usePagination` + `PaginationBar`), con filtro por estado, `tabular-nums`,
- * detalle, descarga PDF (`RF-16`) y cancelación segura (`RF-14`).
+ * activa (`usePagination` + `PaginationBar`), con buscador por folio/cliente/método, filtro por
+ * estado, `tabular-nums`, detalle, descarga PDF (`RF-16`) y cancelación segura (`RF-14`).
  * @satisfies RF-14, RF-16, RF-38, RC-01, RC-02
  */
-import { FileDown, ReceiptText } from '@lucide/vue';
-import { computed, ref, watch } from 'vue';
+import { FileDown, ReceiptText, Search } from '@lucide/vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { TicketDetail } from '@/core/domain';
+import { normalizeText } from '@/core/services/textNormalizer';
+import CloseButton from '@/shared/components/CloseButton.vue';
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { usePagination } from '@/shared/composables/usePagination';
@@ -38,18 +40,31 @@ const emit = defineEmits<{
   'request-cancel': [detail: TicketDetail];
 }>();
 
+const searchInputId = useId();
 const statusFilter = ref<TicketFilter>('all');
+const searchQuery = ref('');
 
 const filteredTickets = computed(() => {
-  if (statusFilter.value === 'all') {
-    return tickets;
+  const byStatus =
+    statusFilter.value === 'all'
+      ? tickets
+      : tickets.filter((detail) => detail.ticket.status === statusFilter.value);
+  const needle = normalizeText(searchQuery.value);
+  if (!needle) {
+    return byStatus;
   }
-  return tickets.filter((detail) => detail.ticket.status === statusFilter.value);
+  return byStatus.filter((detail) => {
+    const paymentLabel = formatTicketPaymentLabel(detail.payments);
+    const haystack = normalizeText(
+      `${detail.ticket.folio} ${detail.ticket.customerLabel ?? ''} ${paymentLabel}`,
+    );
+    return haystack.includes(needle);
+  });
 });
 
 const pager = usePagination(() => filteredTickets.value, TICKETS_PAGE_SIZE);
 
-watch(statusFilter, () => {
+watch([statusFilter, searchQuery], () => {
   pager.resetPage();
 });
 
@@ -68,6 +83,28 @@ const filterOptions: readonly { readonly value: TicketFilter; readonly label: st
         {{ filteredTickets.length }}
         {{ filteredTickets.length === 1 ? 'ticket' : 'tickets' }}
       </span>
+    </div>
+
+    <div class="relative flex items-center">
+      <Search
+        class="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted"
+        aria-hidden="true"
+      />
+      <label :for="searchInputId" class="sr-only">Buscar ticket por folio, cliente o pago</label>
+      <input
+        :id="searchInputId"
+        v-model="searchQuery"
+        type="text"
+        placeholder="Buscar folio, cliente o método de pago"
+        class="min-h-touch w-full rounded-xl border border-border-subtle/70 bg-surface-elevated pl-9 pr-12 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+      />
+      <CloseButton
+        v-if="searchQuery.length > 0"
+        label="Limpiar búsqueda de tickets"
+        icon-size="sm"
+        class="absolute right-0.5"
+        @click="searchQuery = ''"
+      />
     </div>
 
     <div
@@ -98,7 +135,13 @@ const filterOptions: readonly { readonly value: TicketFilter; readonly label: st
       class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
     >
       <ReceiptText class="h-8 w-8 text-ink-muted" aria-hidden="true" />
-      <p class="text-sm font-semibold text-ink">{{ emptyMessage }}</p>
+      <p class="text-sm font-semibold text-ink">
+        {{
+          searchQuery.trim().length > 0
+            ? 'Sin tickets que coincidan con la búsqueda'
+            : emptyMessage
+        }}
+      </p>
     </div>
 
     <ul v-else aria-label="Listado de tickets" class="flex flex-col gap-2.5">

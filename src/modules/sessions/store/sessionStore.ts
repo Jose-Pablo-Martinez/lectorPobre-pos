@@ -49,25 +49,40 @@ export interface ExecuteSessionCutParams {
   readonly nextOpeningCashFloatCents: number;
 }
 
-async function hydrateSessionTicketDetails(
-  sessionId: string,
-): Promise<{ readonly tickets: readonly TicketDetail[]; readonly draftCount: number }> {
+async function hydrateSessionTicketDetails(sessionId: string): Promise<{
+  readonly tickets: readonly TicketDetail[];
+  readonly draftCount: number;
+  readonly draftReservedPiecesCount: number;
+}> {
   const { repos } = getAppServices();
   const baseTickets = await repos.tickets.listTicketsBySession(sessionId);
-  let draftCount = 0;
+  const draftIds: string[] = [];
   const nonDraftIds: string[] = [];
 
   for (const ticket of baseTickets) {
     if (ticket.status === 'draft') {
-      draftCount += 1;
+      draftIds.push(ticket.id);
     } else {
       nonDraftIds.push(ticket.id);
     }
   }
 
-  const hydrated = await Promise.all(nonDraftIds.map((id) => repos.tickets.getTicketDetail(id)));
-  const tickets = hydrated.filter((detail): detail is TicketDetail => detail !== null);
-  return { tickets, draftCount };
+  const [hydratedDrafts, hydratedNonDrafts] = await Promise.all([
+    Promise.all(draftIds.map((id) => repos.tickets.getTicketDetail(id))),
+    Promise.all(nonDraftIds.map((id) => repos.tickets.getTicketDetail(id))),
+  ]);
+
+  let draftCount = 0;
+  let draftReservedPiecesCount = 0;
+  for (const draft of hydratedDrafts) {
+    if (draft && draft.items.length > 0) {
+      draftCount += 1;
+      draftReservedPiecesCount += draft.items.reduce((sum, item) => sum + item.quantity, 0);
+    }
+  }
+
+  const tickets = hydratedNonDrafts.filter((detail): detail is TicketDetail => detail !== null);
+  return { tickets, draftCount, draftReservedPiecesCount };
 }
 
 function toCutTicketInputs(tickets: readonly TicketDetail[]): readonly CutTicketInput[] {
@@ -108,6 +123,7 @@ export const useSessionStore = defineStore('sessions', () => {
   const activeSession = ref<WorkSession | null>(null);
   const activeTickets = shallowRef<readonly TicketDetail[]>([]);
   const draftTicketsCount = ref(0);
+  const draftReservedPiecesCount = ref(0);
   const archivedSessions = shallowRef<readonly WorkSession[]>([]);
   const selectedArchiveDetail = shallowRef<ArchivedSessionHydratedDetail | null>(null);
   const loading = ref(false);
@@ -133,10 +149,12 @@ export const useSessionStore = defineStore('sessions', () => {
     try {
       const { repos } = getAppServices();
       const session = await repos.sessions.getOrCreateActiveSession();
-      const { tickets, draftCount } = await hydrateSessionTicketDetails(session.id);
+      const { tickets, draftCount, draftReservedPiecesCount: reservedCount } =
+        await hydrateSessionTicketDetails(session.id);
       activeSession.value = session;
       activeTickets.value = tickets;
       draftTicketsCount.value = draftCount;
+      draftReservedPiecesCount.value = reservedCount;
     } catch (error) {
       const message = getUserErrorMessage(error);
       errorMessage.value = message;
@@ -330,6 +348,7 @@ export const useSessionStore = defineStore('sessions', () => {
     activeSession,
     activeTickets,
     draftTicketsCount,
+    draftReservedPiecesCount,
     archivedSessions,
     selectedArchiveDetail,
     loading,

@@ -223,7 +223,7 @@ const discrepancyInfo = computed(() => {
       :disabled="disabled || hasInvalidCounted"
       @click="emit('request-close')"
     >
-      Cerrar sesión y hacer corte
+      Realizar corte
     </TouchButton>
   </section>
 </template>

@@ -20,7 +20,9 @@ const MS_PER_DAY = 86_400_000;
 export const SESSION_TYPE_LABELS: Readonly<Record<WorkSessionType, string>> = {
   bazar: 'Bazar',
   lucha_libre: 'Lucha Libre',
-  workshop: 'Taller',
+  tsunami: 'Tsunami',
+  filey: 'FILEY',
+  workshop: 'Tienda',
   other: 'Otro evento',
 };
 
@@ -28,8 +30,16 @@ export const SESSION_TYPE_LABELS: Readonly<Record<WorkSessionType, string>> = {
 export const SESSION_TYPE_OPTIONS: readonly TouchSelectOption[] = [
   { value: 'bazar', label: 'Bazar' },
   { value: 'lucha_libre', label: 'Lucha Libre' },
-  { value: 'workshop', label: 'Taller' },
+  { value: 'tsunami', label: 'Tsunami' },
+  { value: 'filey', label: 'FILEY' },
+  { value: 'workshop', label: 'Tienda' },
   { value: 'other', label: 'Otro evento' },
+];
+
+/** Opciones de filtro por tipo de evento en historial archivado. */
+export const SESSION_TYPE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
+  { value: 'all', label: 'Todos los eventos' },
+  ...SESSION_TYPE_OPTIONS,
 ];
 
 /** Etiquetas canónicas para los estados de ticket mostrados en historial de sesión. */

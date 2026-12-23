@@ -8,7 +8,7 @@ import type { WorkSessionType } from '@/core/domain';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { parseNonNegativeMxnCents } from './sessionFormatters';
 
-export const SESSION_NAME_MAX_LENGTH = 80;
+export const SESSION_NAME_MAX_LENGTH = 48;
 export const SESSION_LOCATION_MAX_LENGTH = 100;
 export const CANCEL_REASON_MAX_LENGTH = 160;
 const MIN_SESSION_NAME_LENGTH = 2;

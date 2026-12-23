@@ -1,31 +1,32 @@
 <script setup lang="ts">
 /**
  * @file ArchivedSessionsView.vue
- * @description Historial de sesiones cerradas (`>= 60 días`) con navegación MD3 **Maestro ↔ Detalle**
- * en móvil/tableta vertical (con soporte botón Atrás Android) y *Split View* en `>= 1024 px`.
- * Permite regenerar Ticket PDF (`RF-22`) y purgar sesiones con doble verificación si siguen dentro
- * del periodo de retención vigente (`RF-23`, `RC-03`).
+ * @description Historial paginado de sesiones cerradas (`>= 60 días`) con buscador por
+ * nombre/ubicación, filtro por tipo de evento, navegación MD3 **Maestro ↔ Detalle** en móvil y
+ * *Split View* con autoselección del corte más reciente en `>= 1024 px`.
  * @satisfies RF-21, RF-22, RF-23, RC-01, RC-02, RC-03
  */
-import { ArrowLeft, CalendarClock } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { ArrowLeft, CalendarClock, Search } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { TicketDetail, WorkSession } from '@/core/domain';
+import { normalizeText } from '@/core/services/textNormalizer';
+import CloseButton from '@/shared/components/CloseButton.vue';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import TouchSelect from '@/shared/components/TouchSelect.vue';
 import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
 import { usePagination } from '@/shared/composables/usePagination';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
-import { formatLocalDate, formatLocalDateTime } from '@/shared/utils/formatDate';
-import { formatMoney } from '@/shared/utils/formatMoney';
+import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import type { ArchivedSessionHydratedDetail } from '../store/sessionStore';
 import {
-  SESSION_PAYMENT_METHOD_LABELS,
+  SESSION_TYPE_FILTER_OPTIONS,
   SESSION_TYPE_LABELS,
   getRemainingRetentionDays,
   isWithinRetentionPeriod,
 } from '../utils/sessionFormatters';
-import ActiveSessionTicketsList from './ActiveSessionTicketsList.vue';
+import ArchivedSessionDetailPane from './ArchivedSessionDetailPane.vue';
 
 const ARCHIVE_PAGE_SIZE = 6;
 
@@ -45,11 +46,29 @@ const emit = defineEmits<{
   purge: [sessionId: string];
 }>();
 
+const searchInputId = useId();
 const { usesSplitView } = useViewportLayout();
-const pager = usePagination(() => sessions, ARCHIVE_PAGE_SIZE);
+const searchQuery = ref('');
+const typeFilter = ref('all');
 const mobileDetailOpen = ref(false);
 const purgeTarget = ref<WorkSession | null>(null);
 let detailOverlayId: number | null = null;
+
+const filteredSessions = computed(() => {
+  const needle = normalizeText(searchQuery.value);
+  return sessions.filter((session) => {
+    if (typeFilter.value !== 'all' && session.sessionType !== typeFilter.value) {
+      return false;
+    }
+    if (!needle) {
+      return true;
+    }
+    const haystack = normalizeText(`${session.name} ${session.location ?? ''}`);
+    return haystack.includes(needle);
+  });
+});
+
+const pager = usePagination(() => filteredSessions.value, ARCHIVE_PAGE_SIZE);
 
 const showListPane = computed(() => usesSplitView.value || !mobileDetailOpen.value);
 const showDetailPane = computed(() => usesSplitView.value || mobileDetailOpen.value);
@@ -60,6 +79,28 @@ const isPurgeTargetProtected = computed(() =>
 
 const purgeModalTitle = computed(() =>
   purgeTarget.value ? `¿Eliminar la sesión "${purgeTarget.value.name}"?` : 'Eliminar sesión',
+);
+
+const hasActiveFilters = computed(
+  () => searchQuery.value.trim().length > 0 || typeFilter.value !== 'all',
+);
+
+watch([searchQuery, typeFilter], () => {
+  pager.resetPage();
+});
+
+watch(
+  [filteredSessions, usesSplitView, () => selectedDetail?.session.id ?? null],
+  ([list, isSplit, selectedId]) => {
+    if (!isSplit || list.length === 0) {
+      return;
+    }
+    const stillVisible = selectedId !== null && list.some((item) => item.id === selectedId);
+    if (!stillVisible) {
+      emit('select-session', list[0]!.id);
+    }
+  },
+  { immediate: true },
 );
 
 function releaseDetailOverlay(): void {
@@ -116,12 +157,50 @@ function confirmPurge(): void {
       class="flex flex-col gap-3"
       :class="usesSplitView ? 'col-span-5' : ''"
     >
+      <div v-if="sessions.length > 0" class="flex flex-col gap-2">
+        <div class="relative flex items-center">
+          <Search
+            class="pointer-events-none absolute left-3 h-4 w-4 text-ink-muted"
+            aria-hidden="true"
+          />
+          <label :for="searchInputId" class="sr-only">Buscar corte por nombre o ubicación</label>
+          <input
+            :id="searchInputId"
+            v-model="searchQuery"
+            type="text"
+            placeholder="Buscar por nombre o ubicación"
+            class="min-h-touch w-full rounded-xl border border-border-subtle/70 bg-surface-elevated pl-9 pr-12 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+          />
+          <CloseButton
+            v-if="searchQuery.length > 0"
+            label="Limpiar búsqueda de historial"
+            icon-size="sm"
+            class="absolute right-0.5"
+            @click="searchQuery = ''"
+          />
+        </div>
+
+        <TouchSelect
+          :model-value="typeFilter"
+          :options="SESSION_TYPE_FILTER_OPTIONS"
+          label="Filtrar por evento"
+          :searchable="false"
+          @update:model-value="typeFilter = $event"
+        />
+      </div>
+
       <div
-        v-if="sessions.length === 0"
+        v-if="filteredSessions.length === 0"
         class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
       >
         <CalendarClock class="h-8 w-8 text-ink-muted" aria-hidden="true" />
-        <p class="text-sm font-semibold text-ink">Sin sesiones archivadas</p>
+        <p class="text-sm font-semibold text-ink">
+          {{
+            hasActiveFilters
+              ? 'Sin cortes que coincidan con los filtros'
+              : 'Sin sesiones archivadas'
+          }}
+        </p>
       </div>
 
       <template v-else>
@@ -188,101 +267,15 @@ function confirmPurge(): void {
         <span>Volver al historial</span>
       </TouchButton>
 
-      <section
+      <ArchivedSessionDetailPane
         v-if="selectedDetail"
-        class="flex flex-col gap-4 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
-      >
-        <header class="flex flex-col gap-2 border-b border-border-subtle/35 pb-3 sm:flex-row sm:items-start sm:justify-between">
-          <div class="min-w-0">
-            <h3 class="truncate font-display text-lg font-bold text-ink">
-              {{ selectedDetail.session.name }}
-            </h3>
-            <p class="text-xs tabular-nums text-ink-muted">
-              {{ SESSION_TYPE_LABELS[selectedDetail.session.sessionType] }} · Cierre:
-              {{ formatLocalDateTime(selectedDetail.session.closedAt) }}
-            </p>
-            <p class="text-xs tabular-nums text-ink-muted">
-              Retención hasta: {{ formatLocalDate(selectedDetail.session.retentionExpiresAt) }}
-            </p>
-          </div>
-          <TouchButton
-            variant="danger-subtle"
-            :disabled="saving"
-            class="shrink-0"
-            @click="purgeTarget = selectedDetail.session"
-          >
-            Eliminar sesión
-          </TouchButton>
-        </header>
-
-        <dl
-          v-if="selectedDetail.cut"
-          class="grid grid-cols-2 gap-2.5 rounded-xl border border-border-subtle/50 bg-surface-input/55 p-3 text-xs sm:grid-cols-3"
-        >
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Efectivo físico</dt>
-            <dd class="font-bold tabular-nums text-ink">
-              {{ formatMoney(selectedDetail.cut.physicalCashGrossCents) }} MXN
-            </dd>
-          </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Ingreso bruto</dt>
-            <dd class="font-bold tabular-nums text-ink">
-              {{ formatMoney(selectedDetail.cut.totalAllMethodsGrossCents) }} MXN
-            </dd>
-          </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Ganancia neta</dt>
-            <dd class="font-bold tabular-nums text-status-ok">
-              {{ formatMoney(selectedDetail.cut.netProfitCents) }} MXN
-            </dd>
-          </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Fondo inicial</dt>
-            <dd class="tabular-nums text-ink">
-              {{ formatMoney(selectedDetail.cut.openingCashFloatCents) }} MXN
-            </dd>
-          </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Comisiones</dt>
-            <dd class="tabular-nums text-status-danger">
-              -{{ formatMoney(selectedDetail.cut.totalCommissionCents) }} MXN
-            </dd>
-          </div>
-          <div class="flex flex-col gap-0.5">
-            <dt class="text-ink-muted">Tickets</dt>
-            <dd class="tabular-nums text-ink">
-              {{ selectedDetail.cut.confirmedTicketsCount }} ok /
-              {{ selectedDetail.cut.cancelledTicketsCount }} canc.
-            </dd>
-          </div>
-        </dl>
-
-        <ul
-          v-if="selectedDetail.breakdowns.length > 0"
-          aria-label="Desglose histórico por método"
-          class="grid grid-cols-1 gap-2 sm:grid-cols-3"
-        >
-          <li
-            v-for="row in selectedDetail.breakdowns"
-            :key="row.paymentMethodCode"
-            class="rounded-xl border border-border-subtle/40 bg-surface-base/60 px-3 py-2 text-xs"
-          >
-            <p class="font-bold text-ink">
-              {{ SESSION_PAYMENT_METHOD_LABELS[row.paymentMethodCode] }}
-            </p>
-            <p class="tabular-nums text-ink-muted">{{ formatMoney(row.grossCents) }} MXN</p>
-          </li>
-        </ul>
-
-        <ActiveSessionTicketsList
-          :tickets="selectedDetail.tickets"
-          :allow-cancel="false"
-          empty-message="Sin tickets históricos en esta sesión"
-          @view-detail="emit('view-ticket', $event)"
-          @share-pdf="emit('share-pdf', $event)"
-        />
-      </section>
+        :detail="selectedDetail"
+        :uses-split-view="usesSplitView"
+        :saving="saving"
+        @view-ticket="emit('view-ticket', $event)"
+        @share-pdf="emit('share-pdf', $event)"
+        @request-purge="purgeTarget = $event"
+      />
 
       <div
         v-else
