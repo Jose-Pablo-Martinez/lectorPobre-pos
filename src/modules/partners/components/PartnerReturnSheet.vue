@@ -7,7 +7,7 @@
  * @satisfies RF-29, RNF-06, RC-01, RC-02
  */
 import { CheckCircle2, FileDown } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { PartnerConsignmentBalance, PartnerLocation } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
 import type { CreatePartnerReturnNoteInput } from '@/database/repositories/inventoryNoteRepository';
@@ -17,12 +17,11 @@ import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { usePagination } from '@/shared/composables/usePagination';
-import { showToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
 import { DISPATCH_NOTES_MAX_LENGTH } from '../utils/partnerFormValidation';
 
-const VALIDATION_AUTODISMISS_MS = 4500;
 const RETURN_PAGE_SIZE = 6;
 
 interface Props {
@@ -50,33 +49,13 @@ const emit = defineEmits<{ close: [] }>();
 const notesId = useId();
 const returnQtyByVariant = ref<Record<string, number>>({});
 const notes = ref('');
-const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
+const { errorText, clearError, showFormError } = useTransientFormError();
 
 const balancesPager = usePagination(() => balances, RETURN_PAGE_SIZE);
 const totalReturnUnits = computed(() =>
   balances.reduce((sum, row) => sum + (returnQtyByVariant.value[row.variantId] ?? 0), 0),
 );
-
-function clearErrorTimer(): void {
-  if (errorTimer !== null) {
-    clearTimeout(errorTimer);
-    errorTimer = null;
-  }
-}
-
-function clearError(): void {
-  clearErrorTimer();
-  errorText.value = null;
-}
-
-function showTransientError(message: string): void {
-  clearErrorTimer();
-  errorText.value = message;
-  showToast(message, 'error');
-  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
-}
 
 watch(
   () => [open, partner?.id] as const,
@@ -97,8 +76,6 @@ watch(
   { immediate: true },
 );
 
-onBeforeUnmount(clearErrorTimer);
-
 async function handleSubmit(): Promise<void> {
   clearError();
   if (!partner) {
@@ -112,12 +89,12 @@ async function handleSubmit(): Promise<void> {
     }))
     .filter((item) => item.quantity > 0);
   if (items.length === 0) {
-    showTransientError(UI_VALIDATION_MESSAGES.emptyPartnerNoteItems);
+    showFormError(UI_VALIDATION_MESSAGES.emptyPartnerNoteItems);
     return;
   }
   const invalid = items.find((item) => item.quantity > item.max);
   if (invalid) {
-    showTransientError(UI_VALIDATION_MESSAGES.exceedsConsignmentStock(invalid.max));
+    showFormError(UI_VALIDATION_MESSAGES.exceedsConsignmentStock(invalid.max));
     return;
   }
   const detail = await onReturn({

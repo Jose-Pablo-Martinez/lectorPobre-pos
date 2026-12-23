@@ -7,7 +7,7 @@
  * @satisfies RF-30, RNF-06, RC-01, RC-02
  */
 import { CheckCircle2, FileDown } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type {
   PartnerConsignmentBalance,
   PartnerLocation,
@@ -27,7 +27,7 @@ import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import { usePagination } from '@/shared/composables/usePagination';
-import { showToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
@@ -41,7 +41,6 @@ import {
   validateSettlementDraft,
 } from '../utils/partnerFormValidation';
 
-const VALIDATION_AUTODISMISS_MS = 4500;
 const SETTLEMENT_PAGE_SIZE = 6;
 
 interface Props {
@@ -75,36 +74,13 @@ const paymentMethodCode = ref<PaymentMethodCode>('transfer');
 const periodStart = ref('');
 const periodEnd = ref('');
 const notes = ref('');
-const errorText = ref<string | null>(null);
-const invalidFields = ref<ReadonlySet<string>>(new Set());
 const createdDetail = ref<PartnerSettlementPdfDetail | null>(null);
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
+const { errorText, invalidFields, clearError, showFormError } = useTransientFormError();
 
 const balancesPager = usePagination(() => balances, SETTLEMENT_PAGE_SIZE);
 const totalSelectedUnits = computed(() =>
   balances.reduce((sum, row) => sum + (qtyByVariant.value[row.variantId] ?? 0), 0),
 );
-
-function clearErrorTimer(): void {
-  if (errorTimer !== null) {
-    clearTimeout(errorTimer);
-    errorTimer = null;
-  }
-}
-
-function clearError(): void {
-  clearErrorTimer();
-  errorText.value = null;
-  invalidFields.value = new Set();
-}
-
-function showTransientError(message: string, fields: ReadonlySet<string>): void {
-  clearErrorTimer();
-  errorText.value = message;
-  invalidFields.value = fields;
-  showToast(message, 'error');
-  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
-}
 
 watch(
   () => [open, partner?.id] as const,
@@ -129,8 +105,6 @@ watch(
   },
   { immediate: true },
 );
-
-onBeforeUnmount(clearErrorTimer);
 
 const previewSummary = computed(() => {
   const commissionBps = parsePercentToBps(commissionRaw.value);
@@ -173,7 +147,7 @@ async function handleSubmit(): Promise<void> {
     paymentMethodCode: paymentMethodCode.value,
   });
   if (!validation.valid) {
-    showTransientError(validation.message, validation.invalidFields);
+    showFormError(validation.message, validation.invalidFields);
     return;
   }
   const range = buildUtcDayRangeFromLocalDates(periodStart.value, periodEnd.value);

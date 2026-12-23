@@ -6,14 +6,14 @@
  * comisión base (`%`), contacto, teléfono, dirección, notas y estado activo.
  * @satisfies RF-29, RNF-06, RC-01, RC-02
  */
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import type { PartnerBusinessModel, PartnerLocation } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
-import { showToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { PARTNER_MODEL_OPTIONS } from '../utils/partnerFormatters';
 import {
   PARTNER_ADDRESS_MAX_LENGTH,
@@ -28,7 +28,6 @@ import {
   validatePartnerFormDraft,
 } from '../utils/partnerFormValidation';
 
-const VALIDATION_AUTODISMISS_MS = 4500;
 const BASE_INPUT_CLASS =
   'min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none';
 
@@ -53,40 +52,11 @@ const addressId = useId();
 const notesId = useId();
 
 const draft = ref<PartnerFormDraft>(createEmptyPartnerDraft());
-const errorText = ref<string | null>(null);
-const invalidFields = ref<ReadonlySet<string>>(new Set());
-const fieldErrors = ref<Readonly<Record<string, string>>>({});
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
+const { errorText, invalidFields, fieldErrors, clearError, showFormError } =
+  useTransientFormError();
 
 const isEditing = computed(() => partner !== null);
 const showCommission = computed(() => draft.value.businessModel !== 'wholesale');
-
-function clearErrorTimer(): void {
-  if (errorTimer !== null) {
-    clearTimeout(errorTimer);
-    errorTimer = null;
-  }
-}
-
-function clearError(): void {
-  clearErrorTimer();
-  errorText.value = null;
-  invalidFields.value = new Set();
-  fieldErrors.value = {};
-}
-
-function setTransientError(
-  message: string,
-  fields: ReadonlySet<string>,
-  errors: Readonly<Record<string, string>>,
-): void {
-  clearErrorTimer();
-  errorText.value = message;
-  invalidFields.value = fields;
-  fieldErrors.value = errors;
-  showToast(message, 'error');
-  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
-}
 
 watch(
   () => [open, partner] as const,
@@ -102,8 +72,6 @@ watch(
   { immediate: true },
 );
 
-onBeforeUnmount(clearErrorTimer);
-
 function updateDraft(patch: Partial<PartnerFormDraft>): void {
   draft.value = { ...draft.value, ...patch };
   clearError();
@@ -118,7 +86,7 @@ function fieldBorderClass(key: string): string {
 function handleSubmit(): void {
   const result = validatePartnerFormDraft(draft.value);
   if (!result.valid) {
-    setTransientError(result.message, result.invalidFields, result.fieldErrors);
+    showFormError(result.message, result.invalidFields, result.fieldErrors);
     return;
   }
   emit('save', result.request);

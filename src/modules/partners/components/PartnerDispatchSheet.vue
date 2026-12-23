@@ -8,7 +8,7 @@
  * @satisfies RF-07, RF-29, RNF-06, RC-01, RC-02
  */
 import { ArrowDown, CheckCircle2, FileDown, Trash2 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import { computed, ref, useId, useTemplateRef, watch } from 'vue';
 import type {
   Category,
   PartnerLocation,
@@ -28,7 +28,7 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
 import { usePagination } from '@/shared/composables/usePagination';
-import { showToast } from '@/shared/composables/useToast';
+import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import {
@@ -39,7 +39,6 @@ import { DISPATCH_NOTES_MAX_LENGTH } from '../utils/partnerFormValidation';
 
 export type PartnerOutboundDispatchMode = 'consignment_out' | 'wholesale_out';
 
-const VALIDATION_AUTODISMISS_MS = 4500;
 const SUMMARY_LINES_PAGE_SIZE = 5;
 
 interface DispatchDraftLine {
@@ -90,9 +89,8 @@ const lines = ref<DispatchDraftLine[]>([]);
 const notes = ref('');
 const paymentStatus = ref<'pending' | 'paid'>('pending');
 const paymentMethodCode = ref<PaymentMethodCode>('transfer');
-const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
-let errorTimer: ReturnType<typeof setTimeout> | null = null;
+const { errorText, clearError, showFormError } = useTransientFormError();
 
 const linesPager = usePagination(() => lines.value, SUMMARY_LINES_PAGE_SIZE);
 
@@ -134,25 +132,6 @@ const wholesalePreview = computed(() => {
   return calculateWholesaleNoteTotals(parsedItems);
 });
 
-function clearErrorTimer(): void {
-  if (errorTimer !== null) {
-    clearTimeout(errorTimer);
-    errorTimer = null;
-  }
-}
-
-function clearError(): void {
-  clearErrorTimer();
-  errorText.value = null;
-}
-
-function showTransientError(message: string): void {
-  clearErrorTimer();
-  errorText.value = message;
-  showToast(message, 'error');
-  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
-}
-
 watch(
   () => [open, mode, partner?.id] as const,
   ([isOpen]) => {
@@ -170,8 +149,6 @@ watch(
   { immediate: true },
 );
 
-onBeforeUnmount(clearErrorTimer);
-
 function scrollToSummary(): void {
   const el = summaryRef.value;
   if (el && typeof el.scrollIntoView === 'function') {
@@ -182,13 +159,13 @@ function scrollToSummary(): void {
 function handleSelectVariant(product: ProductWithVariants, variant: ProductVariant): void {
   clearError();
   if (variant.stock <= 0) {
-    showTransientError(UI_VALIDATION_MESSAGES.exceedsLocalStock(0));
+    showFormError(UI_VALIDATION_MESSAGES.exceedsLocalStock(0));
     return;
   }
   const existing = lines.value.find((line) => line.variantId === variant.id);
   if (existing) {
     if (existing.quantity >= variant.stock) {
-      showTransientError(UI_VALIDATION_MESSAGES.exceedsLocalStock(variant.stock));
+      showFormError(UI_VALIDATION_MESSAGES.exceedsLocalStock(variant.stock));
       return;
     }
     existing.quantity += 1;
@@ -221,20 +198,20 @@ async function handleSubmit(): Promise<void> {
     return;
   }
   if (lines.value.length === 0) {
-    showTransientError(UI_VALIDATION_MESSAGES.emptyPartnerNoteItems);
+    showFormError(UI_VALIDATION_MESSAGES.emptyPartnerNoteItems);
     return;
   }
   const payloadItems = [];
   for (const line of lines.value) {
     if (line.quantity > line.maxStock) {
-      showTransientError(UI_VALIDATION_MESSAGES.exceedsLocalStock(line.maxStock));
+      showFormError(UI_VALIDATION_MESSAGES.exceedsLocalStock(line.maxStock));
       return;
     }
     const override = isWholesaleMode.value
       ? parseOptionalWholesalePriceCents(line.priceOverrideRaw)
       : { ok: true as const, value: undefined };
     if (!override.ok) {
-      showTransientError(UI_VALIDATION_MESSAGES.invalidAmount(`precio para ${line.productName}`));
+      showFormError(UI_VALIDATION_MESSAGES.invalidAmount(`precio para ${line.productName}`));
       return;
     }
     payloadItems.push({
