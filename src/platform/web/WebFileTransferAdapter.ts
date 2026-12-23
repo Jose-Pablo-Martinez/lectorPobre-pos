@@ -123,6 +123,10 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
     return Promise.resolve();
   }
 
+  public resolveDisplayUrl(localPath: string): string {
+    return localPath.trim();
+  }
+
   private async shareOrDownload(fileName: string, blob: Blob, title: string): Promise<void> {
     if (typeof File === 'function' && typeof navigator.share === 'function') {
       const file = new File([blob], fileName, { type: blob.type });

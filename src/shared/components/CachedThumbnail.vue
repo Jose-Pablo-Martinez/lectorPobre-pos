@@ -8,6 +8,7 @@
  */
 import { Package } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { resolveLocalMediaUrl } from '@/shared/utils/mediaUrl';
 
 interface Props {
   readonly src?: string | null;
@@ -32,10 +33,7 @@ const ICON_CLASSES = {
   lg: 'h-10 w-10',
 } as const;
 
-const normalizedSrc = computed(() => {
-  const value = src?.trim() ?? '';
-  return value.length > 0 ? value : null;
-});
+const normalizedSrc = computed(() => resolveLocalMediaUrl(src));
 
 watch(normalizedSrc, (nextSrc, prevSrc) => {
   loadFailed.value = false;

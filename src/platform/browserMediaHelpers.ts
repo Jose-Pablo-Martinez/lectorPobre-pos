@@ -79,7 +79,11 @@ export function pickBrowserFile(accept: string): Promise<SelectedBrowserFile | n
  */
 export async function fetchBinaryBytes(url: string): Promise<Uint8Array | null> {
   try {
-    const response = await fetch(url);
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') {
+      return null;
+    }
+    const response = await fetch(parsed.href);
     if (!response.ok) {
       return null;
     }
@@ -105,19 +109,23 @@ export async function resizeImageBytesToJpeg(
   if (typeof globalThis.createImageBitmap !== 'function' || globalThis.document === undefined) {
     return bytes;
   }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const bitmap = await createImageBitmap(new Blob([copy.buffer]));
-  const { width, height } = computeScaledDimensions(bitmap.width, bitmap.height, maxDimensionPx);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) {
+  try {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const bitmap = await createImageBitmap(new Blob([copy.buffer]));
+    const { width, height } = computeScaledDimensions(bitmap.width, bitmap.height, maxDimensionPx);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      bitmap.close();
+      return bytes;
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
     bitmap.close();
+    return base64ToUint8Array(canvas.toDataURL('image/jpeg', 0.82));
+  } catch {
     return bytes;
   }
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return base64ToUint8Array(canvas.toDataURL('image/jpeg', 0.82));
 }

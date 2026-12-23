@@ -13,6 +13,7 @@ import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { resolveLocalMediaUrl } from '@/shared/utils/mediaUrl';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { formatClabeGrouped } from '../utils/checkoutHelpers';
 
@@ -38,6 +39,7 @@ const hasConfiguredData = computed(
 );
 
 const groupedClabe = computed(() => formatClabeGrouped(transferInfo.clabe));
+const qrDisplayUrl = computed(() => resolveLocalMediaUrl(transferInfo.qrLocalPath));
 
 async function copyClabe(): Promise<void> {
   if (!hasAppServices() || transferInfo.clabe.trim().length === 0) {
@@ -97,12 +99,12 @@ async function copyClabe(): Promise<void> {
 
       <!-- El QR debe renderizarse siempre sobre fondo blanco para escaneo confiable en Modo Oscuro. -->
       <div
-        v-if="transferInfo.qrLocalPath"
+        v-if="qrDisplayUrl"
         data-testid="transfer-qr-container"
         class="flex justify-center rounded-xl border border-border-subtle/40 bg-white p-4"
       >
         <img
-          :src="transferInfo.qrLocalPath"
+          :src="qrDisplayUrl"
           alt="Código QR de transferencia"
           class="h-48 w-48 object-contain"
         />
