@@ -6,12 +6,9 @@
  */
 import type { MovementType, ProductScope } from '@/core/domain';
 import type { TouchSelectOption } from '@/shared/components/TouchSelect.vue';
-import {
-  buildSafeDocumentFilename,
-  buildUtcDayRangeFromLocalDates,
-} from '@/shared/utils/formatDate';
+import { buildSafeDocumentFilename } from '@/shared/utils/formatDate';
 
-export { buildUtcDayRangeFromLocalDates };
+export { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
 
 /** Etiquetas descriptivas en español para los 10 tipos oficiales de `inventory_movements`. */
 export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
