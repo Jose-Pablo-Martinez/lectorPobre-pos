@@ -22,10 +22,12 @@ import { calculateWholesaleNoteTotals } from '@/core/services/partnerCalculator'
 import type { CreatePartnerDispatchNoteInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
@@ -38,6 +40,7 @@ import { DISPATCH_NOTES_MAX_LENGTH } from '../utils/partnerFormValidation';
 export type PartnerOutboundDispatchMode = 'consignment_out' | 'wholesale_out';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
+const SUMMARY_LINES_PAGE_SIZE = 5;
 
 interface DispatchDraftLine {
   readonly variantId: string;
@@ -90,6 +93,8 @@ const paymentMethodCode = ref<PaymentMethodCode>('transfer');
 const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const linesPager = usePagination(() => lines.value, SUMMARY_LINES_PAGE_SIZE);
 
 const isWholesaleMode = computed(() => mode === 'wholesale_out');
 const activeProducts = computed(() => products.filter((product) => product.isActive));
@@ -160,6 +165,7 @@ watch(
     paymentStatus.value = 'pending';
     paymentMethodCode.value = 'transfer';
     createdDetail.value = null;
+    linesPager.resetPage();
   },
   { immediate: true },
 );
@@ -202,6 +208,7 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       priceOverrideRaw: '',
     },
   ];
+  linesPager.goToLastPage();
 }
 
 function removeLine(variantId: string): void {
@@ -339,7 +346,7 @@ async function handleShare(): Promise<void> {
 
           <ul v-else class="flex flex-col gap-2">
             <li
-              v-for="line in lines"
+              v-for="line in linesPager.paginatedItems.value"
               :key="line.variantId"
               class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/40 bg-surface-elevated p-3"
             >
@@ -389,6 +396,12 @@ async function handleShare(): Promise<void> {
               </div>
             </li>
           </ul>
+
+          <PaginationBar
+            :current-page="linesPager.currentPage.value"
+            :total-pages="linesPager.totalPages.value"
+            @update:current-page="linesPager.currentPage.value = $event"
+          />
 
           <div
             v-if="isWholesaleMode && wholesalePreview"

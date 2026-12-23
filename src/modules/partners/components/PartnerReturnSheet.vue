@@ -7,20 +7,23 @@
  * @satisfies RF-29, RNF-06, RC-01, RC-02
  */
 import { CheckCircle2, FileDown } from '@lucide/vue';
-import { onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { PartnerConsignmentBalance, PartnerLocation } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
 import type { CreatePartnerReturnNoteInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
 import { DISPATCH_NOTES_MAX_LENGTH } from '../utils/partnerFormValidation';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
+const RETURN_PAGE_SIZE = 6;
 
 interface Props {
   readonly open: boolean;
@@ -50,6 +53,11 @@ const notes = ref('');
 const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const balancesPager = usePagination(() => balances, RETURN_PAGE_SIZE);
+const totalReturnUnits = computed(() =>
+  balances.reduce((sum, row) => sum + (returnQtyByVariant.value[row.variantId] ?? 0), 0),
+);
 
 function clearErrorTimer(): void {
   if (errorTimer !== null) {
@@ -84,6 +92,7 @@ watch(
     returnQtyByVariant.value = nextQty;
     notes.value = '';
     createdDetail.value = null;
+    balancesPager.resetPage();
   },
   { immediate: true },
 );
@@ -162,10 +171,21 @@ async function handleShare(): Promise<void> {
         Sin piezas disponibles para devolución
       </p>
 
-      <ul v-else class="flex flex-col gap-2.5">
-        <li
-          v-for="row in balances"
-          :key="row.variantId"
+      <div v-else class="flex flex-col gap-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="font-display text-sm font-bold text-ink">Piezas en consignación</h3>
+          <span
+            v-if="totalReturnUnits > 0"
+            class="text-xs font-bold tabular-nums text-brand-primary"
+          >
+            {{ totalReturnUnits }} a devolver
+          </span>
+        </div>
+
+        <ul class="flex flex-col gap-2.5">
+          <li
+            v-for="row in balancesPager.paginatedItems.value"
+            :key="row.variantId"
           class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/50 bg-surface-input/60 p-3 sm:flex-row sm:items-center sm:justify-between"
         >
           <div class="min-w-0">
@@ -206,7 +226,14 @@ async function handleShare(): Promise<void> {
             />
           </div>
         </li>
-      </ul>
+        </ul>
+
+        <PaginationBar
+          :current-page="balancesPager.currentPage.value"
+          :total-pages="balancesPager.totalPages.value"
+          @update:current-page="balancesPager.currentPage.value = $event"
+        />
+      </div>
 
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">

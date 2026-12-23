@@ -7,7 +7,7 @@
  * @satisfies RF-29, RF-30, RNF-06, RC-01, RC-02, RC-03
  */
 import { Handshake, PackageMinus, PackagePlus, ReceiptText } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type {
   InventoryNote,
   PartnerConsignmentBalance,
@@ -16,8 +16,10 @@ import type {
 } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
 import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
@@ -54,8 +56,22 @@ const emit = defineEmits<{
   'view-note': [noteId: string];
 }>();
 
+const BALANCES_PAGE_SIZE = 6;
+const PENDING_NOTES_PAGE_SIZE = 5;
+
 const noteToPay = ref<InventoryNote | null>(null);
 const selectedPaymentMethod = ref<PaymentMethodCode>('transfer');
+
+const balancesPager = usePagination(() => balances, BALANCES_PAGE_SIZE);
+const pendingNotesPager = usePagination(() => pendingWholesaleNotes, PENDING_NOTES_PAGE_SIZE);
+
+watch(
+  () => partner.id,
+  () => {
+    balancesPager.resetPage();
+    pendingNotesPager.resetPage();
+  },
+);
 
 const supportsConsignment = computed(() => canPartnerUseConsignment(partner.businessModel));
 const supportsWholesale = computed(() => canPartnerUseWholesale(partner.businessModel));
@@ -195,7 +211,7 @@ function getVariantSublabel(variantId: string): string {
 
       <ul v-else class="flex flex-col gap-2">
         <li
-          v-for="row in balances"
+          v-for="row in balancesPager.paginatedItems.value"
           :key="row.variantId"
           class="flex items-center gap-3 rounded-xl border border-border-subtle/45 bg-surface-input/60 p-3"
         >
@@ -223,6 +239,12 @@ function getVariantSublabel(variantId: string): string {
           </span>
         </li>
       </ul>
+
+      <PaginationBar
+        :current-page="balancesPager.currentPage.value"
+        :total-pages="balancesPager.totalPages.value"
+        @update:current-page="balancesPager.currentPage.value = $event"
+      />
     </section>
 
     <section
@@ -246,7 +268,7 @@ function getVariantSublabel(variantId: string): string {
 
       <ul v-else class="flex flex-col gap-2">
         <li
-          v-for="note in pendingWholesaleNotes"
+          v-for="note in pendingNotesPager.paginatedItems.value"
           :key="note.id"
           class="flex flex-col gap-2.5 rounded-xl border border-status-warn/40 bg-status-warn/10 p-3 sm:flex-row sm:items-center sm:justify-between"
         >
@@ -268,6 +290,12 @@ function getVariantSublabel(variantId: string): string {
           </div>
         </li>
       </ul>
+
+      <PaginationBar
+        :current-page="pendingNotesPager.currentPage.value"
+        :total-pages="pendingNotesPager.totalPages.value"
+        @update:current-page="pendingNotesPager.currentPage.value = $event"
+      />
     </section>
 
     <BottomSheet

@@ -22,9 +22,11 @@ import type { SettleConsignmentInput } from '@/database/repositories/partnerRepo
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
@@ -40,6 +42,7 @@ import {
 } from '../utils/partnerFormValidation';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
+const SETTLEMENT_PAGE_SIZE = 6;
 
 interface Props {
   readonly open: boolean;
@@ -76,6 +79,11 @@ const errorText = ref<string | null>(null);
 const invalidFields = ref<ReadonlySet<string>>(new Set());
 const createdDetail = ref<PartnerSettlementPdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
+
+const balancesPager = usePagination(() => balances, SETTLEMENT_PAGE_SIZE);
+const totalSelectedUnits = computed(() =>
+  balances.reduce((sum, row) => sum + (qtyByVariant.value[row.variantId] ?? 0), 0),
+);
 
 function clearErrorTimer(): void {
   if (errorTimer !== null) {
@@ -117,6 +125,7 @@ watch(
     periodEnd.value = '';
     notes.value = '';
     createdDetail.value = null;
+    balancesPager.resetPage();
   },
   { immediate: true },
 );
@@ -236,15 +245,24 @@ async function handleShare(): Promise<void> {
       </p>
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section aria-label="Piezas vendidas reportadas" class="flex flex-col gap-2.5 lg:col-span-7">
-          <h3 class="font-display text-sm font-bold text-ink">Piezas vendidas</h3>
+        <section aria-label="Piezas vendidas reportadas" class="flex min-w-0 flex-col gap-2.5 lg:col-span-7">
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-display text-sm font-bold text-ink">Piezas vendidas</h3>
+            <span
+              v-if="totalSelectedUnits > 0"
+              class="text-xs font-bold tabular-nums text-brand-primary"
+            >
+              {{ totalSelectedUnits }}
+              {{ totalSelectedUnits === 1 ? 'pieza marcada' : 'piezas marcadas' }}
+            </span>
+          </div>
           <p v-if="balances.length === 0" class="py-4 text-center text-xs text-ink-muted">
             Sin piezas activas en consignación
           </p>
 
           <ul v-else class="flex flex-col gap-2">
             <li
-              v-for="row in balances"
+              v-for="row in balancesPager.paginatedItems.value"
               :key="row.variantId"
               class="flex flex-col gap-2 rounded-xl border border-border-subtle/45 bg-surface-input/60 p-3 sm:flex-row sm:items-center sm:justify-between"
             >
@@ -284,6 +302,12 @@ async function handleShare(): Promise<void> {
               </div>
             </li>
           </ul>
+
+          <PaginationBar
+            :current-page="balancesPager.currentPage.value"
+            :total-pages="balancesPager.totalPages.value"
+            @update:current-page="balancesPager.currentPage.value = $event"
+          />
         </section>
 
         <section

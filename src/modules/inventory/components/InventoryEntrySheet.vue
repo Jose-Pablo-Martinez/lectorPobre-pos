@@ -14,14 +14,17 @@ import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
 import type { InventoryNoteLineInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { ENTRY_NOTE_NOTES_MAX_LENGTH } from '../utils/productFormHelpers';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
+const SUMMARY_LINES_PAGE_SIZE = 5;
 
 interface EntryDraftLine {
   readonly variantId: string;
@@ -67,6 +70,8 @@ const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
+const linesPager = usePagination(() => lines.value, SUMMARY_LINES_PAGE_SIZE);
+
 const activeProducts = computed(() => products.filter((product) => product.isActive));
 const totalUnits = computed(() => lines.value.reduce((acc, item) => acc + item.quantity, 0));
 const selectedQtyByVariantId = computed<Readonly<Record<string, number>>>(() => {
@@ -107,6 +112,7 @@ watch(
     notes.value = '';
     createdDetail.value = null;
     clearError();
+    linesPager.resetPage();
   },
 );
 
@@ -146,6 +152,7 @@ function handleSelectVariant(_product: ProductWithVariants, variant: ProductVari
       quantity: 1,
     },
   ];
+  linesPager.goToLastPage();
 }
 
 function removeLine(variantId: string): void {
@@ -266,7 +273,7 @@ async function handleShareCreated(): Promise<void> {
 
           <ul v-else class="flex flex-col gap-2">
             <li
-              v-for="line in lines"
+              v-for="line in linesPager.paginatedItems.value"
               :key="line.variantId"
               class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/40 bg-surface-elevated p-3"
             >
@@ -302,6 +309,12 @@ async function handleShareCreated(): Promise<void> {
               </div>
             </li>
           </ul>
+
+          <PaginationBar
+            :current-page="linesPager.currentPage.value"
+            :total-pages="linesPager.totalPages.value"
+            @update:current-page="linesPager.currentPage.value = $event"
+          />
 
           <div class="flex flex-col gap-1 pt-1">
             <div class="flex items-center justify-between text-xs">

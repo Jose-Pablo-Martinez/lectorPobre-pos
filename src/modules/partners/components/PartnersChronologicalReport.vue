@@ -19,6 +19,7 @@ import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailMod
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
+import { usePagination } from '@/shared/composables/usePagination';
 import { showToast } from '@/shared/composables/useToast';
 import { buildUtcDayRangeFromLocalDates, formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatBpsPercent, formatMoney } from '@/shared/utils/formatMoney';
@@ -71,7 +72,6 @@ const startDate = ref('');
 const endDate = ref('');
 const typeFilter = ref<ChronologicalDocTypeFilter>('all');
 const partnerFilter = ref('all');
-const currentPage = ref(1);
 const loadingDetailId = ref<string | null>(null);
 const activeNoteDetail = ref<InventoryNotePdfDetail | null>(null);
 const activeSettlementDetail = ref<PartnerSettlementPdfDetail | null>(null);
@@ -153,23 +153,10 @@ const filteredEntries = computed(() => {
   });
 });
 
-const totalPages = computed(() =>
-  Math.max(1, Math.ceil(filteredEntries.value.length / REPORT_PAGE_SIZE)),
-);
-
-const paginatedEntries = computed(() => {
-  const start = (currentPage.value - 1) * REPORT_PAGE_SIZE;
-  return filteredEntries.value.slice(start, start + REPORT_PAGE_SIZE);
-});
+const reportPager = usePagination(() => filteredEntries.value, REPORT_PAGE_SIZE);
 
 watch([startDate, endDate, typeFilter, partnerFilter], () => {
-  currentPage.value = 1;
-});
-
-watch(totalPages, (pages) => {
-  if (currentPage.value > pages) {
-    currentPage.value = pages;
-  }
+  reportPager.resetPage();
 });
 
 function handleDateRange(range: DateRangeValue): void {
@@ -282,7 +269,7 @@ async function shareByEntry(entry: ReportEntry): Promise<void> {
         aria-label="Documentos del reporte cronológico"
       >
         <li
-          v-for="entry in paginatedEntries"
+          v-for="entry in reportPager.paginatedItems.value"
           :key="`${entry.kind}-${entry.id}`"
           class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
         >
@@ -337,9 +324,9 @@ async function shareByEntry(entry: ReportEntry): Promise<void> {
     </div>
 
     <PaginationBar
-      :current-page="currentPage"
-      :total-pages="totalPages"
-      @update:current-page="currentPage = $event"
+      :current-page="reportPager.currentPage.value"
+      :total-pages="reportPager.totalPages.value"
+      @update:current-page="reportPager.currentPage.value = $event"
     />
 
     <InventoryNoteDetailModal
