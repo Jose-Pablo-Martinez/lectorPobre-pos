@@ -6,7 +6,7 @@
  * Coordina `ProductMetadataFields`, `ProductVariantsEditor` y validación inline auto-descartable.
  * @satisfies RF-01, RF-02, RF-05, RNF-03, RC-01, RC-02
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { Category, ProductScope, ProductWithVariants, Subcategory } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -53,9 +53,11 @@ const emit = defineEmits<{
   save: [request: SaveProductRequest];
 }>();
 
+const formRef = useTemplateRef<HTMLFormElement>('formRef');
 const draft = ref<ProductFormDraft>(createEmptyProductDraft());
 const errorText = ref<string | null>(null);
 const invalidFields = ref<ReadonlySet<string>>(new Set());
+const fieldErrors = ref<Readonly<Record<string, string>>>({});
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
 const isEditing = computed(() => product !== null);
@@ -73,12 +75,19 @@ function clearError(): void {
   clearErrorTimer();
   errorText.value = null;
   invalidFields.value = new Set();
+  fieldErrors.value = {};
 }
 
-function setTransientError(message: string, fields: ReadonlySet<string>): void {
+function setTransientError(
+  message: string,
+  fields: ReadonlySet<string>,
+  errors: Readonly<Record<string, string>>,
+): void {
   clearErrorTimer();
   errorText.value = message;
   invalidFields.value = fields;
+  fieldErrors.value = errors;
+  showToast(message, 'error');
   errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
 }
 
@@ -154,6 +163,7 @@ function handleAddVariant(): void {
 
 function handleRemoveVariant(index: number): void {
   updateDraft({ variants: draft.value.variants.filter((_, idx) => idx !== index) });
+  showToast(TOAST_MESSAGES.variantRemoved, 'info', TOAST_DURATION_SHORT_MS);
 }
 
 async function handlePickProductImage(): Promise<void> {
@@ -184,10 +194,15 @@ function handleRemoveVariantImage(index: number): void {
   showToast(TOAST_MESSAGES.photoRemoved, 'info', TOAST_DURATION_SHORT_MS);
 }
 
-function handleSubmit(): void {
+async function handleSubmit(): Promise<void> {
   const result = validateProductFormDraft(draft.value, isEditing.value);
   if (!result.valid) {
-    setTransientError(result.message, result.invalidFields);
+    setTransientError(result.message, result.invalidFields, result.fieldErrors);
+    await nextTick();
+    const firstInvalid = formRef.value?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (firstInvalid && typeof firstInvalid.scrollIntoView === 'function') {
+      firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
     return;
   }
   emit('save', buildSaveProductRequest(draft.value, product));
@@ -202,7 +217,7 @@ function handleSubmit(): void {
     max-width="xl"
     @close="emit('close')"
   >
-    <form class="flex flex-col gap-4" @submit.prevent="handleSubmit">
+    <form ref="formRef" class="flex flex-col gap-4" @submit.prevent="handleSubmit">
       <div
         v-if="errorText"
         role="alert"
@@ -217,6 +232,7 @@ function handleSubmit(): void {
         :categories="categories"
         :subcategories="subcategories"
         :invalid-fields="invalidFields"
+        :field-errors="fieldErrors"
         @update-draft="updateDraft"
         @change-category="handleCategoryChange"
         @toggle-subcategory="toggleSubcategory"
@@ -278,6 +294,7 @@ function handleSubmit(): void {
         :variants="draft.multiVariant ? draft.variants : draft.variants.slice(0, 1)"
         :multi-variant="draft.multiVariant"
         :invalid-fields="invalidFields"
+        :field-errors="fieldErrors"
         @update-variant="handleUpdateVariant"
         @add-variant="handleAddVariant"
         @remove-variant="handleRemoveVariant"

@@ -1,15 +1,17 @@
 <script setup lang="ts">
 /**
  * @file StockAdjustModal.vue
- * @description Diálogo compacto centrado para reposición (`restock`) o ajuste manual
- * (`manual_adjust` `+N` / `-N`) con vista previa en vivo (`actual → resultante`),
- * validación contra stock negativo y motivo obligatorio registrado en Kardex.
+ * @description Diálogo compacto centrado para sumar (`restock`) o descontar (`manual_adjust`)
+ * piezas con 1 sola fila de botones icono verde `+` / rojo `-`, vista previa en vivo
+ * (`actual → resultante`), validación contra stock negativo y motivo obligatorio con error inline.
  * @satisfies RF-02, RNF-06, RC-01, RC-02
  */
+import { Minus, Plus } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { ProductVariant, ProductWithVariants, StockAdjustInput } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { showToast } from '@/shared/composables/useToast';
 import {
   STOCK_REASON_MAX_LENGTH,
   parseNonNegativeInteger,
@@ -34,12 +36,11 @@ const emit = defineEmits<{
 
 const qtyId = useId();
 const reasonId = useId();
-const mode = ref<'restock' | 'manual_adjust'>('restock');
-const sign = ref<'add' | 'subtract'>('add');
+const direction = ref<'add' | 'subtract'>('add');
 const quantityRaw = ref('1');
 const reason = ref('');
-const errorText = ref<string | null>(null);
 const invalidFields = ref<ReadonlySet<string>>(new Set());
+const fieldErrors = ref<Readonly<Record<string, string>>>({});
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
 const currentStock = computed(() => variant?.stock ?? 0);
@@ -49,7 +50,7 @@ const projectedStock = computed(() => {
   if (parsed === null || parsed === 0) {
     return null;
   }
-  const delta = mode.value === 'restock' || sign.value === 'add' ? parsed : -parsed;
+  const delta = direction.value === 'add' ? parsed : -parsed;
   return currentStock.value + delta;
 });
 
@@ -62,17 +63,20 @@ function clearErrorTimer(): void {
 
 function clearError(): void {
   clearErrorTimer();
-  errorText.value = null;
   invalidFields.value = new Set();
+  fieldErrors.value = {};
 }
 
-function setTransientError(message: string, fields: ReadonlySet<string>): void {
+function setTransientError(
+  message: string,
+  fields: ReadonlySet<string>,
+  errors: Readonly<Record<string, string>>,
+): void {
   clearErrorTimer();
-  errorText.value = message;
   invalidFields.value = fields;
-  errorTimer = setTimeout(() => {
-    clearError();
-  }, VALIDATION_AUTODISMISS_MS);
+  fieldErrors.value = errors;
+  showToast(message, 'error');
+  errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
 }
 
 watch(
@@ -82,8 +86,7 @@ watch(
       clearError();
       return;
     }
-    mode.value = 'restock';
-    sign.value = 'add';
+    direction.value = 'add';
     quantityRaw.value = '1';
     reason.value = '';
     clearError();
@@ -97,20 +100,19 @@ function handleSubmit(): void {
     return;
   }
   const result = validateStockAdjustForm({
-    mode: mode.value,
-    sign: sign.value,
+    direction: direction.value,
     quantityRaw: quantityRaw.value,
     reason: reason.value,
     currentStock: currentStock.value,
   });
   if (!result.valid) {
-    setTransientError(result.message, result.invalidFields);
+    setTransientError(result.message, result.invalidFields, result.fieldErrors);
     return;
   }
   emit('submit', {
     variantId: variant.id,
     quantityDelta: result.signedDelta,
-    movementType: mode.value,
+    movementType: result.movementType,
     reason: result.cleanReason,
   });
 }
@@ -125,80 +127,43 @@ function fieldBorderClass(key: string): string {
 <template>
   <BottomSheet
     :open="open"
-    title="Ajustar existencias"
+    title="Modificar piezas"
     :description="product && variant ? `${product.name} · ${variant.label}` : undefined"
     placement="center"
     max-width="md"
     @close="emit('close')"
   >
     <form class="flex flex-col gap-3.5" @submit.prevent="handleSubmit">
-      <div
-        v-if="errorText"
-        role="alert"
-        class="rounded-xl border border-status-danger/50 bg-status-danger/10 px-3 py-2 text-xs font-semibold text-status-danger"
-      >
-        {{ errorText }}
-      </div>
-
-      <fieldset aria-label="Tipo de ajuste" class="grid grid-cols-2 gap-2 border-0 p-0">
+      <fieldset aria-label="Tipo de movimiento" class="grid grid-cols-2 gap-2.5 border-0 p-0">
         <button
           type="button"
-          :aria-pressed="mode === 'restock'"
-          class="min-h-touch rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          aria-label="Sumar piezas"
+          title="Sumar piezas"
+          :aria-pressed="direction === 'add'"
+          class="inline-flex min-h-touch items-center justify-center rounded-lg border-2 transition-colors duration-150 ease-pos"
           :class="
-            mode === 'restock'
-              ? 'border-brand-primary bg-brand-primary/15 text-brand-primary'
-              : 'border-border-subtle/60 bg-surface-input text-ink'
-          "
-          @click="mode = 'restock'; clearError()"
-        >
-          Reposición (+N)
-        </button>
-        <button
-          type="button"
-          :aria-pressed="mode === 'manual_adjust'"
-          class="min-h-touch rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
-          :class="
-            mode === 'manual_adjust'
-              ? 'border-brand-primary bg-brand-primary/15 text-brand-primary'
-              : 'border-border-subtle/60 bg-surface-input text-ink'
-          "
-          @click="mode = 'manual_adjust'; clearError()"
-        >
-          Ajuste manual
-        </button>
-      </fieldset>
-
-      <fieldset
-        v-if="mode === 'manual_adjust'"
-        aria-label="Dirección del ajuste"
-        class="grid grid-cols-2 gap-2 border-0 p-0"
-      >
-        <button
-          type="button"
-          :aria-pressed="sign === 'add'"
-          class="min-h-touch rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
-          :class="
-            sign === 'add'
+            direction === 'add'
               ? 'border-status-ok bg-status-ok/15 text-status-ok'
-              : 'border-border-subtle/60 bg-surface-input text-ink'
+              : 'border-border-subtle/60 bg-surface-input text-ink-muted hover:border-status-ok/60 hover:text-status-ok'
           "
-          @click="sign = 'add'; clearError()"
+          @click="direction = 'add'; clearError()"
         >
-          Sumar (+)
+          <Plus class="h-6 w-6" aria-hidden="true" />
         </button>
         <button
           type="button"
-          :aria-pressed="sign === 'subtract'"
-          class="min-h-touch rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
+          aria-label="Descontar piezas"
+          title="Descontar piezas"
+          :aria-pressed="direction === 'subtract'"
+          class="inline-flex min-h-touch items-center justify-center rounded-lg border-2 transition-colors duration-150 ease-pos"
           :class="
-            sign === 'subtract'
+            direction === 'subtract'
               ? 'border-status-danger bg-status-danger/15 text-status-danger'
-              : 'border-border-subtle/60 bg-surface-input text-ink'
+              : 'border-border-subtle/60 bg-surface-input text-ink-muted hover:border-status-danger/60 hover:text-status-danger'
           "
-          @click="sign = 'subtract'; clearError()"
+          @click="direction = 'subtract'; clearError()"
         >
-          Descontar (-)
+          <Minus class="h-6 w-6" aria-hidden="true" />
         </button>
       </fieldset>
 
@@ -215,6 +180,9 @@ function fieldBorderClass(key: string): string {
           :class="fieldBorderClass('quantity')"
           @input="clearError"
         />
+        <p v-if="fieldErrors.quantity" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.quantity }}
+        </p>
       </div>
 
       <output
@@ -247,6 +215,9 @@ function fieldBorderClass(key: string): string {
           :class="fieldBorderClass('reason')"
           @input="clearError"
         />
+        <p v-if="fieldErrors.reason" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.reason }}
+        </p>
       </div>
 
       <div class="grid grid-cols-2 gap-2.5 pt-1">

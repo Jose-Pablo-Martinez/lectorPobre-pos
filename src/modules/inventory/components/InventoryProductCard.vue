@@ -140,17 +140,17 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
         <div class="flex shrink-0 items-center gap-2">
           <TouchButton
             variant="secondary"
-            :aria-label="`Ajustar existencias de ${product.name} ${variant.label}`"
+            :aria-label="`Modificar piezas de ${product.name} ${variant.label}`"
             @click="emit('adjust-stock', product, variant)"
           >
-            Ajustar
+            Piezas
           </TouchButton>
           <TouchButton
             variant="ghost"
             :aria-label="`Ver historial de ${product.name} ${variant.label}`"
             @click="emit('view-kardex', product, variant)"
           >
-            Kardex
+            Historial
           </TouchButton>
         </div>
       </li>

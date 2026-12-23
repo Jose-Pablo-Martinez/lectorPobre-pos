@@ -2,11 +2,12 @@
 /**
  * @file ProductVariantsEditor.vue
  * @description Sub-componente cohesivo para editar una o múltiples variantes vendibles en
- * `ProductFormSheet.vue`: etiqueta, SKU, precio/costo MXN, stock inicial (solo en nuevas),
- * mínimo de piezas, imagen opcional y atributos clave-valor 3FN.
- * @satisfies RF-01, RF-02, RF-05, RNF-03, RC-01
+ * `ProductFormSheet.vue`: confirmación inline en 2 pasos al quitar variantes, errores específicos
+ * debajo de cada campo, stock inicial (solo nuevas), imagen opcional y `VariantAttributesEditor`.
+ * @satisfies RF-01, RF-02, RF-05, RNF-03, RC-01, RC-03
  */
 import { ImagePlus, Plus, Trash2 } from '@lucide/vue';
+import { ref } from 'vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
@@ -21,9 +22,10 @@ interface Props {
   readonly variants: readonly VariantDraftRow[];
   readonly multiVariant: boolean;
   readonly invalidFields: ReadonlySet<string>;
+  readonly fieldErrors?: Readonly<Record<string, string>>;
 }
 
-const { variants, multiVariant, invalidFields } = defineProps<Props>();
+const { variants, multiVariant, invalidFields, fieldErrors = {} } = defineProps<Props>();
 
 const emit = defineEmits<{
   'update-variant': [index: number, patch: Partial<VariantDraftRow>];
@@ -33,6 +35,8 @@ const emit = defineEmits<{
   'remove-variant-image': [index: number];
 }>();
 
+const pendingRemoveKey = ref<string | null>(null);
+
 const BASE_INPUT_CLASS =
   'min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none';
 
@@ -40,6 +44,11 @@ function fieldBorderClass(fieldKey: string): string {
   return invalidFields.has(fieldKey)
     ? 'border-2 border-status-danger focus:border-status-danger'
     : 'border border-border-subtle/70 focus:border-brand-primary';
+}
+
+function confirmRemoveVariant(index: number): void {
+  pendingRemoveKey.value = null;
+  emit('remove-variant', index);
 }
 </script>
 
@@ -50,17 +59,28 @@ function fieldBorderClass(fieldKey: string): string {
       :key="variant.key"
       class="flex flex-col gap-3 rounded-xl border border-border-subtle/50 bg-surface-base/60 p-3"
     >
-      <div v-if="multiVariant" class="flex items-center justify-between gap-2">
+      <div v-if="multiVariant" class="flex flex-wrap items-center justify-between gap-2">
         <span class="font-display text-sm font-bold text-ink">Variante {{ index + 1 }}</span>
-        <TouchButton
-          v-if="variant.id === null && variants.length > 1"
-          variant="danger-subtle"
-          icon-only
-          :aria-label="`Quitar variante ${index + 1}`"
-          @click="emit('remove-variant', index)"
-        >
-          <Trash2 class="h-4 w-4" aria-hidden="true" />
-        </TouchButton>
+
+        <template v-if="variant.id === null && variants.length > 1">
+          <div v-if="pendingRemoveKey === variant.key" class="flex items-center gap-2">
+            <TouchButton variant="secondary" @click="pendingRemoveKey = null">
+              Cancelar
+            </TouchButton>
+            <TouchButton variant="danger" @click="confirmRemoveVariant(index)">
+              Quitar
+            </TouchButton>
+          </div>
+          <TouchButton
+            v-else
+            variant="danger-subtle"
+            icon-only
+            :aria-label="`Quitar variante ${index + 1}`"
+            @click="pendingRemoveKey = variant.key"
+          >
+            <Trash2 class="h-4 w-4" aria-hidden="true" />
+          </TouchButton>
+        </template>
       </div>
 
       <div v-if="multiVariant" class="flex flex-col gap-1">
@@ -86,6 +106,13 @@ function fieldBorderClass(fieldKey: string): string {
             })
           "
         />
+        <p
+          v-if="fieldErrors[`variant-${index}-label`]"
+          role="alert"
+          class="text-xs font-medium text-status-danger"
+        >
+          {{ fieldErrors[`variant-${index}-label`] }}
+        </p>
       </div>
 
       <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
@@ -108,6 +135,13 @@ function fieldBorderClass(fieldKey: string): string {
               })
             "
           />
+          <p
+            v-if="fieldErrors[`variant-${index}-price`]"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors[`variant-${index}-price`] }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1">
@@ -129,6 +163,13 @@ function fieldBorderClass(fieldKey: string): string {
               })
             "
           />
+          <p
+            v-if="fieldErrors[`variant-${index}-cost`]"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors[`variant-${index}-cost`] }}
+          </p>
         </div>
       </div>
 
@@ -181,6 +222,13 @@ function fieldBorderClass(fieldKey: string): string {
           >
             {{ variant.stockRaw }}
           </output>
+          <p
+            v-if="fieldErrors[`variant-${index}-stock`]"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors[`variant-${index}-stock`] }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1">
@@ -202,6 +250,13 @@ function fieldBorderClass(fieldKey: string): string {
               })
             "
           />
+          <p
+            v-if="fieldErrors[`variant-${index}-threshold`]"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors[`variant-${index}-threshold`] }}
+          </p>
         </div>
       </div>
 

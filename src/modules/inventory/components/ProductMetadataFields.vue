@@ -27,9 +27,11 @@ interface Props {
   readonly categories: readonly Category[];
   readonly subcategories: readonly Subcategory[];
   readonly invalidFields: ReadonlySet<string>;
+  readonly fieldErrors?: Readonly<Record<string, string>>;
 }
 
-const { draft, isEditing, categories, subcategories, invalidFields } = defineProps<Props>();
+const { draft, isEditing, categories, subcategories, invalidFields, fieldErrors = {} } =
+  defineProps<Props>();
 
 const emit = defineEmits<{
   'update-draft': [patch: Partial<ProductFormDraft>];
@@ -82,18 +84,26 @@ function fieldBorderClass(key: string): string {
         :class="[BASE_INPUT_CLASS, fieldBorderClass('name')]"
         @input="emit('update-draft', { name: ($event.target as HTMLInputElement).value })"
       />
+      <p v-if="fieldErrors.name" role="alert" class="text-xs font-medium text-status-danger">
+        {{ fieldErrors.name }}
+      </p>
     </div>
 
-    <TouchSelect
-      :model-value="draft.categoryId"
-      :options="categoryOptions"
-      label="Categoría"
-      placeholder="Seleccionar categoría"
-      :searchable="true"
-      search-placeholder="Buscar categoría"
-      :invalid="invalidFields.has('categoryId')"
-      @update:model-value="emit('change-category', $event)"
-    />
+    <div class="flex flex-col gap-1">
+      <TouchSelect
+        :model-value="draft.categoryId"
+        :options="categoryOptions"
+        label="Categoría"
+        placeholder="Seleccionar categoría"
+        :searchable="true"
+        search-placeholder="Buscar categoría"
+        :invalid="invalidFields.has('categoryId')"
+        @update:model-value="emit('change-category', $event)"
+      />
+      <p v-if="fieldErrors.categoryId" role="alert" class="text-xs font-medium text-status-danger">
+        {{ fieldErrors.categoryId }}
+      </p>
+    </div>
 
     <div v-if="availableSubcategories.length > 0" class="flex flex-col gap-1.5">
       <span class="text-xs font-semibold text-ink">Subcategorías</span>
@@ -177,6 +187,9 @@ function fieldBorderClass(key: string): string {
         :class="[BASE_INPUT_CLASS, fieldBorderClass('sanityId')]"
         @input="emit('update-draft', { sanityId: ($event.target as HTMLInputElement).value })"
       />
+      <p v-if="fieldErrors.sanityId" role="alert" class="text-xs font-medium text-status-danger">
+        {{ fieldErrors.sanityId }}
+      </p>
     </div>
 
     <div class="flex flex-col gap-1">

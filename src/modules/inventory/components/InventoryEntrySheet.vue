@@ -1,20 +1,23 @@
 <script setup lang="ts">
 /**
  * @file InventoryEntrySheet.vue
- * @description Captura de Notas de Entrada de mercancía (`ENT-`) reutilizando el selector visual
- * compartido (`VisualCatalogPicker` sin acoplar módulos), `QuantityStepper` y generación
- * inmediata del comprobante PDF tras confirmar la entrada (`RF-28`).
+ * @description Captura de Notas de Entrada de mercancía nueva (`ENT-`): aclara que las piezas
+ * se suman al stock actual (`Actual → Nuevo (+K)`), notifica con toast cada artículo agregado,
+ * incluye acceso rápido al resumen en móvil y vista 2 columnas en tableta horizontal/escritorio.
  * @satisfies RF-07, RF-28, RNF-10, RC-01, RC-02
  */
-import { CheckCircle2, FileDown, Trash2 } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { ArrowDown, CheckCircle2, FileDown, Trash2 } from '@lucide/vue';
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
+import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
 import type { InventoryNoteLineInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
+import { showToast } from '@/shared/composables/useToast';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { ENTRY_NOTE_NOTES_MAX_LENGTH } from '../utils/productFormHelpers';
 
@@ -25,6 +28,7 @@ interface EntryDraftLine {
   readonly productName: string;
   readonly variantLabel: string;
   readonly sku: string | null;
+  readonly currentStock: number;
   quantity: number;
 }
 
@@ -56,6 +60,7 @@ const {
 const emit = defineEmits<{ close: [] }>();
 
 const notesId = useId();
+const summarySectionRef = useTemplateRef<HTMLElement>('summarySectionRef');
 const lines = ref<EntryDraftLine[]>([]);
 const notes = ref('');
 const errorText = ref<string | null>(null);
@@ -80,6 +85,7 @@ function clearError(): void {
 function showTransientError(message: string): void {
   clearErrorTimer();
   errorText.value = message;
+  showToast(message, 'error');
   errorTimer = setTimeout(clearError, VALIDATION_AUTODISMISS_MS);
 }
 
@@ -99,11 +105,32 @@ watch(
 
 onBeforeUnmount(clearErrorTimer);
 
+function scrollToSummary(): void {
+  const target = summarySectionRef.value;
+  if (target && typeof target.scrollIntoView === 'function') {
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
 function handleSelectVariant(product: ProductWithVariants, variant: ProductVariant): void {
   clearError();
+  const maxAddable = Math.max(0, MAX_VARIANT_STOCK - variant.stock);
+  if (maxAddable === 0) {
+    showTransientError(UI_VALIDATION_MESSAGES.stockExceedsMax);
+    return;
+  }
   const existing = lines.value.find((line) => line.variantId === variant.id);
   if (existing) {
-    existing.quantity = Math.min(9999, existing.quantity + 1);
+    if (existing.quantity >= maxAddable) {
+      showTransientError(UI_VALIDATION_MESSAGES.stockExceedsMax);
+      return;
+    }
+    existing.quantity += 1;
+    showToast(
+      TOAST_MESSAGES.entryItemAdded(product.name, existing.quantity),
+      'success',
+      TOAST_DURATION_SHORT_MS,
+    );
     return;
   }
   lines.value = [
@@ -113,9 +140,11 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       productName: product.name,
       variantLabel: variant.label,
       sku: variant.sku,
+      currentStock: variant.stock,
       quantity: 1,
     },
   ];
+  showToast(TOAST_MESSAGES.entryItemAdded(product.name, 1), 'success', TOAST_DURATION_SHORT_MS);
 }
 
 function removeLine(variantId: string): void {
@@ -125,6 +154,10 @@ function removeLine(variantId: string): void {
 async function handleSubmit(): Promise<void> {
   if (lines.value.length === 0) {
     showTransientError(UI_VALIDATION_MESSAGES.emptyEntryItems);
+    return;
+  }
+  if (lines.value.some((line) => line.currentStock + line.quantity > MAX_VARIANT_STOCK)) {
+    showTransientError(UI_VALIDATION_MESSAGES.stockExceedsMax);
     return;
   }
   const payload: InventoryNoteLineInput[] = lines.value.map((line) => ({
@@ -149,6 +182,11 @@ async function handleShareCreated(): Promise<void> {
   <BottomSheet
     :open="open"
     :title="createdDetail ? 'Entrada registrada' : 'Nueva nota de entrada'"
+    :description="
+      createdDetail
+        ? undefined
+        : 'Las cantidades capturadas se sumarán al inventario actual'
+    "
     placement="form"
     max-width="xl"
     @close="emit('close')"
@@ -175,96 +213,123 @@ async function handleShareCreated(): Promise<void> {
     </div>
 
     <div v-else class="flex flex-col gap-4">
-      <div
+      <button
+        v-if="lines.length > 0"
+        type="button"
+        class="sticky top-0 z-10 flex min-h-touch w-full items-center justify-between rounded-xl border border-brand-primary/50 bg-surface-elevated px-3 text-sm font-bold text-brand-primary shadow-sm lg:hidden"
+        @click="scrollToSummary"
+      >
+        <span class="tabular-nums">
+          {{ totalUnits }} {{ totalUnits === 1 ? 'pieza en la nota' : 'piezas en la nota' }}
+        </span>
+        <span class="inline-flex items-center gap-1 text-xs">
+          Ver lista
+          <ArrowDown class="h-4 w-4" aria-hidden="true" />
+        </span>
+      </button>
+
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <section
+          aria-label="Seleccionar productos entrantes"
+          class="flex flex-col gap-2 lg:col-span-7"
+        >
+          <h3 class="font-display text-sm font-bold text-ink">Agregar artículos recibidos</h3>
+          <VisualCatalogPicker
+            :products="activeProducts"
+            :categories="categories"
+            :subcategories="subcategories"
+            :default-low-stock-threshold="defaultLowStockThreshold"
+            :allow-out-of-stock-selection="true"
+            :page-size="12"
+            @select-variant="handleSelectVariant"
+          />
+        </section>
+
+        <section
+          ref="summarySectionRef"
+          aria-label="Resumen de piezas entrantes"
+          class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5 lg:col-span-5"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="font-display text-sm font-bold text-ink">Artículos en la nota</h3>
+            <span class="text-xs font-bold tabular-nums text-brand-primary">
+              {{ totalUnits }} {{ totalUnits === 1 ? 'pieza' : 'piezas' }}
+            </span>
+          </div>
+
+          <p v-if="lines.length === 0" class="py-3 text-center text-xs text-ink-muted">
+            Sin artículos seleccionados
+          </p>
+
+          <ul v-else class="flex flex-col gap-2">
+            <li
+              v-for="line in lines"
+              :key="line.variantId"
+              class="flex flex-col gap-2 rounded-xl border border-border-subtle/40 bg-surface-elevated p-2.5"
+            >
+              <div class="min-w-0">
+                <p class="truncate text-sm font-semibold text-ink">{{ line.productName }}</p>
+                <p class="truncate text-xs text-ink-muted">
+                  {{ line.variantLabel }}
+                  <span v-if="line.sku" class="tabular-nums"> · {{ line.sku }}</span>
+                </p>
+                <p class="mt-0.5 text-xs font-semibold tabular-nums text-ink-muted">
+                  Actual: {{ line.currentStock }} → Nuevo:
+                  <span class="text-status-ok">
+                    {{ line.currentStock + line.quantity }} (+{{ line.quantity }})
+                  </span>
+                </p>
+              </div>
+
+              <div class="flex items-center justify-between gap-2">
+                <QuantityStepper
+                  v-model="line.quantity"
+                  :min="1"
+                  :max="Math.max(1, MAX_VARIANT_STOCK - line.currentStock)"
+                  :label="`Cantidad de ${line.productName}`"
+                />
+                <TouchButton
+                  variant="danger-subtle"
+                  icon-only
+                  :aria-label="`Quitar ${line.productName}`"
+                  @click="removeLine(line.variantId)"
+                >
+                  <Trash2 class="h-4 w-4" aria-hidden="true" />
+                </TouchButton>
+              </div>
+            </li>
+          </ul>
+
+          <div class="flex flex-col gap-1 pt-1">
+            <div class="flex items-center justify-between text-xs">
+              <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
+              <span class="tabular-nums text-ink-muted">
+                {{ notes.length }} / {{ ENTRY_NOTE_NOTES_MAX_LENGTH }}
+              </span>
+            </div>
+            <textarea
+              :id="notesId"
+              v-model="notes"
+              rows="2"
+              :maxlength="ENTRY_NOTE_NOTES_MAX_LENGTH"
+              placeholder="Ej. Lote bazar de primavera"
+              class="w-full rounded-lg border border-border-subtle/70 bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+            />
+          </div>
+        </section>
+      </div>
+
+      <p
         v-if="errorText"
         role="alert"
         class="rounded-xl border border-status-danger/50 bg-status-danger/10 px-3 py-2 text-xs font-semibold text-status-danger"
       >
         {{ errorText }}
-      </div>
-
-      <section aria-label="Seleccionar productos entrantes" class="flex flex-col gap-2">
-        <h3 class="font-display text-sm font-bold text-ink">Agregar artículos</h3>
-        <VisualCatalogPicker
-          :products="activeProducts"
-          :categories="categories"
-          :subcategories="subcategories"
-          :default-low-stock-threshold="defaultLowStockThreshold"
-          :allow-out-of-stock-selection="true"
-          :page-size="12"
-          @select-variant="handleSelectVariant"
-        />
-      </section>
-
-      <section
-        aria-label="Resumen de piezas entrantes"
-        class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5"
-      >
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="font-display text-sm font-bold text-ink">Artículos en la nota</h3>
-          <span class="text-xs font-bold tabular-nums text-brand-primary">
-            {{ totalUnits }} {{ totalUnits === 1 ? 'pieza' : 'piezas' }}
-          </span>
-        </div>
-
-        <p v-if="lines.length === 0" class="py-3 text-center text-xs text-ink-muted">
-          Sin artículos seleccionados
-        </p>
-
-        <ul v-else class="flex flex-col gap-2">
-          <li
-            v-for="line in lines"
-            :key="line.variantId"
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border-subtle/40 bg-surface-elevated p-2.5"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-semibold text-ink">{{ line.productName }}</p>
-              <p class="truncate text-xs text-ink-muted">
-                {{ line.variantLabel }}
-                <span v-if="line.sku" class="tabular-nums"> · {{ line.sku }}</span>
-              </p>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <QuantityStepper
-                v-model="line.quantity"
-                :min="1"
-                :max="9999"
-                :label="`Cantidad de ${line.productName}`"
-              />
-              <TouchButton
-                variant="danger-subtle"
-                icon-only
-                :aria-label="`Quitar ${line.productName}`"
-                @click="removeLine(line.variantId)"
-              >
-                <Trash2 class="h-4 w-4" aria-hidden="true" />
-              </TouchButton>
-            </div>
-          </li>
-        </ul>
-
-        <div class="flex flex-col gap-1 pt-1">
-          <div class="flex items-center justify-between text-xs">
-            <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-            <span class="tabular-nums text-ink-muted">
-              {{ notes.length }} / {{ ENTRY_NOTE_NOTES_MAX_LENGTH }}
-            </span>
-          </div>
-          <textarea
-            :id="notesId"
-            v-model="notes"
-            rows="2"
-            :maxlength="ENTRY_NOTE_NOTES_MAX_LENGTH"
-            placeholder="Ej. Lote bazar de primavera"
-            class="w-full rounded-lg border border-border-subtle/70 bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
-          />
-        </div>
-      </section>
+      </p>
 
       <div class="grid grid-cols-2 gap-2.5">
         <TouchButton variant="secondary" @click="emit('close')">Cancelar</TouchButton>
-        <TouchButton variant="primary" :loading="saving" @click="handleSubmit">
+        <TouchButton type="submit" variant="primary" :loading="saving" @click="handleSubmit">
           Registrar entrada
         </TouchButton>
       </div>

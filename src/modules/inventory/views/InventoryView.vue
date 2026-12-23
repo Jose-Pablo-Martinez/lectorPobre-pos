@@ -243,14 +243,15 @@ async function handleExportStockPdf(options: {
 
       <div
         v-else-if="filters.filteredProducts.value.length === 0"
-        class="flex flex-col items-center gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
+        class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
       >
         <p class="max-w-sm text-sm font-semibold text-ink">
-          Lo sentimos, el Periquito no encontró productos con los filtros actuales
+          {{
+            inventoryStore.products.length === 0
+              ? 'Sin productos registrados'
+              : 'Lo sentimos, el Periquito no encontró productos con los filtros actuales'
+          }}
         </p>
-        <TouchButton variant="secondary" @click="handleClearCatalogFilters">
-          Limpiar filtros
-        </TouchButton>
       </div>
 
       <template v-else>
