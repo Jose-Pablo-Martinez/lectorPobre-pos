@@ -74,6 +74,36 @@ function validateVariantAttributes(
   return null;
 }
 
+function validateRequiredMxnField(
+  raw: string,
+  label: string,
+  fieldKey: string,
+): FormValidationResult | null {
+  if (raw.trim().length === 0) {
+    const msg = UI_VALIDATION_MESSAGES.missingField(label);
+    return fail(msg, { [fieldKey]: msg });
+  }
+  if (parseDecimalMxnToCents(raw) === null) {
+    const msg = UI_VALIDATION_MESSAGES.invalidAmount(label);
+    return fail(msg, { [fieldKey]: msg });
+  }
+  return null;
+}
+
+function validateBoundedIntField(
+  raw: string,
+  fieldKey: string,
+  invalidMessage: string,
+): FormValidationResult | null {
+  const parsed = parseUnsignedIntegerStatus(raw, MAX_VARIANT_STOCK);
+  if (parsed.status === 'ok') {
+    return null;
+  }
+  const msg =
+    parsed.status === 'exceeds_max' ? UI_VALIDATION_MESSAGES.quantityExceedsMax : invalidMessage;
+  return fail(msg, { [fieldKey]: msg });
+}
+
 function validateSingleVariant(
   variant: VariantDraftRow,
   index: number,
@@ -83,43 +113,40 @@ function validateSingleVariant(
     const msg = UI_VALIDATION_MESSAGES.invalidVariantLabel;
     return fail(msg, { [`variant-${index}-label`]: msg });
   }
-  if (variant.priceRaw.trim().length === 0) {
-    const msg = UI_VALIDATION_MESSAGES.missingField('precio de venta');
-    return fail(msg, { [`variant-${index}-price`]: msg });
+  const priceError = validateRequiredMxnField(
+    variant.priceRaw,
+    'precio de venta',
+    `variant-${index}-price`,
+  );
+  if (priceError) {
+    return priceError;
   }
-  if (parseDecimalMxnToCents(variant.priceRaw) === null) {
-    const msg = UI_VALIDATION_MESSAGES.invalidAmount('precio de venta');
-    return fail(msg, { [`variant-${index}-price`]: msg });
-  }
-  if (variant.costRaw.trim().length === 0) {
-    const msg = UI_VALIDATION_MESSAGES.missingField('costo de producción');
-    return fail(msg, { [`variant-${index}-cost`]: msg });
-  }
-  if (parseDecimalMxnToCents(variant.costRaw) === null) {
-    const msg = UI_VALIDATION_MESSAGES.invalidAmount('costo de producción');
-    return fail(msg, { [`variant-${index}-cost`]: msg });
+  const costError = validateRequiredMxnField(
+    variant.costRaw,
+    'costo de producción',
+    `variant-${index}-cost`,
+  );
+  if (costError) {
+    return costError;
   }
   if (variant.id === null) {
-    const stockParsed = parseUnsignedIntegerStatus(variant.stockRaw, MAX_VARIANT_STOCK);
-    if (stockParsed.status !== 'ok') {
-      const msg =
-        stockParsed.status === 'exceeds_max'
-          ? UI_VALIDATION_MESSAGES.quantityExceedsMax
-          : UI_VALIDATION_MESSAGES.invalidStockQuantity;
-      return fail(msg, { [`variant-${index}-stock`]: msg });
+    const stockError = validateBoundedIntField(
+      variant.stockRaw,
+      `variant-${index}-stock`,
+      UI_VALIDATION_MESSAGES.invalidStockQuantity,
+    );
+    if (stockError) {
+      return stockError;
     }
   }
   if (variant.lowStockThresholdRaw.trim().length > 0) {
-    const thresholdParsed = parseUnsignedIntegerStatus(
+    const thresholdError = validateBoundedIntField(
       variant.lowStockThresholdRaw,
-      MAX_VARIANT_STOCK,
+      `variant-${index}-threshold`,
+      UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas'),
     );
-    if (thresholdParsed.status !== 'ok') {
-      const msg =
-        thresholdParsed.status === 'exceeds_max'
-          ? UI_VALIDATION_MESSAGES.quantityExceedsMax
-          : UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas');
-      return fail(msg, { [`variant-${index}-threshold`]: msg });
+    if (thresholdError) {
+      return thresholdError;
     }
   }
   return validateVariantAttributes(variant, index, isSimple);
