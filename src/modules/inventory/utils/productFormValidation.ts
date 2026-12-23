@@ -130,6 +130,10 @@ function validateSingleVariant(
     return costError;
   }
   if (variant.id === null) {
+    if (variant.stockRaw.trim().length === 0) {
+      const msg = UI_VALIDATION_MESSAGES.missingField('existencias iniciales');
+      return fail(msg, { [`variant-${index}-stock`]: msg });
+    }
     const stockError = validateBoundedIntField(
       variant.stockRaw,
       `variant-${index}-stock`,

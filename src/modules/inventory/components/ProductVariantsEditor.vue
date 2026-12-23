@@ -13,11 +13,18 @@ import CollapsibleVariantItem from './CollapsibleVariantItem.vue';
 interface Props {
   readonly variants: readonly VariantDraftRow[];
   readonly multiVariant: boolean;
+  readonly globalLowStockThreshold?: number;
   readonly invalidFields: ReadonlySet<string>;
   readonly fieldErrors?: Readonly<Record<string, string>>;
 }
 
-const { variants, multiVariant, invalidFields, fieldErrors = {} } = defineProps<Props>();
+const {
+  variants,
+  multiVariant,
+  globalLowStockThreshold,
+  invalidFields,
+  fieldErrors = {},
+} = defineProps<Props>();
 
 const emit = defineEmits<{
   'update-variant': [index: number, patch: Partial<VariantDraftRow>];
@@ -36,6 +43,7 @@ const emit = defineEmits<{
       :variant="variant"
       :index="index"
       :multi-variant="multiVariant"
+      :global-low-stock-threshold="globalLowStockThreshold"
       :can-delete="multiVariant && variants.length > 1"
       :invalid-fields="invalidFields"
       :field-errors="fieldErrors"
