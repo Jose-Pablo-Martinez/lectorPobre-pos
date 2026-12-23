@@ -226,5 +226,6 @@ export function buildInventoryStockPdf(input: InventoryStockPdfInput): Uint8Arra
   return buildSimplePdf({
     documentTitle: 'Reporte de Inventario Completo',
     lines: [...headerLines, ...itemLines, ...summaryLines],
+    footerText: null,
   });
 }
