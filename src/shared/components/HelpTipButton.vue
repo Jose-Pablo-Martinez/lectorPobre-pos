@@ -8,13 +8,14 @@
  * evitando desbordes en cualquier pantalla.
  * @satisfies RC-01, RC-02, RC-03
  */
-import { computed, onBeforeUnmount, ref, useId, useTemplateRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, useTemplateRef } from 'vue';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 
 const POPOVER_MAX_WIDTH_PX = 280;
 const VIEWPORT_MARGIN_PX = 12;
 const POPOVER_GAP_PX = 8;
 const ESTIMATED_POPOVER_HEIGHT_PX = 150;
+const INITIAL_HIGHLIGHT_DURATION_MS = 1000;
 
 interface Props {
   readonly title: string;
@@ -30,6 +31,8 @@ const popoverId = useId();
 
 const hoverOpen = ref(false);
 const dialogOpen = ref(false);
+const initialHighlight = ref(true);
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
 const popoverCoords = ref<{ readonly left: number; readonly top: number; readonly placeAbove: boolean }>({
   left: VIEWPORT_MARGIN_PX,
   top: VIEWPORT_MARGIN_PX,
@@ -89,7 +92,22 @@ function closeDialog(): void {
   dialogOpen.value = false;
 }
 
+function clearHighlightTimer(): void {
+  if (highlightTimer !== null) {
+    clearTimeout(highlightTimer);
+    highlightTimer = null;
+  }
+}
+
+onMounted(() => {
+  highlightTimer = setTimeout(() => {
+    initialHighlight.value = false;
+    highlightTimer = null;
+  }, INITIAL_HIGHLIGHT_DURATION_MS);
+});
+
 onBeforeUnmount(() => {
+  clearHighlightTimer();
   hoverOpen.value = false;
   dialogOpen.value = false;
 });
@@ -101,7 +119,13 @@ onBeforeUnmount(() => {
     type="button"
     :aria-label="computedAriaLabel"
     :aria-describedby="hoverOpen ? popoverId : undefined"
-    class="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-neopop-outline/25 bg-brand-cta text-brand-cta-ink transition-opacity duration-150 ease-pos before:absolute before:-inset-3 before:content-[''] hover:opacity-90 focus-visible:outline-none active:scale-95 dark:border-white/25"
+    :data-help-highlight="initialHighlight ? 'true' : undefined"
+    class="relative inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border border-neopop-outline/25 bg-brand-cta text-brand-cta-ink transition-all duration-300 ease-pos before:absolute before:-inset-3 before:content-[''] hover:opacity-90 focus-visible:outline-none active:scale-95 dark:border-white/25"
+    :class="
+      initialHighlight
+        ? 'scale-110 ring-2 ring-brand-cta/60 ring-offset-2 ring-offset-surface-elevated'
+        : ''
+    "
     @pointerenter="handlePointerEnter"
     @pointerleave="handlePointerLeave"
     @click.stop="openDialog"

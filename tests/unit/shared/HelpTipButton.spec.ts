@@ -5,11 +5,12 @@
  * @satisfies RC-01, RC-02, RC-03
  */
 import { flushPromises, mount } from '@vue/test-utils';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import { clearOverlayStack } from '@/shared/composables/useModalStack';
 
 afterEach(() => {
+  vi.useRealTimers();
   document.body.innerHTML = '';
   clearOverlayStack();
 });
@@ -89,6 +90,26 @@ describe('HelpTipButton.vue — hover mouse en PC y diálogo táctil accesible',
     closeBtn?.click();
     await flushPromises();
     expect(document.body.querySelector('dialog')).toBeNull();
+
+    wrapper.unmount();
+  });
+
+  it('se resalta durante 1 segundo al aparecer y luego vuelve a estado reposo', async () => {
+    vi.useFakeTimers();
+    const wrapper = mount(HelpTipButton, {
+      props: {
+        title: 'Ayuda destacada',
+        description: 'Se resalta al aparecer por primera vez.',
+      },
+      attachTo: document.body,
+    });
+
+    const btn = wrapper.get('button');
+    expect(btn.attributes('data-help-highlight')).toBe('true');
+
+    vi.advanceTimersByTime(1000);
+    await wrapper.vm.$nextTick();
+    expect(btn.attributes('data-help-highlight')).toBeUndefined();
 
     wrapper.unmount();
   });

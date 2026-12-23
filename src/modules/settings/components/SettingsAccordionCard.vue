@@ -7,9 +7,7 @@
  * @satisfies RC-01, RC-02
  */
 import { ChevronDown } from '@lucide/vue';
-import { onBeforeUnmount, ref, useId, watch } from 'vue';
-
-const HELP_HIGHLIGHT_DURATION_MS = 1000;
+import { useId } from 'vue';
 
 interface Props {
   readonly title: string;
@@ -22,30 +20,6 @@ const { title, subtitle, summary = '', dirty = false } = defineProps<Props>();
 const expanded = defineModel<boolean>({ default: false });
 
 const panelId = useId();
-const highlightExtra = ref(false);
-let highlightTimer: ReturnType<typeof setTimeout> | null = null;
-
-function clearHighlightTimer(): void {
-  if (highlightTimer !== null) {
-    clearTimeout(highlightTimer);
-    highlightTimer = null;
-  }
-}
-
-watch(expanded, (isOpen) => {
-  clearHighlightTimer();
-  if (!isOpen) {
-    highlightExtra.value = false;
-    return;
-  }
-  highlightExtra.value = true;
-  highlightTimer = setTimeout(() => {
-    highlightExtra.value = false;
-    highlightTimer = null;
-  }, HELP_HIGHLIGHT_DURATION_MS);
-});
-
-onBeforeUnmount(clearHighlightTimer);
 </script>
 
 <template>
@@ -85,13 +59,7 @@ onBeforeUnmount(clearHighlightTimer);
 
       <div
         v-if="expanded && $slots['header-extra']"
-        :data-help-highlight="highlightExtra ? 'true' : undefined"
-        class="mt-1 flex shrink-0 items-center rounded-full transition-all duration-300 ease-pos"
-        :class="
-          highlightExtra
-            ? 'scale-110 ring-2 ring-brand-cta/60 ring-offset-2 ring-offset-surface-elevated'
-            : ''
-        "
+        class="mt-1 flex shrink-0 items-center"
       >
         <slot name="header-extra" />
       </div>
