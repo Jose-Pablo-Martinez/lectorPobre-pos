@@ -17,14 +17,15 @@ import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import CloseButton from './CloseButton.vue';
 
 export type SheetPlacement = 'auto' | 'bottom' | 'side' | 'center' | 'form';
-export type DialogMaxWidth = 'sm' | 'md' | 'lg' | 'xl';
+export type DialogMaxWidth = 'sm' | 'md' | 'lg' | 'xl' | '2xl';
 
 const DRAG_CLOSE_THRESHOLD_PX = 80;
 const CENTER_WIDTH_CLASSES: Record<DialogMaxWidth, string> = {
   sm: 'max-w-sm',
   md: 'max-w-md',
   lg: 'max-w-lg',
-  xl: 'max-w-xl lg:max-w-2xl',
+  xl: 'max-w-2xl lg:max-w-4xl',
+  '2xl': 'max-w-2xl lg:max-w-[min(1040px,94vw)]',
 };
 
 interface Props {

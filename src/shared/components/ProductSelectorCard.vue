@@ -105,7 +105,7 @@ function handlePress(): void {
   <button
     type="button"
     :disabled="isDisabled"
-    class="flex min-h-touch w-full flex-col gap-2 rounded-2xl p-3 text-left text-ink transition-[background-color,border-color,box-shadow,transform] duration-150 ease-pos active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
+    class="flex min-h-touch w-full flex-col gap-2 overflow-hidden rounded-2xl p-3 text-left text-ink transition-[background-color,border-color,box-shadow,transform] duration-150 ease-pos active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60"
     :class="cardStateClass"
     @click="handlePress"
   >
@@ -131,7 +131,7 @@ function handlePress(): void {
       </div>
     </div>
 
-    <div class="mt-auto flex w-full items-center justify-between gap-2 pt-1">
+    <div class="mt-auto flex w-full flex-wrap items-center justify-between gap-2 pt-1">
       <span class="text-base font-bold tabular-nums text-ink">{{ priceLabel }}</span>
       <StockBadge :status="stockStatus" :quantity="totalAvailable" />
     </div>

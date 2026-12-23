@@ -30,6 +30,9 @@ export const TOAST_MESSAGES = {
   comboTargetRemoved: 'Objetivo quitado',
   productCreated: 'Producto creado',
   productUpdated: 'Producto actualizado',
+  productDeleted: 'Producto eliminado',
+  productDeactivatedWithHistory:
+    'Producto con historial desactivado para conservar registros',
   stockAdjusted: 'Existencias actualizadas',
   entryNoteCreated: 'Entrada registrada',
   stockPdfShared: 'Reporte PDF generado',
