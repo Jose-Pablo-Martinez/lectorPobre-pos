@@ -9,6 +9,7 @@ import { computed, ref, useId, watch } from 'vue';
 import type { PromotionWithTargets, TicketDetail } from '@/core/domain';
 import { calculateManualDiscountCents } from '@/core/services/promotionEngine';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
@@ -18,7 +19,6 @@ import { parsePercentInputToBps } from '../utils/promotionPayloadBuilder';
 
 const QUICK_PERCENT_OPTIONS = [5, 10, 15, 20] as const;
 const MAX_REASON_LENGTH = 40;
-const LOW_REMAINING_REASON_CHARS = 5;
 
 interface Props {
   readonly open: boolean;
@@ -283,16 +283,7 @@ function submitCourtesy(): void {
             <label :for="reasonInputId" class="text-xs font-medium text-ink-muted">
               Motivo (opcional)
             </label>
-            <span
-              class="shrink-0 text-xs tabular-nums"
-              :class="
-                MAX_REASON_LENGTH - reasonRaw.length <= LOW_REMAINING_REASON_CHARS
-                  ? 'font-semibold text-status-warn'
-                  : 'text-ink-muted'
-              "
-            >
-              {{ reasonRaw.length }} / {{ MAX_REASON_LENGTH }}
-            </span>
+            <CharCounter :current="reasonRaw.length" :max="MAX_REASON_LENGTH" />
           </div>
           <input
             :id="reasonInputId"

@@ -23,6 +23,7 @@ import type {
   SavePromotionInput,
 } from '@/database/repositories/promotionRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
@@ -68,12 +69,10 @@ const nameId = useId();
 const typeId = useId();
 const scopeId = useId();
 const targetIdInput = useId();
-const LOW_REMAINING_NAME_CHARS = 10;
 const VALIDATION_ERROR_TIMEOUT_MS = 4500;
 const errorMsg = ref<string | null>(null);
 const invalidFields = ref<readonly PromotionFormFieldKey[]>([]);
 const draft = ref<PromotionFormDraft>(createPromotionFormDraft(null));
-const remainingNameChars = computed(() => MAX_PROMOTION_NAME_LENGTH - draft.value.name.length);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
 function clearErrorTimer(): void {
@@ -246,17 +245,11 @@ function handleSubmit(): void {
       <div class="flex flex-col gap-1.5">
         <div class="flex items-center justify-between gap-2">
           <label :for="nameId" class="text-xs font-semibold text-ink">Nombre</label>
-          <span
+          <CharCounter
             data-testid="promo-name-counter"
-            class="shrink-0 text-xs tabular-nums"
-            :class="
-              remainingNameChars <= LOW_REMAINING_NAME_CHARS
-                ? 'font-semibold text-status-warn'
-                : 'text-ink-muted'
-            "
-          >
-            {{ draft.name.length }} / {{ MAX_PROMOTION_NAME_LENGTH }}
-          </span>
+            :current="draft.name.length"
+            :max="MAX_PROMOTION_NAME_LENGTH"
+          />
         </div>
         <input
           :id="nameId"

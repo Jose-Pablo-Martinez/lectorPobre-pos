@@ -151,7 +151,7 @@ function getVariantSublabel(variantId: string): string {
           @click="emit('dispatch-wholesale')"
         >
           <Handshake class="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Compra en firme</span>
+          <span>Confirmar compra</span>
         </TouchButton>
         <TouchButton
           v-if="supportsConsignment"
@@ -227,11 +227,11 @@ function getVariantSublabel(variantId: string): string {
 
     <section
       v-if="supportsWholesale || pendingWholesaleNotes.length > 0"
-      aria-label="Compras en firme pendientes"
+      aria-label="Confirmar compra pendientes"
       class="flex flex-col gap-2.5 border-t border-border-subtle/35 pt-3"
     >
       <div class="flex items-center justify-between gap-2">
-        <h4 class="font-display text-sm font-bold text-ink">Compras en firme por cobrar</h4>
+        <h4 class="font-display text-sm font-bold text-ink">Confirmar compra — por cobrar</h4>
         <span class="text-xs font-bold tabular-nums text-status-warn">
           {{ pendingWholesaleNotes.length }}
         </span>

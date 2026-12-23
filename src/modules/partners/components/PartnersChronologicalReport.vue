@@ -7,7 +7,7 @@
  * @satisfies RF-28, RF-29, RF-30, RF-31, RNF-06, RC-01, RC-02
  */
 import { FileDown, FileText } from '@lucide/vue';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { InventoryNote, PartnerLocation, PartnerSettlement } from '@/core/domain';
 import type {
   InventoryNotePdfDetail,
@@ -16,6 +16,7 @@ import type {
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailModal.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import { showToast } from '@/shared/composables/useToast';
@@ -64,10 +65,13 @@ const {
   shareSettlementPdf,
 } = defineProps<Props>();
 
+const REPORT_PAGE_SIZE = 6;
+
 const startDate = ref('');
 const endDate = ref('');
 const typeFilter = ref<ChronologicalDocTypeFilter>('all');
 const partnerFilter = ref('all');
+const currentPage = ref(1);
 const loadingDetailId = ref<string | null>(null);
 const activeNoteDetail = ref<InventoryNotePdfDetail | null>(null);
 const activeSettlementDetail = ref<PartnerSettlementPdfDetail | null>(null);
@@ -147,6 +151,25 @@ const filteredEntries = computed(() => {
     }
     return true;
   });
+});
+
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(filteredEntries.value.length / REPORT_PAGE_SIZE)),
+);
+
+const paginatedEntries = computed(() => {
+  const start = (currentPage.value - 1) * REPORT_PAGE_SIZE;
+  return filteredEntries.value.slice(start, start + REPORT_PAGE_SIZE);
+});
+
+watch([startDate, endDate, typeFilter, partnerFilter], () => {
+  currentPage.value = 1;
+});
+
+watch(totalPages, (pages) => {
+  if (currentPage.value > pages) {
+    currentPage.value = pages;
+  }
 });
 
 function handleDateRange(range: DateRangeValue): void {
@@ -259,7 +282,7 @@ async function shareByEntry(entry: ReportEntry): Promise<void> {
         aria-label="Documentos del reporte cronológico"
       >
         <li
-          v-for="entry in filteredEntries"
+          v-for="entry in paginatedEntries"
           :key="`${entry.kind}-${entry.id}`"
           class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
         >
@@ -312,6 +335,12 @@ async function shareByEntry(entry: ReportEntry): Promise<void> {
         </li>
       </ul>
     </div>
+
+    <PaginationBar
+      :current-page="currentPage"
+      :total-pages="totalPages"
+      @update:current-page="currentPage = $event"
+    />
 
     <InventoryNoteDetailModal
       :detail="activeNoteDetail"

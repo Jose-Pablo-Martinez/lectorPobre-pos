@@ -163,7 +163,7 @@ async function handleShowInactiveChange(showInactive: boolean): Promise<void> {
       <div class="min-w-0">
         <h2 class="truncate font-display text-lg font-bold text-ink">Aliados</h2>
         <p class="truncate text-xs text-ink-muted">
-          Consignación, compra en firme y liquidaciones
+          Consignación, confirmar compra y liquidaciones
         </p>
       </div>
 

@@ -21,6 +21,7 @@ import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBui
 import { calculateWholesaleNoteTotals } from '@/core/services/partnerCalculator';
 import type { CreatePartnerDispatchNoteInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
@@ -106,7 +107,7 @@ const sheetTitle = computed(() => {
   if (createdDetail.value) {
     return 'Remisión registrada';
   }
-  return isWholesaleMode.value ? 'Nueva compra en firme' : 'Enviar en consignación';
+  return isWholesaleMode.value ? 'Confirmar compra' : 'Enviar en consignación';
 });
 
 const wholesalePreview = computed(() => {
@@ -262,7 +263,7 @@ async function handleShare(): Promise<void> {
     :title="sheetTitle"
     :description="partner ? `Aliado: ${partner.name}` : undefined"
     placement="form"
-    max-width="xl"
+    max-width="2xl"
     @close="emit('close')"
   >
     <div v-if="createdDetail" class="flex flex-col items-center gap-4 py-4 text-center">
@@ -302,7 +303,10 @@ async function handleShare(): Promise<void> {
       </button>
 
       <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <section aria-label="Seleccionar artículos a enviar" class="flex flex-col gap-2 lg:col-span-7">
+        <section
+          aria-label="Seleccionar artículos a enviar"
+          class="flex min-w-0 flex-col gap-2 lg:col-span-7"
+        >
           <h3 class="font-display text-sm font-bold text-ink">Agregar artículos</h3>
           <VisualCatalogPicker
             :products="activeProducts"
@@ -311,7 +315,8 @@ async function handleShare(): Promise<void> {
             :selected-quantity-by-variant-id="selectedQtyByVariantId"
             :default-low-stock-threshold="defaultLowStockThreshold"
             :allow-out-of-stock-selection="false"
-            :page-size="12"
+            :embedded="true"
+            :page-size="6"
             @select-variant="handleSelectVariant"
           />
         </section>
@@ -319,7 +324,7 @@ async function handleShare(): Promise<void> {
         <section
           ref="summaryRef"
           aria-label="Resumen de la remisión"
-          class="flex flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5 lg:col-span-5"
+          class="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border-subtle/50 bg-surface-base/60 p-3.5 lg:col-span-5"
         >
           <div class="flex items-center justify-between gap-2">
             <h3 class="font-display text-sm font-bold text-ink">Artículos en la nota</h3>
@@ -336,7 +341,7 @@ async function handleShare(): Promise<void> {
             <li
               v-for="line in lines"
               :key="line.variantId"
-              class="flex flex-col gap-2 rounded-xl border border-border-subtle/40 bg-surface-elevated p-2.5"
+              class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/40 bg-surface-elevated p-3"
             >
               <div class="min-w-0">
                 <p class="truncate text-sm font-semibold text-ink">{{ line.productName }}</p>
@@ -366,7 +371,7 @@ async function handleShare(): Promise<void> {
                 />
               </div>
 
-              <div class="flex items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center justify-between gap-2.5">
                 <QuantityStepper
                   v-model="line.quantity"
                   :min="1"
@@ -440,9 +445,7 @@ async function handleShare(): Promise<void> {
           <div class="flex flex-col gap-1 pt-1">
             <div class="flex items-center justify-between text-xs">
               <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-              <span class="tabular-nums text-ink-muted">
-                {{ notes.length }} / {{ DISPATCH_NOTES_MAX_LENGTH }}
-              </span>
+              <CharCounter :current="notes.length" :max="DISPATCH_NOTES_MAX_LENGTH" />
             </div>
             <textarea
               :id="notesId"
@@ -467,7 +470,7 @@ async function handleShare(): Promise<void> {
       <div class="grid grid-cols-2 gap-2.5">
         <TouchButton variant="secondary" @click="emit('close')">Cancelar</TouchButton>
         <TouchButton variant="primary" :loading="saving" @click="handleSubmit">
-          Registrar remisión
+          {{ isWholesaleMode ? 'Confirmar compra' : 'Registrar remisión' }}
         </TouchButton>
       </div>
     </div>

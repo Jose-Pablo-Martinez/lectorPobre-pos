@@ -9,6 +9,7 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { PartnerBusinessModel, PartnerLocation } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
@@ -144,9 +145,7 @@ function handleSubmit(): void {
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="nameId" class="font-semibold text-ink">Nombre del aliado</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ draft.name.length }} / {{ PARTNER_NAME_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="draft.name.length" :max="PARTNER_NAME_MAX_LENGTH" />
         </div>
         <input
           :id="nameId"
@@ -201,9 +200,7 @@ function handleSubmit(): void {
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between text-xs">
             <label :for="contactId" class="font-semibold text-ink">Contacto opcional</label>
-            <span class="tabular-nums text-ink-muted">
-              {{ draft.contactName.length }} / {{ PARTNER_CONTACT_MAX_LENGTH }}
-            </span>
+            <CharCounter :current="draft.contactName.length" :max="PARTNER_CONTACT_MAX_LENGTH" />
           </div>
           <input
             :id="contactId"
@@ -219,9 +216,7 @@ function handleSubmit(): void {
         <div class="flex flex-col gap-1">
           <div class="flex items-center justify-between text-xs">
             <label :for="phoneId" class="font-semibold text-ink">Teléfono opcional</label>
-            <span class="tabular-nums text-ink-muted">
-              {{ draft.contactPhone.length }} / {{ PARTNER_PHONE_MAX_LENGTH }}
-            </span>
+            <CharCounter :current="draft.contactPhone.length" :max="PARTNER_PHONE_MAX_LENGTH" />
           </div>
           <input
             :id="phoneId"
@@ -238,9 +233,7 @@ function handleSubmit(): void {
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="addressId" class="font-semibold text-ink">Dirección opcional</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ draft.address.length }} / {{ PARTNER_ADDRESS_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="draft.address.length" :max="PARTNER_ADDRESS_MAX_LENGTH" />
         </div>
         <input
           :id="addressId"
@@ -256,9 +249,7 @@ function handleSubmit(): void {
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ draft.notes.length }} / {{ PARTNER_NOTES_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="draft.notes.length" :max="PARTNER_NOTES_MAX_LENGTH" />
         </div>
         <textarea
           :id="notesId"

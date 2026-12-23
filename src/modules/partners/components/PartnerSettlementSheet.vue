@@ -14,9 +14,13 @@ import type {
   PaymentMethodCode,
 } from '@/core/domain';
 import type { PartnerSettlementPdfDetail } from '@/core/services/inventoryNotePdfBuilder';
-import { calculateConsignmentSettlement } from '@/core/services/partnerCalculator';
+import {
+  type ConsignmentCommissionMode,
+  calculateConsignmentSettlement,
+} from '@/core/services/partnerCalculator';
 import type { SettleConsignmentInput } from '@/database/repositories/partnerRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -63,6 +67,7 @@ const commissionId = useId();
 const notesId = useId();
 const qtyByVariant = ref<Record<string, number>>({});
 const commissionRaw = ref('0');
+const commissionMode = ref<ConsignmentCommissionMode>('deduct_from_base');
 const paymentMethodCode = ref<PaymentMethodCode>('transfer');
 const periodStart = ref('');
 const periodEnd = ref('');
@@ -106,6 +111,7 @@ watch(
     }
     qtyByVariant.value = nextQty;
     commissionRaw.value = partner ? formatBpsForPercentInput(partner.defaultCommissionBps) : '0';
+    commissionMode.value = 'deduct_from_base';
     paymentMethodCode.value = 'transfer';
     periodStart.value = '';
     periodEnd.value = '';
@@ -136,7 +142,7 @@ const previewSummary = computed(() => {
   if (soldItems.length === 0) {
     return null;
   }
-  return calculateConsignmentSettlement(soldItems, commissionBps);
+  return calculateConsignmentSettlement(soldItems, commissionBps, commissionMode.value);
 });
 
 function handlePeriodChange(range: DateRangeValue): void {
@@ -166,6 +172,7 @@ async function handleSubmit(): Promise<void> {
     partnerId: partner.id,
     paymentMethodCode: validation.paymentMethodCode,
     commissionBpsOverride: validation.commissionBps,
+    commissionMode: commissionMode.value,
     periodStartAt: range.fromIso ?? null,
     periodEndAt: range.toIso ?? null,
     notes: notes.value.trim() || null,
@@ -212,6 +219,14 @@ async function handleShare(): Promise<void> {
     </div>
 
     <form v-else class="flex flex-col gap-4" @submit.prevent="handleSubmit">
+      <p
+        class="rounded-xl border border-brand-primary/35 bg-brand-primary/10 px-3 py-2.5 text-xs leading-relaxed text-ink"
+      >
+        Registra aquí las piezas vendidas del inventario en consignación del aliado. Se descontarán
+        de su saldo y se calculará el pago a recibir sin alterar el corte de caja ni tus
+        existencias locales.
+      </p>
+
       <p
         v-if="errorText"
         role="alert"
@@ -296,6 +311,45 @@ async function handleShare(): Promise<void> {
             />
           </div>
 
+          <fieldset aria-label="Forma de aplicar comisión" class="flex flex-col gap-1.5 border-0 p-0">
+            <legend class="text-xs font-semibold text-ink">Cálculo de la comisión</legend>
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                :aria-pressed="commissionMode === 'deduct_from_base'"
+                class="min-h-touch rounded-lg border px-2 py-1.5 text-xs font-bold leading-tight transition-colors duration-150 ease-pos"
+                :class="
+                  commissionMode === 'deduct_from_base'
+                    ? 'border-2 border-brand-primary bg-brand-primary/15 text-ink'
+                    : 'border-border-subtle/70 bg-surface-input text-ink-muted'
+                "
+                @click="commissionMode = 'deduct_from_base'"
+              >
+                Descontar del precio
+              </button>
+              <button
+                type="button"
+                :aria-pressed="commissionMode === 'markup_on_base'"
+                class="min-h-touch rounded-lg border px-2 py-1.5 text-xs font-bold leading-tight transition-colors duration-150 ease-pos"
+                :class="
+                  commissionMode === 'markup_on_base'
+                    ? 'border-2 border-brand-primary bg-brand-primary/15 text-ink'
+                    : 'border-border-subtle/70 bg-surface-input text-ink-muted'
+                "
+                @click="commissionMode = 'markup_on_base'"
+              >
+                Recargo del aliado
+              </button>
+            </div>
+            <p class="text-[11px] leading-snug text-ink-muted">
+              {{
+                commissionMode === 'deduct_from_base'
+                  ? 'Ej. producto $100 con 15 %: el aliado retiene $15 y recibes $85.'
+                  : 'Ej. producto $100 + 15 %: el aliado lo vende en $115 y recibes $100 íntegros.'
+              }}
+            </p>
+          </fieldset>
+
           <TouchSelect
             :model-value="paymentMethodCode"
             :options="PARTNER_PAYMENT_METHOD_OPTIONS"
@@ -319,9 +373,7 @@ async function handleShare(): Promise<void> {
           <div class="flex flex-col gap-1">
             <div class="flex items-center justify-between text-xs">
               <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-              <span class="tabular-nums text-ink-muted">
-                {{ notes.length }} / {{ SETTLEMENT_NOTES_MAX_LENGTH }}
-              </span>
+              <CharCounter :current="notes.length" :max="SETTLEMENT_NOTES_MAX_LENGTH" />
             </div>
             <textarea
               :id="notesId"
@@ -344,9 +396,20 @@ async function handleShare(): Promise<void> {
               </span>
             </div>
             <div class="flex justify-between">
-              <span class="text-ink-muted">Comisión aliado</span>
-              <span class="font-semibold tabular-nums text-status-danger">
-                -{{ formatMoney(previewSummary.partnerCommissionCents) }} MXN
+              <span class="text-ink-muted">
+                {{
+                  commissionMode === 'markup_on_base'
+                    ? 'Recargo del aliado'
+                    : 'Comisión aliado'
+                }}
+              </span>
+              <span
+                class="font-semibold tabular-nums"
+                :class="
+                  commissionMode === 'markup_on_base' ? 'text-ink-muted' : 'text-status-danger'
+                "
+              >
+                {{ commissionMode === 'markup_on_base' ? '+' : '-' }}{{ formatMoney(previewSummary.partnerCommissionCents) }} MXN
               </span>
             </div>
             <div class="flex justify-between border-t border-border-subtle/35 pt-1.5 text-sm font-bold">

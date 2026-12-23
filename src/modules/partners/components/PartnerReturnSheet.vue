@@ -12,6 +12,7 @@ import type { PartnerConsignmentBalance, PartnerLocation } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
 import type { CreatePartnerReturnNoteInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
@@ -210,9 +211,7 @@ async function handleShare(): Promise<void> {
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ notes.length }} / {{ DISPATCH_NOTES_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="notes.length" :max="DISPATCH_NOTES_MAX_LENGTH" />
         </div>
         <textarea
           :id="notesId"

@@ -25,15 +25,15 @@ export type ChronologicalDocTypeFilter = 'all' | InventoryNoteType | 'settlement
 /** Etiquetas cortas de modelo comercial para tarjetas, filtros y encabezados. */
 export const PARTNER_MODEL_LABELS: Readonly<Record<PartnerBusinessModel, string>> = {
   consignment: 'Consignación',
-  wholesale: 'Compra en firme',
+  wholesale: 'Confirmar compra',
   both: 'Ambos modelos',
 };
 
 /** Opciones táctiles del selector de modelo comercial en `PartnerFormSheet`. */
 export const PARTNER_MODEL_OPTIONS: readonly TouchSelectOption[] = [
   { value: 'consignment', label: 'Consignación' },
-  { value: 'wholesale', label: 'Compra en firme' },
-  { value: 'both', label: 'Consignación y compra en firme' },
+  { value: 'wholesale', label: 'Confirmar compra' },
+  { value: 'both', label: 'Consignación y confirmar compra' },
 ];
 
 /** Etiquetas descriptivas de los 4 tipos de nota cronológica (`inventory_notes`). */
@@ -41,7 +41,7 @@ export const PARTNER_NOTE_TYPE_LABELS: Readonly<Record<InventoryNoteType, string
   entry: 'Entrada de mercancía',
   partner_consignment_out: 'Salida a consignación',
   partner_consignment_return: 'Devolución de consignación',
-  partner_wholesale_out: 'Compra en firme',
+  partner_wholesale_out: 'Confirmar compra',
 };
 
 /** Opciones del filtro de tipo documental en `PartnersChronologicalReport`. */
@@ -50,7 +50,7 @@ export const CHRONOLOGICAL_TYPE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
   { value: 'entry', label: 'Entradas de mercancía' },
   { value: 'partner_consignment_out', label: 'Salidas a consignación' },
   { value: 'partner_consignment_return', label: 'Devoluciones de consignación' },
-  { value: 'partner_wholesale_out', label: 'Compras en firme' },
+  { value: 'partner_wholesale_out', label: 'Confirmar compra' },
   { value: 'settlement', label: 'Liquidaciones (LIQ-)' },
 ];
 
