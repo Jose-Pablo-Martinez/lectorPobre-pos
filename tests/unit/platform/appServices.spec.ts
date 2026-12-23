@@ -48,6 +48,7 @@ function createBoundaryAdapters(preferences = createMemoryPreferences()): Platfo
     shareExistingFile: () => Promise.resolve(),
     cacheThumbnail: () => Promise.resolve(null),
     deleteLocalFile: () => Promise.resolve(),
+    resolveDisplayUrl: (localPath) => localPath,
   };
   const feedback: IDeviceFeedbackAdapter = {
     impact: () => Promise.resolve(),

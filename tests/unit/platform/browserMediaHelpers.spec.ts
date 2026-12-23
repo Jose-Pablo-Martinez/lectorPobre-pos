@@ -54,6 +54,9 @@ describe('browserMediaHelpers — utilidades compartidas de archivos, red y mini
     );
     expect(await fetchBinaryBytes('https://example.invalid/404.png')).toBeNull();
     expect(await fetchBinaryBytes('https://example.invalid/down.png')).toBeNull();
+    expect(await fetchBinaryBytes('http://insecure.invalid/img.png')).toBeNull();
+    expect(await fetchBinaryBytes('file:///etc/passwd')).toBeNull();
+    expect(await fetchBinaryBytes('not-a-url')).toBeNull();
   });
 
   it('redimensiona a <= 240 px y devuelve bytes originales si falta createImageBitmap o contexto 2D', async () => {
@@ -88,6 +91,9 @@ describe('browserMediaHelpers — utilidades compartidas de archivos, red y mini
       }
       return element;
     });
+    expect(await resizeImageBytesToJpeg(raw, 240)).toEqual(raw);
+
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('unsupported codec')));
     expect(await resizeImageBytesToJpeg(raw, 240)).toEqual(raw);
   });
 });

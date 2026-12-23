@@ -144,4 +144,25 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
 
     expect(deleted).toEqual(['file:///data/images/old.jpg']);
   });
+
+  it('convierte URIs file:// y content:// con convertFileSrc sin alterar data/https', () => {
+    const { filesystem, share } = createFakeFsAndShare();
+    const convertFileSrc = vi.fn((path: string) => `https://localhost/_capacitor_file_/${path}`);
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share, convertFileSrc });
+
+    expect(adapter.resolveDisplayUrl('   ')).toBe('');
+    expect(adapter.resolveDisplayUrl('data:image/jpeg;base64,abc')).toBe(
+      'data:image/jpeg;base64,abc',
+    );
+    expect(adapter.resolveDisplayUrl('https://cdn.example.com/a.jpg')).toBe(
+      'https://cdn.example.com/a.jpg',
+    );
+    expect(adapter.resolveDisplayUrl('file:///data/user/0/app/files/img.jpg')).toContain(
+      'https://localhost/_capacitor_file_/file:///data/user/0/app/files/img.jpg',
+    );
+    expect(adapter.resolveDisplayUrl('/data/user/0/app/files/img.jpg')).toContain(
+      'https://localhost/_capacitor_file_//data/user/0/app/files/img.jpg',
+    );
+    expect(convertFileSrc).toHaveBeenCalledTimes(2);
+  });
 });

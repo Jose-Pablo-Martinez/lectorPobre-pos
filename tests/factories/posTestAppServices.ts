@@ -88,6 +88,7 @@ function createFakeExternalPorts(
       deletedLocalFiles.push(localPath);
       return Promise.resolve();
     },
+    resolveDisplayUrl: (localPath: string) => localPath,
   };
   const appLifecycle: IAppLifecycleAdapter = {
     onBackButton: () => Promise.resolve(() => undefined),

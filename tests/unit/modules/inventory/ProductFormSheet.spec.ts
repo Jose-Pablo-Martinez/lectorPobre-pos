@@ -163,6 +163,11 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
     expect(wrapper.text()).toContain('Variante 2');
 
     await wrapper.find('button[aria-label="Quitar variante 2"]').trigger('click');
+    expect(wrapper.text()).toContain('Variante 2');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Quitar')
+      ?.trigger('click');
     expect(wrapper.text()).not.toContain('Variante 2');
 
     // Elegir y quitar imagen de la variante
@@ -177,15 +182,29 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
       .find((btn) => btn.text().includes('Quitar imagen'))
       ?.trigger('click');
 
-    // Agregar, editar y quitar atributo
+    // Flujo en 2 pasos para atributos: rechaza incompleto, agrega válido y confirma borrado
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Agregar atributo'))
       ?.trigger('click');
+    expect(wrapper.text()).toContain('Cada atributo debe incluir nombre y valor');
+
     await wrapper.find('input[placeholder="Nombre (ej. Color)"]').setValue('Acabado');
     await wrapper.find('input[placeholder="Valor (ej. Tornasol)"]').setValue('Brillante');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Agregar atributo'))
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('Acabado:');
+    expect(wrapper.text()).toContain('Brillante');
+
     await wrapper.find('button[aria-label="Quitar atributo 1"]').trigger('click');
-    expect(wrapper.find('input[placeholder="Nombre (ej. Color)"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain('Brillante');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Quitar')
+      ?.trigger('click');
+    expect(wrapper.text()).not.toContain('Acabado:');
 
     // Volver a simple y otra vez a multi-variante
     await wrapper
@@ -218,13 +237,18 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
       ?.trigger('click');
     expect(wrapper.text()).not.toContain('Quitar imagen');
 
-    // Agregar variante adicional sobre producto existente simple
+    // Agregar variante adicional sobre producto existente simple y quitar con confirmación en 2 pasos
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Agregar variante adicional'))
       ?.trigger('click');
     expect(wrapper.text()).toContain('Variante 2');
     await wrapper.find('button[aria-label="Quitar variante 2"]').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Quitar')
+      ?.trigger('click');
+    expect(wrapper.text()).not.toContain('Variante 2');
 
     // Deseleccionar subcategoría con toggle
     await wrapper

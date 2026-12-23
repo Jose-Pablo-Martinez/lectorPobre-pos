@@ -183,6 +183,21 @@ describe('productFormValidation', () => {
     );
     expect(badMulti.valid).toBe(false);
 
+    const emptyPrice = validateProductFormDraft(
+      {
+        ...base,
+        name: 'Test',
+        categoryId: 'cat-1',
+        variants: [createEmptyVariantDraft({ priceRaw: '   ', costRaw: '2', stockRaw: '1' })],
+      },
+      false,
+    );
+    expect(emptyPrice.valid).toBe(false);
+    if (!emptyPrice.valid) {
+      expect(emptyPrice.message).toContain('Falta capturar precio de venta');
+      expect(emptyPrice.fieldErrors['variant-0-price']).toContain('Falta capturar');
+    }
+
     const badPrice = validateProductFormDraft(
       {
         ...base,
@@ -269,8 +284,7 @@ describe('productFormValidation', () => {
   it('valida ajustes de stock positivos, negativos, tope máximo y motivo obligatorio', () => {
     expect(
       validateStockAdjustForm({
-        mode: 'restock',
-        sign: 'add',
+        direction: 'add',
         quantityRaw: '0',
         reason: 'Prueba',
         currentStock: 5,
@@ -278,8 +292,7 @@ describe('productFormValidation', () => {
     ).toBe(false);
     expect(
       validateStockAdjustForm({
-        mode: 'manual_adjust',
-        sign: 'subtract',
+        direction: 'subtract',
         quantityRaw: '10',
         reason: 'Prueba',
         currentStock: 5,
@@ -287,8 +300,7 @@ describe('productFormValidation', () => {
     ).toBe(false);
     expect(
       validateStockAdjustForm({
-        mode: 'restock',
-        sign: 'add',
+        direction: 'add',
         quantityRaw: '99999',
         reason: 'Prueba',
         currentStock: 5,
@@ -296,8 +308,7 @@ describe('productFormValidation', () => {
     ).toBe(false);
     expect(
       validateStockAdjustForm({
-        mode: 'restock',
-        sign: 'add',
+        direction: 'add',
         quantityRaw: '2',
         reason: '   ',
         currentStock: 5,
@@ -305,12 +316,29 @@ describe('productFormValidation', () => {
     ).toBe(false);
     expect(
       validateStockAdjustForm({
-        mode: 'manual_adjust',
-        sign: 'subtract',
+        direction: 'subtract',
         quantityRaw: '2',
         reason: 'Conteo',
         currentStock: 5,
       }),
-    ).toEqual({ valid: true, signedDelta: -2, cleanReason: 'Conteo' });
+    ).toEqual({
+      valid: true,
+      signedDelta: -2,
+      movementType: 'manual_adjust',
+      cleanReason: 'Conteo',
+    });
+    expect(
+      validateStockAdjustForm({
+        direction: 'add',
+        quantityRaw: '3',
+        reason: 'Taller',
+        currentStock: 5,
+      }),
+    ).toEqual({
+      valid: true,
+      signedDelta: 3,
+      movementType: 'restock',
+      cleanReason: 'Taller',
+    });
   });
 });

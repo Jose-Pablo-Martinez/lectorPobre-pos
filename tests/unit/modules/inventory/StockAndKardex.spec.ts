@@ -51,7 +51,7 @@ const PRODUCT: ProductWithVariants = {
 };
 
 describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
-  it('calcula vista previa en vivo, cambia entre reposición y manual y emite ajuste negativo', async () => {
+  it('calcula vista previa en vivo con botones + / - y emite ajuste negativo o reposición', async () => {
     const wrapper = mount(StockAdjustModal, {
       props: { open: false, product: PRODUCT, variant: VARIANT },
     });
@@ -61,18 +61,7 @@ describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.find('[role="alert"]').text()).toContain('motivo');
 
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Ajuste manual'))
-      ?.trigger('click');
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Sumar'))
-      ?.trigger('click');
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Descontar'))
-      ?.trigger('click');
+    await wrapper.find('button[aria-label="Descontar piezas"]').trigger('click');
 
     await wrapper.find('input[inputmode="numeric"]').setValue('99');
     expect(wrapper.find('output').text()).toContain('5 → -94');
@@ -93,10 +82,8 @@ describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
       reason: 'Conteo físico',
     });
 
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text().includes('Reposición'))
-      ?.trigger('click');
+    await wrapper.find('button[aria-label="Sumar piezas"]').trigger('click');
+    expect(wrapper.find('output').text()).toContain('5 → 7');
     await wrapper.setProps({ open: false });
   });
 

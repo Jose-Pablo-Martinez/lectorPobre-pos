@@ -70,11 +70,12 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
     expect(wrapper.text()).toContain('Periquito');
 
-    // Limpiar filtros con botón real
-    const clearBtn = filtersBar
+    // No duplicar botón "Limpiar filtros" en estado vacío (solo el de InventoryFiltersBar)
+    const allClearButtons = wrapper
       .findAll('button')
-      .find((btn) => btn.text().trim() === 'Limpiar filtros');
-    await clearBtn?.trigger('click');
+      .filter((btn) => btn.text().trim() === 'Limpiar filtros');
+    expect(allClearButtons).toHaveLength(1);
+    await allClearButtons[0]?.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Pin Zorro');
 
@@ -135,14 +136,14 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
     expect(wrapper.text()).toContain('Print Gato Pro');
 
-    // Ajustar existencias desde tarjeta
-    await wrapper.find('button[aria-label*="Ajustar existencias de Pin Zorro"]').trigger('click');
+    // Modificar piezas desde tarjeta (botón renombrado a "Piezas")
+    await wrapper.find('button[aria-label*="Modificar piezas de Pin Zorro"]').trigger('click');
     await flushPromises();
     await wrapper.find('textarea[placeholder*="Reposición"]').setValue('Reposición bazar');
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
 
-    // Ver Kardex
+    // Ver historial (botón renombrado a "Historial")
     await wrapper.find('button[aria-label*="Ver historial de Pin Zorro"]').trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Reposición bazar');
@@ -152,7 +153,7 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
       ?.trigger('click');
     await flushPromises();
 
-    // Exportar PDF (RF-39): cancelar primero y luego exportar filtrado con costos incluidos
+    // Exportar PDF (RF-39): exportar todo el catálogo activo con costos incluidos
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Exportar PDF'))
@@ -186,8 +187,8 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
     expect(ctx.sharedBinaries[0]?.filename).toMatch(/^inventario-stock-/);
 
-    // Probar cierre de StockAdjustModal y ProductFormSheet
-    await wrapper.find('button[aria-label*="Ajustar existencias de Pin Zorro"]').trigger('click');
+    // Probar cierre de StockAdjustModal
+    await wrapper.find('button[aria-label*="Modificar piezas de Pin Zorro"]').trigger('click');
     await flushPromises();
     await wrapper.findComponent({ name: 'StockAdjustModal' }).vm.$emit('close');
     await flushPromises();
@@ -227,13 +228,19 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await wrapper.find('button[aria-label="Quitar Pin Zorro"]').trigger('click');
     await flushPromises();
 
-    // Agregar de nuevo dos veces y guardar con notas
+    // Agregar de nuevo dos veces, usar botón "Ver lista" y verificar vista previa Actual → Nuevo (+2)
     const pickPin = wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Pin Zorro'));
     await pickPin?.trigger('click');
     await pickPin?.trigger('click');
     await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Ver lista'))
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('Actual: 2 → Nuevo:');
+    expect(wrapper.text()).toContain('4 (+2)');
     await wrapper.find('textarea[placeholder*="Lote bazar"]').setValue('Entrega taller');
 
     await wrapper
@@ -313,5 +320,34 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
 
     expect(ctx.sharedBinaries.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('impide superar el tope máximo de inventario (99,999) desde Nota de Entrada', async () => {
+    const cats = await ctx.services.repos.products.listCategories();
+    await ctx.services.repos.products.createProduct({
+      name: 'Sticker Tope',
+      categoryId: cats[0]!.id,
+      stock: 99_999,
+      priceCents: 2500,
+    });
+
+    const wrapper = mount(InventoryView);
+    await flushPromises();
+    await wrapper
+      .findAll('button[role="tab"]')
+      .find((btn) => btn.text().trim() === 'Entradas')
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Nueva entrada'))
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Sticker Tope'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('99,999');
   });
 });
