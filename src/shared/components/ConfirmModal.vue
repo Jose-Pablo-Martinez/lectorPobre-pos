@@ -19,6 +19,7 @@ interface Props {
   readonly variant?: 'danger' | 'primary';
   readonly requireDoubleConfirm?: boolean;
   readonly doubleConfirmLabel?: string;
+  readonly confirmDisabled?: boolean;
 }
 
 const {
@@ -30,6 +31,7 @@ const {
   variant = 'danger',
   requireDoubleConfirm = false,
   doubleConfirmLabel = 'Confirmación de ejecución irreversible',
+  confirmDisabled = false,
 } = defineProps<Props>();
 
 const emit = defineEmits<{ confirm: []; cancel: [] }>();
@@ -37,7 +39,7 @@ const slots = useSlots();
 const checkboxId = useId();
 const acknowledged = ref(false);
 
-const canConfirm = computed(() => !requireDoubleConfirm || acknowledged.value);
+const canConfirm = computed(() => !confirmDisabled && (!requireDoubleConfirm || acknowledged.value));
 const hasBody = computed(
   () => (message?.trim().length ?? 0) > 0 || requireDoubleConfirm || Boolean(slots.default),
 );

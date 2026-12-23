@@ -3,7 +3,7 @@
     "connectionId": "jose-pablo",
     "projectKey": "Jose-Pablo-Martinez_lectorPobre-pos"
   },
-  "sonarlint.analysisExcludesStandalone": "android/**",
+  "sonarlint.analysisExcludesStandalone": "android/**,src/database/migrations/**/*.sql",
   "java.import.gradle.enabled": false,
   "java.import.exclusions": [
     "**/node_modules/**",

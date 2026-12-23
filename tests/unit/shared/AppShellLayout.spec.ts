@@ -53,7 +53,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     const tabLinks = wrapper.findAll('nav[aria-label="Navegación principal"] a');
     expect(tabLinks).toHaveLength(4);
     const tabLabels = tabLinks.map((link) => link.text());
-    expect(tabLabels).toEqual(['Ventas', 'Catálogo', 'Promos', 'Sesiones']);
+    expect(tabLabels).toEqual(['Ventas', 'Catálogo', 'Promos', 'Cortes']);
     expect(wrapper.find('header a[aria-label="Promociones"]').exists()).toBe(false);
     expect(wrapper.find('nav[aria-label="Navegación principal"] a[aria-label="Promociones"]').exists()).toBe(true);
     expect(wrapper.find('nav[aria-label="Navegación lateral"]').exists()).toBe(false);
@@ -112,10 +112,18 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(drawer.text()).not.toContain('Navegación');
     const drawerLinks = drawer.findAll('nav[aria-label="Menú de secciones"] a');
     expect(drawerLinks).toHaveLength(7);
-    expect(drawerLinks.map((link) => link.text())).toContain('Promociones');
-    expect(drawerLinks.map((link) => link.text())).toContain('Archivos');
+    expect(drawerLinks.map((link) => link.text())).toEqual([
+      'Ventas',
+      'Catálogo',
+      'Promos',
+      'Aliados',
+      'Cortes',
+      'Archivos',
+      'Ajustes',
+    ]);
     expect(drawerLinks.map((link) => link.text())).not.toContain('Importar y exportar');
-    expect(drawerLinks.map((link) => link.text())).toContain('Catálogo');
+    expect(drawerLinks.map((link) => link.text())).not.toContain('Punto de venta');
+    expect(drawerLinks.map((link) => link.text())).not.toContain('Promociones');
     const overlay = wrapper.get('div.fixed.inset-0');
     expect(overlay.classes()).toContain('overscroll-contain');
     const scrim = wrapper.get('button.fixed.inset-0');

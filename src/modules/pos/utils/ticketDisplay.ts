@@ -31,6 +31,9 @@ export function getTicketDisplayLabel(detail: TicketDetail, index = 0): string {
   if (custom.length > 0) {
     return custom;
   }
+  if (detail.ticket.sessionNumber && detail.ticket.sessionNumber > 0) {
+    return `Ticket #${detail.ticket.sessionNumber}`;
+  }
   const folioSuffix = detail.ticket.folio.split('-').at(-1);
   return folioSuffix ? `Ticket #${Number(folioSuffix)}` : `Ticket ${index + 1}`;
 }

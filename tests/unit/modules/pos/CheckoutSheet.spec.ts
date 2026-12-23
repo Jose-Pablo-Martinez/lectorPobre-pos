@@ -79,23 +79,39 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
       },
     });
 
-    // Efectivo: $200.00 -> cambio $25.00; $100.00 -> faltante $75.00; Exacto -> $0.00
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === '$200')!
-      .trigger('click');
+    // Efectivo: inicia con "Exacto" iluminado y muestra Pago exacto
+    const exactBtn = wrapper.findAll('button').find((btn) => btn.text() === 'Exacto')!;
+    const bill200Btn = wrapper.findAll('button').find((btn) => btn.text() === '$200')!;
+    const bill100Btn = wrapper.findAll('button').find((btn) => btn.text() === '$100')!;
+    expect(exactBtn.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.get('output[aria-live="polite"]').text()).toContain('Pago exacto');
+    expect(wrapper.get('output[aria-live="polite"]').text()).toContain('$0.00');
+
+    // $200.00 -> ilumina $200 y cambio $25.00; $100.00 -> faltante $75.00
+    await bill200Btn.trigger('click');
+    expect(exactBtn.attributes('aria-pressed')).toBe('false');
+    expect(bill200Btn.attributes('aria-pressed')).toBe('true');
     expect(wrapper.get('output[aria-live="polite"]').text()).toContain('$25.00');
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === '$100')!
-      .trigger('click');
+    await bill100Btn.trigger('click');
     expect(wrapper.get('output[aria-live="polite"]').text()).toContain('Faltante');
     expect(wrapper.get('output[aria-live="polite"]').text()).toContain('$75.00');
-    await wrapper
-      .findAll('button')
-      .find((btn) => btn.text() === 'Exacto')!
-      .trigger('click');
+    // Borrar el campo regresa a modo Exacto automáticamente
+    const tenderedInput = wrapper.get('section[aria-label="Calculadora de cambio"] input');
+    await tenderedInput.setValue('180');
+    expect(bill100Btn.attributes('aria-pressed')).toBe('false');
+    expect(exactBtn.attributes('aria-pressed')).toBe('false');
+    expect(wrapper.get('output[aria-live="polite"]').text()).toContain('$5.00');
+    await tenderedInput.setValue('');
+    expect(exactBtn.attributes('aria-pressed')).toBe('true');
+    await exactBtn.trigger('click');
+    expect(wrapper.get('output[aria-live="polite"]').text()).toContain('Pago exacto');
     expect(wrapper.get('output[aria-live="polite"]').text()).toContain('$0.00');
+    // Actualiza el importe exacto si cambia el total a pagar (ej. Pago Mixto)
+    await wrapper.setProps({ ticketDetail: { ...ticketsStore.activeTicket!, totals: { ...ticketsStore.activeTicket!.totals, grossTotalCents: 15000 } } });
+    await flushPromises();
+    expect((tenderedInput.element as HTMLInputElement).value).toBe('150.00');
+    await wrapper.setProps({ ticketDetail: ticketsStore.activeTicket });
+    await flushPromises();
 
     // Transferencia: abrir modal QR (caja blanca fija bg-white) y copiar CLABE
     await wrapper.get('input[type="radio"][value="transfer"]').setValue(true);
@@ -134,7 +150,8 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     // Toque corto NO confirma venta; mantener 2 s sí confirma pago único en Terminal
     const confirmBtn = wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Confirmar venta'))!;
+      .find((btn) => btn.text().includes('Cobrar $175.00'))!;
+    expect(confirmBtn.text()).not.toContain('·');
     await confirmBtn.trigger('click');
     expect(wrapper.emitted('confirm')).toBeUndefined();
     await holdButtonToConfirm(confirmBtn);
@@ -184,7 +201,7 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
     await holdButtonToConfirm(
       wrapper
         .findAll('button')
-        .find((btn) => btn.text().includes('Confirmar venta'))!,
+        .find((btn) => btn.text().includes('Cobrar $175.00'))!,
     );
     expect(wrapper.emitted('confirm')?.[0]).toEqual([
       [

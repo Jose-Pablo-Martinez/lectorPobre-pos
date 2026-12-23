@@ -56,8 +56,8 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     to: '/sessions',
-    label: 'Sesiones',
-    shortLabel: 'Sesiones',
+    label: 'Cortes',
+    shortLabel: 'Cortes',
     icon: CalendarClock,
     mobileVisible: true,
   },

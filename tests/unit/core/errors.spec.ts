@@ -69,7 +69,7 @@ describe('errors — catálogo cerrado de 19 códigos y constantes de dominio', 
     expect(PROMO_TYPES).toHaveLength(5);
     expect(PROMO_SCOPE_TYPES).toHaveLength(6);
     expect(PROMO_TARGET_TYPES).toHaveLength(4);
-    expect(WORK_SESSION_TYPES).toHaveLength(4);
+    expect(WORK_SESSION_TYPES).toHaveLength(6);
     expect(WORK_SESSION_STATUSES).toEqual(['active', 'closed']);
     expect(PARTNER_BUSINESS_MODELS).toEqual(['consignment', 'wholesale', 'both']);
     expect(INVENTORY_NOTE_TYPES).toHaveLength(4);

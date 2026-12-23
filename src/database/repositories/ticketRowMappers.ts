@@ -21,6 +21,7 @@ export interface TicketDbRow {
   readonly id: string;
   readonly folio: string;
   readonly session_id: string;
+  readonly session_number?: number;
   readonly customer_label: string | null;
   readonly status: TicketStatus;
   readonly notes: string | null;
@@ -90,6 +91,7 @@ export function mapTicketRow(row: TicketDbRow): Ticket {
     id: row.id,
     folio: row.folio,
     sessionId: row.session_id,
+    sessionNumber: row.session_number ?? 0,
     customerLabel: row.customer_label,
     status: row.status,
     notes: row.notes,

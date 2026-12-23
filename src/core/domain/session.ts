@@ -6,8 +6,15 @@
  */
 import type { PaymentMethodCode } from './ticket';
 
-/** Clasificación de eventos u operación de taller para `work_sessions.session_type`. */
-export const WORK_SESSION_TYPES = ['bazar', 'lucha_libre', 'workshop', 'other'] as const;
+/** Clasificación de eventos u operación en tienda para `work_sessions.session_type`. */
+export const WORK_SESSION_TYPES = [
+  'bazar',
+  'lucha_libre',
+  'tsunami',
+  'filey',
+  'workshop',
+  'other',
+] as const;
 
 export type WorkSessionType = (typeof WORK_SESSION_TYPES)[number];
 

@@ -370,7 +370,7 @@ function handleGoSettings(): void {
         :loading="busy"
         @confirm="handleConfirm"
       >
-        Confirmar venta · {{ formatMoney(grossTotalCents) }}
+        Cobrar {{ formatMoney(grossTotalCents) }}
       </HoldConfirmButton>
     </template>
 

@@ -104,6 +104,54 @@ export async function ensureDatabasePragmas(db: IDatabaseAdapter): Promise<void>
   await db.execute('PRAGMA busy_timeout = 5000');
 }
 
+async function verifyForeignKeysAfterMigration(
+  db: IDatabaseAdapter,
+  migrationName: string,
+): Promise<void> {
+  await db.execute('PRAGMA foreign_keys = ON');
+  const fkViolations = await db.query('PRAGMA foreign_key_check');
+  if (fkViolations.length > 0) {
+    throw new AppError(
+      'MIGRATION_FAILED',
+      `La migración "${migrationName}" dejó referencias foráneas inválidas.`,
+    );
+  }
+}
+
+async function applySingleMigration(
+  db: IDatabaseAdapter,
+  migration: DatabaseMigration,
+): Promise<void> {
+  const statements = splitSqlStatements(migration.sql).filter(shouldExecuteInMigrationTransaction);
+  try {
+    if (migration.disableForeignKeys) {
+      await db.execute('PRAGMA foreign_keys = OFF');
+    }
+    await db.runTransaction(async (tx) => {
+      for (const statement of statements) {
+        await tx.execute(statement);
+      }
+    });
+    if (migration.disableForeignKeys) {
+      await verifyForeignKeysAfterMigration(db, migration.name);
+    }
+    await db.setUserVersion(migration.version);
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'MIGRATION_FAILED') {
+      throw error;
+    }
+    throw new AppError(
+      'MIGRATION_FAILED',
+      `Fallo al aplicar la migración "${migration.name}" (v${migration.version}).`,
+      error,
+    );
+  } finally {
+    if (migration.disableForeignKeys) {
+      await db.execute('PRAGMA foreign_keys = ON');
+    }
+  }
+}
+
 /**
  * Ejecuta en secuencia todas las migraciones pendientes según `PRAGMA user_version`,
  * conservando intactos los datos de versiones anteriores (`RNF-07`).
@@ -125,24 +173,8 @@ export async function runDatabaseMigrations(
     .toSorted((left, right) => left.version - right.version);
 
   for (const migration of pending) {
-    const statements = splitSqlStatements(migration.sql).filter(
-      shouldExecuteInMigrationTransaction,
-    );
-    try {
-      await db.runTransaction(async (tx) => {
-        for (const statement of statements) {
-          await tx.execute(statement);
-        }
-      });
-      await db.setUserVersion(migration.version);
-      currentVersion = migration.version;
-    } catch (error) {
-      throw new AppError(
-        'MIGRATION_FAILED',
-        `Fallo al aplicar la migración "${migration.name}" (v${migration.version}).`,
-        error,
-      );
-    }
+    await applySingleMigration(db, migration);
+    currentVersion = migration.version;
   }
 
   return currentVersion;

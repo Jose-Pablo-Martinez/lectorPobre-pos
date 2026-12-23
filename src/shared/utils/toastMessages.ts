@@ -55,4 +55,9 @@ export const TOAST_MESSAGES = {
   remissionPdfShared: 'Nota de remisión PDF generada',
   settlementPdfShared: 'Comprobante de liquidación PDF generado',
   partnerItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
+  sessionUpdated: 'Sesión actualizada',
+  ticketCancelledRestore: 'Ticket cancelado y piezas devueltas al inventario',
+  ticketCancelledNoRestore: 'Ticket cancelado sin devolver piezas al inventario',
+  sessionCutExecuted: 'Corte realizado y nueva sesión iniciada',
+  sessionPurged: 'Sesión archivada eliminada',
 } as const;

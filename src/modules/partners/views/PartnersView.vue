@@ -7,7 +7,7 @@
  * @satisfies RF-28, RF-29, RF-30, RF-31, RNF-06, RC-01, RC-02, RC-03
  */
 import { ArrowLeft, Handshake, Plus, Search } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, onMounted, ref, useId, watch } from 'vue';
 import type { PartnerLocation, PaymentMethodCode } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
 import { hasAppServices } from '@/platform/appServices';
@@ -15,7 +15,7 @@ import CloseButton from '@/shared/components/CloseButton.vue';
 import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
-import { registerOverlayCloser, unregisterOverlayCloser } from '@/shared/composables/useModalStack';
+import { useMasterDetailOverlay } from '@/shared/composables/useMasterDetailOverlay';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import { formatBpsPercent } from '@/shared/utils/formatMoney';
 import PartnerConsignmentBalanceCard from '../components/PartnerConsignmentBalanceCard.vue';
@@ -38,7 +38,6 @@ const searchInputId = useId();
 
 const activeTab = ref<PartnersTab>('partners');
 const searchQuery = ref('');
-const mobileDetailOpen = ref(false);
 const formOpen = ref(false);
 const editingPartner = ref<PartnerLocation | null>(null);
 const dispatchOpen = ref(false);
@@ -46,10 +45,8 @@ const dispatchMode = ref<PartnerOutboundDispatchMode>('consignment_out');
 const returnOpen = ref(false);
 const settlementOpen = ref(false);
 const quickNoteDetail = ref<InventoryNotePdfDetail | null>(null);
-let detailOverlayId: number | null = null;
-
-const showListPane = computed(() => usesSplitView.value || !mobileDetailOpen.value);
-const showDetailPane = computed(() => usesSplitView.value || mobileDetailOpen.value);
+const { showListPane, showDetailPane, openMobileDetail, closeMobileDetail } =
+  useMasterDetailOverlay(usesSplitView);
 
 const filteredPartners = computed(() => {
   const needle = searchQuery.value.trim().toLowerCase();
@@ -69,32 +66,6 @@ const selectedPendingNotes = computed(() =>
     : [],
 );
 
-function releaseDetailOverlay(): void {
-  if (detailOverlayId !== null) {
-    unregisterOverlayCloser(detailOverlayId);
-    detailOverlayId = null;
-  }
-}
-
-function closeMobileDetail(): void {
-  mobileDetailOpen.value = false;
-  releaseDetailOverlay();
-}
-
-watch([mobileDetailOpen, usesSplitView], ([isOpen, isSplit]) => {
-  if (isSplit && isOpen) {
-    closeMobileDetail();
-    return;
-  }
-  if (isOpen && !isSplit && detailOverlayId === null) {
-    detailOverlayId = registerOverlayCloser(closeMobileDetail);
-    return;
-  }
-  if (!isOpen) {
-    releaseDetailOverlay();
-  }
-});
-
 watch(activeTab, (tab) => {
   if (tab !== 'partners') {
     closeMobileDetail();
@@ -108,13 +79,9 @@ onMounted(async () => {
   await partnersStore.loadWorkspace(false);
 });
 
-onBeforeUnmount(releaseDetailOverlay);
-
 function handleSelectPartner(partnerId: string): void {
   partnersStore.selectPartner(partnerId);
-  if (!usesSplitView.value) {
-    mobileDetailOpen.value = true;
-  }
+  openMobileDetail();
 }
 
 function openCreatePartner(): void {

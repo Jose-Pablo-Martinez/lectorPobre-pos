@@ -172,7 +172,7 @@ describe('PosView — flujos móviles y responsividad vertical/horizontal [UT-UI
       .trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Cobrar ticket');
-    expect(wrapper.text()).toContain('Confirmar venta · $110.00');
+    expect(wrapper.text()).toContain('Cobrar $110.00');
     await wrapper
       .findAll('dialog')
       .at(-1)!

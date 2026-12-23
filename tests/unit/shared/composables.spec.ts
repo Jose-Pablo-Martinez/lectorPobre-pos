@@ -3,6 +3,7 @@ import { effectScope, nextTick, ref } from 'vue';
 import type { IAppLifecycleAdapter, IPreferencesAdapter } from '@/core/ports';
 import { resetBodyScrollLock, useBodyScrollLock } from '@/shared/composables/useBodyScrollLock';
 import { useFocusTrap } from '@/shared/composables/useFocusTrap';
+import { useMasterDetailOverlay } from '@/shared/composables/useMasterDetailOverlay';
 import {
   clearOverlayStack,
   closeTopOverlay,
@@ -334,5 +335,48 @@ describe('Composables compartidos — tema, foco, toasts y pila modal', () => {
     });
     scope.stop();
     vi.advanceTimersByTime(5000);
+  });
+
+  it('useMasterDetailOverlay coordina Maestro-Detalle móvil, botón Atrás y transición a Split View', async () => {
+    const usesSplitView = ref(false);
+    const scope = effectScope();
+    const controller = scope.run(() => useMasterDetailOverlay(usesSplitView))!;
+
+    expect(controller.showListPane.value).toBe(true);
+    expect(controller.showDetailPane.value).toBe(false);
+
+    controller.openMobileDetail();
+    await nextTick();
+    expect(controller.mobileDetailOpen.value).toBe(true);
+    expect(controller.showListPane.value).toBe(false);
+    expect(controller.showDetailPane.value).toBe(true);
+
+    // El botón Atrás global cierra el panel móvil y libera la pila
+    expect(closeTopOverlay()).toBe(true);
+    await nextTick();
+    expect(controller.mobileDetailOpen.value).toBe(false);
+    expect(controller.showListPane.value).toBe(true);
+
+    // Reabrir y cambiar a Split View cierra el overlay móvil automáticamente
+    controller.openMobileDetail();
+    await nextTick();
+    usesSplitView.value = true;
+    await nextTick();
+    expect(controller.mobileDetailOpen.value).toBe(false);
+    expect(controller.showListPane.value).toBe(true);
+    expect(controller.showDetailPane.value).toBe(true);
+    expect(closeTopOverlay()).toBe(false);
+
+    // En Split View no marca el overlay móvil como abierto
+    controller.openMobileDetail();
+    expect(controller.mobileDetailOpen.value).toBe(false);
+
+    // En móvil deja un overlay registrado para validar limpieza en onScopeDispose
+    usesSplitView.value = false;
+    await nextTick();
+    controller.openMobileDetail();
+    await nextTick();
+    scope.stop();
+    expect(closeTopOverlay()).toBe(false);
   });
 });

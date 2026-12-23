@@ -14,6 +14,7 @@ import {
   addRetentionDaysIso,
   calculateSessionCutSummary,
 } from '@/core/services/cutCalculator';
+import { resetSessionTicketNumber } from './sequenceHelper';
 import { type WorkSessionDbRow } from './sessionRowMappers';
 import { type TicketPaymentDbRow } from './ticketRowMappers';
 
@@ -173,4 +174,5 @@ export async function executeCloseSessionWithCut(
       nowIso,
     ],
   );
+  await resetSessionTicketNumber(tx, nowIso);
 }
