@@ -47,6 +47,12 @@ export interface DeleteVariantResult {
   readonly outcome: 'deleted' | 'deactivated';
 }
 
+/** Resultado al solicitar la eliminación de un producto completo (hard-delete o baja lógica). */
+export interface DeleteProductResult {
+  readonly outcome: 'deleted' | 'deactivated';
+  readonly orphanedImagePaths: readonly string[];
+}
+
 async function hasVariantOperationalHistory(
   tx: IDatabaseTransaction,
   variantId: string,
@@ -336,10 +342,68 @@ export function createProductRepository(db: IDatabaseAdapter, clock: IClock) {
     });
   }
 
+  async function deleteProduct(productId: string): Promise<DeleteProductResult> {
+    const nowIso = clock.nowIso();
+    return db.runTransaction(async (tx) => {
+      const productRows = await tx.query<{
+        readonly id: string;
+        readonly local_image_path: string | null;
+      }>('SELECT id, local_image_path FROM products WHERE id = ?', [productId]);
+      const productRow = productRows[0];
+      if (!productRow) {
+        throw new AppError('PRODUCT_NOT_FOUND', `No existe el producto "${productId}".`);
+      }
+
+      const variantRows = await tx.query<{
+        readonly id: string;
+        readonly local_image_path: string | null;
+      }>('SELECT id, local_image_path FROM product_variants WHERE product_id = ?', [productId]);
+
+      let hasHistory = false;
+      for (const variant of variantRows) {
+        if (await hasVariantOperationalHistory(tx, variant.id)) {
+          hasHistory = true;
+          break;
+        }
+      }
+
+      if (hasHistory) {
+        // SQLite protege integridad contable (`ON DELETE RESTRICT`); se desactiva todo el producto.
+        await tx.execute('UPDATE products SET is_active = 0, updated_at = ? WHERE id = ?', [
+          nowIso,
+          productId,
+        ]);
+        await tx.execute(
+          'UPDATE product_variants SET is_active = 0, updated_at = ? WHERE product_id = ?',
+          [nowIso, productId],
+        );
+        return { outcome: 'deactivated' as const, orphanedImagePaths: [] };
+      }
+
+      const orphanedImagePaths: string[] = [];
+      if (productRow.local_image_path) {
+        orphanedImagePaths.push(productRow.local_image_path);
+      }
+      for (const variant of variantRows) {
+        if (variant.local_image_path) {
+          orphanedImagePaths.push(variant.local_image_path);
+        }
+        await tx.execute(
+          "DELETE FROM inventory_movements WHERE variant_id = ? AND movement_type = 'initial_load'",
+          [variant.id],
+        );
+      }
+      await tx.execute('DELETE FROM product_variants WHERE product_id = ?', [productId]);
+      await tx.execute('DELETE FROM products WHERE id = ?', [productId]);
+      return { outcome: 'deleted' as const, orphanedImagePaths };
+    });
+  }
+
   return {
     ...taxonomy,
     createProduct,
     updateProduct,
+    deleteProduct,
     addVariant,
     updateVariant,
     deleteVariant,

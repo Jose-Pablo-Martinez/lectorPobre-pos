@@ -193,7 +193,7 @@ export async function seedDemoPartners(
       { variantId: v['STK-PERI-01'].id, quantity: 4, unitPriceCentsOverride: 1800 },
       { variantId: v['PRT-JAR-A6'].id, quantity: 3, unitPriceCentsOverride: 4500 },
     ],
-    notes: 'Compra en firme liquidada en efectivo al entregar.',
+    notes: 'Pedido liquidado en efectivo al entregar.',
   });
 
   return { partnersCount: 3, inventoryNotesCount: 6, settlementsCount: 1 };

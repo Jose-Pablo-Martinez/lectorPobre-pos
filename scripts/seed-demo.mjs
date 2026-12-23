@@ -263,7 +263,7 @@ function insertPartnerFixtures(db, variantBySku) {
     partnerId: cafeLibretaId,
     paymentStatus: 'paid',
     paymentMethodCode: 'cash',
-    notes: 'Compra en firme liquidada en efectivo al entregar.',
+    notes: 'Pedido liquidado en efectivo al entregar.',
     items: [
       { sku: 'STK-PERI-01', quantity: 4, stockDelta: -4, unitPriceCents: 1800 },
       { sku: 'PRT-JAR-A6', quantity: 3, stockDelta: -3, unitPriceCents: 4500 },
