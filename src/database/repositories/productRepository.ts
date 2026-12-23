@@ -7,7 +7,7 @@
  */
 import { AppError } from '@/core/domain';
 import type { ProductScope, ProductVariant, ProductWithVariants } from '@/core/domain';
-import type { IClock, IDatabaseAdapter } from '@/core/ports';
+import type { IClock, IDatabaseAdapter, IDatabaseTransaction } from '@/core/ports';
 import {
   type ProductDbRow,
   type ProductVariantDbRow,
@@ -41,6 +41,30 @@ export type {
   UpdateVariantInput,
   VariantAttributeInput,
 } from './catalogTypes';
+
+/** Resultado al solicitar la eliminación de una variante existente en 3FN. */
+export interface DeleteVariantResult {
+  readonly outcome: 'deleted' | 'deactivated';
+}
+
+async function hasVariantOperationalHistory(
+  tx: IDatabaseTransaction,
+  variantId: string,
+): Promise<boolean> {
+  const checks: readonly string[] = [
+    'SELECT 1 AS found FROM ticket_items WHERE variant_id = ? LIMIT 1',
+    'SELECT 1 AS found FROM inventory_note_items WHERE variant_id = ? LIMIT 1',
+    'SELECT 1 AS found FROM partner_settlement_items WHERE variant_id = ? LIMIT 1',
+    "SELECT 1 AS found FROM inventory_movements WHERE variant_id = ? AND movement_type != 'initial_load' LIMIT 1",
+  ];
+  for (const sql of checks) {
+    const rows = await tx.query<{ readonly found: number }>(sql, [variantId]);
+    if (rows.length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
 
 async function readHydratedVariant(
   db: IDatabaseAdapter,
@@ -249,12 +273,76 @@ export function createProductRepository(db: IDatabaseAdapter, clock: IClock) {
     return readHydratedVariant(db, variantId);
   }
 
+  async function deleteVariant(variantId: string): Promise<DeleteVariantResult> {
+    const nowIso = clock.nowIso();
+    return db.runTransaction(async (tx) => {
+      const targetRows = await tx.query<{
+        readonly id: string;
+        readonly product_id: string;
+        readonly is_default: number;
+      }>('SELECT id, product_id, is_default FROM product_variants WHERE id = ?', [variantId]);
+      const target = targetRows[0];
+      if (!target) {
+        throw new AppError('VARIANT_NOT_FOUND', `No existe la variante "${variantId}".`);
+      }
+
+      const countRows = await tx.query<{ readonly total: number }>(
+        'SELECT COUNT(*) AS total FROM product_variants WHERE product_id = ?',
+        [target.product_id],
+      );
+      if ((countRows[0]?.total ?? 0) <= 1) {
+        throw new AppError('INVALID_AMOUNT', 'El producto debe conservar al menos una variante.');
+      }
+
+      const hasHistory = await hasVariantOperationalHistory(tx, variantId);
+      if (hasHistory) {
+        // SQLite protege integridad contable (`ON DELETE RESTRICT`); se desactiva en lugar de borrar.
+        await tx.execute(
+          'UPDATE product_variants SET is_active = 0, updated_at = ? WHERE id = ?',
+          [nowIso, variantId],
+        );
+        await tx.execute('UPDATE products SET updated_at = ? WHERE id = ?', [
+          nowIso,
+          target.product_id,
+        ]);
+        return { outcome: 'deactivated' as const };
+      }
+
+      await tx.execute(
+        "DELETE FROM inventory_movements WHERE variant_id = ? AND movement_type = 'initial_load'",
+        [variantId],
+      );
+      await tx.execute('DELETE FROM product_variants WHERE id = ?', [variantId]);
+
+      if (target.is_default === 1) {
+        const siblings = await tx.query<{ readonly id: string }>(
+          'SELECT id FROM product_variants WHERE product_id = ? ORDER BY sort_order ASC, created_at ASC LIMIT 1',
+          [target.product_id],
+        );
+        const replacement = siblings[0];
+        if (replacement) {
+          await tx.execute(
+            'UPDATE product_variants SET is_default = 1, updated_at = ? WHERE id = ?',
+            [nowIso, replacement.id],
+          );
+        }
+      }
+
+      await tx.execute('UPDATE products SET updated_at = ? WHERE id = ?', [
+        nowIso,
+        target.product_id,
+      ]);
+      return { outcome: 'deleted' as const };
+    });
+  }
+
   return {
     ...taxonomy,
     createProduct,
     updateProduct,
     addVariant,
     updateVariant,
+    deleteVariant,
     getProductById,
     listProductsWithVariants,
   };
