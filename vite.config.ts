@@ -1,12 +1,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig } from 'vite';
 import { type Plugin, defineConfig } from 'vite';
 
-/**
- * Configuración base de Vite para lectorpobre-pos.
- * Aísla módulos nativos de Node (better-sqlite3) fuera del bundle cliente/Android.
- */
 /**
  * CSP estricta inyectada únicamente en build de producción (`dist/index.html` y `.apk` Android).
  * En producción todo el CSS se emite como archivo externo (`style-src 'self'`) sin `'unsafe-inline'`,
@@ -48,7 +43,6 @@ function strictCspPlugin(): Plugin {
  * Aísla módulos nativos de Node (better-sqlite3) fuera del bundle cliente/Android.
  */
 export default defineConfig({
-  plugins: [vue()],
   plugins: [vue(), strictCspPlugin()],
   resolve: {
     alias: {
