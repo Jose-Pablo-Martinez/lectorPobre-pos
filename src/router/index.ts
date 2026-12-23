@@ -49,6 +49,9 @@ function resolveRouteComponent(path: string, label: string) {
   if (path === '/promotions') {
     return () => import('@/modules/pos/views/PromotionsAdminView.vue');
   }
+  if (path === '/partners') {
+    return () => import('@/modules/partners/views/PartnersView.vue');
+  }
   return createModulePlaceholder(label, MODULE_DESCRIPTIONS[path] ?? label);
 }
 
