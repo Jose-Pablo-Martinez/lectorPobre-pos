@@ -32,6 +32,7 @@ const {
 
 const emit = defineEmits<{
   'edit-product': [product: ProductWithVariants];
+  'delete-product': [product: ProductWithVariants];
   'adjust-stock': [product: ProductWithVariants, variant: ProductVariant];
   'view-kardex': [product: ProductWithVariants, variant: ProductVariant];
 }>();
@@ -98,14 +99,22 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
         </h3>
       </div>
 
-      <TouchButton
-        variant="secondary"
-        class="shrink-0"
-        :aria-label="`Editar ${product.name}`"
-        @click="emit('edit-product', product)"
-      >
-        Editar
-      </TouchButton>
+      <div class="flex shrink-0 items-center gap-3">
+        <TouchButton
+          variant="secondary"
+          :aria-label="`Editar ${product.name}`"
+          @click="emit('edit-product', product)"
+        >
+          Editar
+        </TouchButton>
+        <TouchButton
+          variant="danger-subtle"
+          :aria-label="`Eliminar ${product.name}`"
+          @click="emit('delete-product', product)"
+        >
+          Eliminar
+        </TouchButton>
+      </div>
     </div>
 
     <ul

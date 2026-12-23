@@ -21,7 +21,7 @@ export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
   initial_load: 'Carga inicial',
   partner_consignment_out: 'Salida a consignación',
   partner_consignment_return: 'Devolución de consignación',
-  partner_wholesale_out: 'Venta en firme a aliado',
+  partner_wholesale_out: 'Confirmar compra a aliado',
 };
 
 /** Etiquetas cortas de origen del producto padre para badges y reportes. */

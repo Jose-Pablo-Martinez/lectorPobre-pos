@@ -10,6 +10,7 @@ import { Minus, Plus } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import type { ProductVariant, ProductWithVariants, StockAdjustInput } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import {
@@ -200,9 +201,7 @@ function fieldBorderClass(key: string): string {
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="reasonId" class="font-semibold text-ink">Motivo del movimiento</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ reason.length }} / {{ STOCK_REASON_MAX_LENGTH }}
-          </span>
+          <CharCounter :current="reason.length" :max="STOCK_REASON_MAX_LENGTH" />
         </div>
         <textarea
           :id="reasonId"

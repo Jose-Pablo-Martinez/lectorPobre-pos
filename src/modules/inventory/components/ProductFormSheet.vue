@@ -51,6 +51,7 @@ const {
 const emit = defineEmits<{
   close: [];
   save: [request: SaveProductRequest];
+  'request-delete': [product: ProductWithVariants];
 }>();
 
 const formRef = useTemplateRef<HTMLFormElement>('formRef');
@@ -313,7 +314,23 @@ async function handleSubmit(): Promise<void> {
         @remove-variant-image="handleRemoveVariantImage"
       />
 
-      <div class="grid grid-cols-2 gap-2.5 pt-2">
+      <div
+        v-if="isEditing && product"
+        class="flex flex-col gap-2 rounded-xl border border-status-danger/35 bg-status-danger/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p class="text-xs text-ink-muted">
+          Si no tiene historial operativo se borrará; de lo contrario, se desactivará.
+        </p>
+        <TouchButton
+          variant="danger-subtle"
+          class="shrink-0"
+          @click="emit('request-delete', product)"
+        >
+          Eliminar producto
+        </TouchButton>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 pt-2">
         <TouchButton variant="secondary" @click="emit('close')">Cancelar</TouchButton>
         <TouchButton type="submit" variant="primary" :loading="saving">
           {{ submitLabel }}
