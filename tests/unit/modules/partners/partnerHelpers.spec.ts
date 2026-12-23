@@ -45,6 +45,8 @@ function makePartner(overrides?: Partial<PartnerLocation>): PartnerLocation {
 describe('partnerFormatters', () => {
   it('cubre etiquetas, capacidades por modelo, porcentajes, precios y nombres PDF', () => {
     expect(Object.keys(PARTNER_MODEL_LABELS)).toHaveLength(3);
+    expect(PARTNER_MODEL_LABELS.wholesale).toBe('Confirmar compra');
+    expect(PARTNER_NOTE_TYPE_LABELS.partner_wholesale_out).toBe('Confirmar compra');
     expect(Object.keys(PARTNER_NOTE_TYPE_LABELS)).toHaveLength(4);
     expect(canPartnerUseConsignment('consignment')).toBe(true);
     expect(canPartnerUseConsignment('both')).toBe(true);

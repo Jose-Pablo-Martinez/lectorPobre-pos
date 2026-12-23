@@ -126,4 +126,60 @@ describe('PartnerSettlementSheet.vue — Liquidación de consignación y vista p
     expect(onSharePdf).toHaveBeenCalledOnce();
     await wrapper.setProps({ open: false });
   });
+
+  it('muestra explicación operativa y recalcula en vivo al elegir recargo del aliado', async () => {
+    const onSettle = vi.fn(() => Promise.resolve(SETTLEMENT_DETAIL));
+    const wrapper = mount(PartnerSettlementSheet, {
+      props: {
+        open: false,
+        partner: PARTNER,
+        balances: BALANCES,
+        variantInfoById: VARIANT_INFO,
+        onSettle,
+        onSharePdf: vi.fn(() => Promise.resolve(true)),
+      },
+    });
+    await wrapper.setProps({ open: true });
+
+    expect(wrapper.text()).toContain('piezas vendidas del inventario en consignación');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Todo')
+      ?.trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Recargo del aliado'))
+      ?.trigger('click');
+    await flushPromises();
+
+    // 4 × $100 = $400 base + 20 % ($80 recargo) = $480 bruto, $400 pago neto, $280 ganancia
+    expect(wrapper.text()).toContain('$480.00 MXN');
+    expect(wrapper.text()).toContain('+$80.00 MXN');
+    expect(wrapper.text()).toContain('$400.00 MXN');
+    expect(wrapper.text()).toContain('$280.00 MXN');
+
+    // Alternar ida y vuelta a Descontar del precio y volver a Recargo del aliado
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descontar del precio'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('$320.00 MXN');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Recargo del aliado'))
+      ?.trigger('click');
+    await flushPromises();
+
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(onSettle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        commissionMode: 'markup_on_base',
+      }),
+    );
+    await wrapper.setProps({ open: false });
+  });
 });

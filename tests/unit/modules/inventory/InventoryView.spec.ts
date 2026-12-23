@@ -352,4 +352,51 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     await flushPromises();
     expect(wrapper.text()).toContain('99,999');
   });
+
+  it('permite eliminar un producto desde la tarjeta y desde edición con confirmación sostenida 2s', async () => {
+    const cats = await ctx.services.repos.products.listCategories();
+    const removable = await ctx.services.repos.products.createProduct({
+      name: 'Pin Borrable',
+      categoryId: cats[0]!.id,
+      stock: 4,
+      priceCents: 3500,
+    });
+    const wrapper = mount(InventoryView);
+    await flushPromises();
+
+    // Flujo 1: abrir eliminación desde ProductFormSheet (cierra formulario sin apilar sheets)
+    await wrapper.find('button[aria-label="Editar Pin Borrable"]').trigger('click');
+    await flushPromises();
+    const formSheet = wrapper.findComponent({ name: 'ProductFormSheet' });
+    expect(formSheet.props('open')).toBe(true);
+    await formSheet
+      .findAll('button')
+      .find((btn) => btn.text().includes('Eliminar producto'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(formSheet.props('open')).toBe(false);
+
+    const deleteModal = wrapper.findComponent({ name: 'DeleteProductModal' });
+    expect(deleteModal.props('open')).toBe(true);
+    await deleteModal
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Cancelar')
+      ?.trigger('click');
+    await flushPromises();
+    expect(deleteModal.props('open')).toBe(false);
+
+    // Flujo 2: eliminar desde tarjeta y confirmar mediante HoldConfirmButton sostenido 2 s
+    await wrapper.find('button[aria-label="Eliminar Pin Borrable"]').trigger('click');
+    await flushPromises();
+    expect(deleteModal.props('open')).toBe(true);
+    deleteModal.findComponent({ name: 'HoldConfirmButton' }).vm.$emit('confirm');
+    await flushPromises();
+    expect(await ctx.services.repos.products.getProductById(removable.id)).toBeNull();
+
+    // Cubre evento close del BottomSheet interno
+    await wrapper.find('button[aria-label="Eliminar Pin Zorro"]').trigger('click').catch(() => {});
+    deleteModal.findComponent({ name: 'BottomSheet' }).vm.$emit('close');
+    await flushPromises();
+    expect(deleteModal.props('open')).toBe(false);
+  });
 });

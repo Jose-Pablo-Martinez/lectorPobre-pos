@@ -221,7 +221,7 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     // Submit vacío muestra alerta
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Registrar remisión'))
+      .find((btn) => btn.text().includes('Confirmar compra'))
       ?.trigger('click');
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
 
@@ -243,7 +243,7 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     await wrapper.find('input[inputmode="decimal"]').setValue('abc');
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Registrar remisión'))
+      .find((btn) => btn.text().includes('Confirmar compra'))
       ?.trigger('click');
     expect(wrapper.find('[role="alert"]').text()).toContain('importe');
 
@@ -255,7 +255,7 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     await wrapper.find('textarea').setValue('Pagado en efectivo');
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Registrar remisión'))
+      .find((btn) => btn.text().includes('Confirmar compra'))
       ?.trigger('click');
     await flushPromises();
     expect(onDispatch).toHaveBeenCalledOnce();
@@ -352,5 +352,36 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
       ?.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('REM-20261222-0001');
+  });
+
+  it('PartnersChronologicalReport pagina automáticamente cuando hay más de 6 documentos', async () => {
+    const manyNotes: InventoryNote[] = Array.from({ length: 8 }, (_, idx) => ({
+      ...NOTE_DETAIL.note,
+      id: `n-${idx + 1}`,
+      folio: `REM-20261222-000${idx + 1}`,
+      createdAt: `2026-12-22T12:0${idx}:00.000Z`,
+    }));
+
+    const wrapper = mount(PartnersChronologicalReport, {
+      props: {
+        notes: manyNotes,
+        settlements: [],
+        partners: [PARTNER],
+        loadNoteDetail: vi.fn(() => Promise.resolve(NOTE_DETAIL)),
+        loadSettlementDetail: vi.fn(() => Promise.resolve(SETTLEMENT_DETAIL)),
+        shareNotePdf: vi.fn(() => Promise.resolve(true)),
+        shareSettlementPdf: vi.fn(() => Promise.resolve(true)),
+      },
+    });
+
+    expect(wrapper.text()).toContain('Página 1 de 2');
+    expect(wrapper.findAll('ul[aria-label="Documentos del reporte cronológico"] > li')).toHaveLength(6);
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('Página 2 de 2');
+    expect(wrapper.findAll('ul[aria-label="Documentos del reporte cronológico"] > li')).toHaveLength(2);
   });
 });

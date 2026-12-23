@@ -314,4 +314,47 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
       vi.useRealTimers();
     }
   });
+
+  it('en modo embedded usa TouchSelect para categorías, 2 columnas y PaginationBar', async () => {
+    const wrapper = track(
+      mount(VisualCatalogPicker, {
+        props: {
+          products: [simpleProduct, multiVariantProduct],
+          categories,
+          subcategories,
+          embedded: true,
+          pageSize: 1,
+        },
+      }),
+    );
+
+    expect(wrapper.findComponent({ name: 'TouchSelect' }).exists()).toBe(true);
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))!
+      .trigger('click');
+    expect(wrapper.text()).toContain('Página 2 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Anterior'))!
+      .trigger('click');
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', 'cat-pin');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain('Pin Zorro');
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(false);
+
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', '__all__');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(true);
+  });
 });

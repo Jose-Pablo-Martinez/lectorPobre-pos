@@ -114,10 +114,10 @@ describe('PartnersView.vue — Flujos integrales sobre SQLite real', () => {
       ?.trigger('click');
     await flushPromises();
 
-    // 4. Compra en firme pendiente con precio mayoreo y cobro en 2 pasos
+    // 4. Confirmar compra pendiente con precio mayoreo y cobro en 2 pasos
     await wrapper
       .findAll('button')
-      .find((btn) => btn.text().includes('Compra en firme'))
+      .find((btn) => btn.text().includes('Confirmar compra'))
       ?.trigger('click');
     await flushPromises();
     await pickPin()?.trigger('click');
@@ -125,7 +125,7 @@ describe('PartnersView.vue — Flujos integrales sobre SQLite real', () => {
     await dispatchSheet.find('input[inputmode="decimal"]').setValue('75.00');
     await dispatchSheet
       .findAll('button')
-      .find((btn) => btn.text().includes('Registrar remisión'))
+      .find((btn) => btn.text().includes('Confirmar compra'))
       ?.trigger('click');
     await flushPromises();
     await dispatchSheet

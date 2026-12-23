@@ -29,6 +29,24 @@ describe('partnerCalculator — liquidación en consignación y compra en firme 
     });
   });
 
+  it('soporta modo markup_on_base cuando el aliado suma el porcentaje arriba del precio base', () => {
+    // 1 pieza a $100.00 base, costo $35.00, recargo del aliado 15 % -> vende en $115.00, recibimos $100.00
+    const summary = calculateConsignmentSettlement(
+      [{ quantitySold: 1, unitPriceCents: 10000, unitCostCents: 3500 }],
+      1500,
+      'markup_on_base',
+    );
+
+    expect(summary).toEqual({
+      totalUnitsSold: 1,
+      grossSalesCents: 11500,
+      partnerCommissionCents: 1500,
+      netPayoutCents: 10000,
+      totalProductionCostCents: 3500,
+      netProfitCents: 6500,
+    });
+  });
+
   it('calcula totales de nota de compra en firme', () => {
     const totals = calculateWholesaleNoteTotals([
       { quantity: 5, unitPriceCents: 6000, unitCostCents: 2000 },
