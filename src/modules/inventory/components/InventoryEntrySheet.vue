@@ -17,7 +17,6 @@ import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
 import { showToast } from '@/shared/composables/useToast';
-import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { ENTRY_NOTE_NOTES_MAX_LENGTH } from '../utils/productFormHelpers';
 
@@ -69,6 +68,13 @@ let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
 const activeProducts = computed(() => products.filter((product) => product.isActive));
 const totalUnits = computed(() => lines.value.reduce((acc, item) => acc + item.quantity, 0));
+const selectedQtyByVariantId = computed<Readonly<Record<string, number>>>(() => {
+  const map: Record<string, number> = {};
+  for (const line of lines.value) {
+    map[line.variantId] = line.quantity;
+  }
+  return map;
+});
 
 function clearErrorTimer(): void {
   if (errorTimer !== null) {
@@ -112,7 +118,7 @@ function scrollToSummary(): void {
   }
 }
 
-function handleSelectVariant(product: ProductWithVariants, variant: ProductVariant): void {
+function handleSelectVariant(_product: ProductWithVariants, variant: ProductVariant): void {
   clearError();
   const maxAddable = Math.max(0, MAX_VARIANT_STOCK - variant.stock);
   if (maxAddable === 0) {
@@ -126,25 +132,19 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       return;
     }
     existing.quantity += 1;
-    showToast(
-      TOAST_MESSAGES.entryItemAdded(product.name, existing.quantity),
-      'success',
-      TOAST_DURATION_SHORT_MS,
-    );
     return;
   }
   lines.value = [
     ...lines.value,
     {
       variantId: variant.id,
-      productName: product.name,
+      productName: _product.name,
       variantLabel: variant.label,
       sku: variant.sku,
       currentStock: variant.stock,
       quantity: 1,
     },
   ];
-  showToast(TOAST_MESSAGES.entryItemAdded(product.name, 1), 'success', TOAST_DURATION_SHORT_MS);
 }
 
 function removeLine(variantId: string): void {
@@ -238,6 +238,7 @@ async function handleShareCreated(): Promise<void> {
             :products="activeProducts"
             :categories="categories"
             :subcategories="subcategories"
+            :selected-quantity-by-variant-id="selectedQtyByVariantId"
             :default-low-stock-threshold="defaultLowStockThreshold"
             :allow-out-of-stock-selection="true"
             :page-size="12"

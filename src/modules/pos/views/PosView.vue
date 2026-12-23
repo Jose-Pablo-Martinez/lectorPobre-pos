@@ -85,6 +85,14 @@ const ticketPaneProps = computed(() => ({
   busy: ticketsStore.mutating,
 }));
 
+const activeTicketQtyByVariantId = computed<Readonly<Record<string, number>>>(() => {
+  const map: Record<string, number> = {};
+  for (const item of ticketsStore.activeTicket?.items ?? []) {
+    map[item.variantId] = (map[item.variantId] ?? 0) + item.quantity;
+  }
+  return map;
+});
+
 const pendingDeleteTitle = computed(() =>
   pendingDeleteTicket.value ? formatDeleteTicketTitle(pendingDeleteTicket.value) : '',
 );
@@ -222,6 +230,7 @@ function openCreateFromList(): void {
           :categories="catalogStore.categories"
           :subcategories="catalogStore.subcategories"
           :available-stock-by-variant-id="catalogStore.availabilityMap"
+          :selected-quantity-by-variant-id="activeTicketQtyByVariantId"
           :default-low-stock-threshold="catalogStore.lowStockThreshold"
           @select-variant="handleSelectVariant"
         />
