@@ -22,12 +22,14 @@ import {
   parseKeywordsInput,
   parseNonNegativeInteger,
   parseOptionalNonNegativeInteger,
+  parseUnsignedIntegerStatus,
 } from '@/modules/inventory/utils/productFormHelpers';
 import { buildSaveProductRequest } from '@/modules/inventory/utils/productFormPayload';
 import {
   validateProductFormDraft,
   validateStockAdjustForm,
 } from '@/modules/inventory/utils/productFormValidation';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 
 function makeEntity(): ProductWithVariants {
   const now = '2026-12-22T10:00:00.000Z';
@@ -99,10 +101,22 @@ describe('productFormHelpers y productFormPayload', () => {
     expect(parseNonNegativeInteger('0')).toBe(0);
     expect(parseNonNegativeInteger('100000')).toBeNull();
     expect(parseNonNegativeInteger('abc')).toBeNull();
+    expect(parseUnsignedIntegerStatus('2000000')).toEqual({ status: 'exceeds_max' });
+    expect(parseUnsignedIntegerStatus('100000')).toEqual({ status: 'exceeds_max' });
+    expect(parseUnsignedIntegerStatus('00099999')).toEqual({ status: 'ok', value: 99999 });
+    expect(parseUnsignedIntegerStatus('9007199254740993')).toEqual({ status: 'exceeds_max' });
+    expect(parseUnsignedIntegerStatus('-5')).toEqual({ status: 'invalid' });
     expect(parseOptionalNonNegativeInteger('')).toEqual({ ok: true, value: null });
     expect(parseOptionalNonNegativeInteger('3')).toEqual({ ok: true, value: 3 });
     expect(parseOptionalNonNegativeInteger('bad')).toEqual({ ok: false });
     expect(parseKeywordsInput('gato, Gato, michi, , ')).toEqual(['gato', 'michi']);
+
+    // Costo de producción inicia vacío por defecto (placeholder 0.00 en UI)
+    expect(createEmptyVariantDraft().costRaw).toBe('');
+
+    // En producto simple recupera imagen heredada desde la variante si el padre no la tiene
+    const entityWithoutParentImg = { ...makeEntity(), localImagePath: null };
+    expect(createProductDraftFromEntity(entityWithoutParentImg).localImagePath).toBe('old-var.jpg');
   });
 
   it('arma payloads de alta simple/multi-variante y edición con rutas huérfanas', () => {
@@ -140,12 +154,23 @@ describe('productFormHelpers y productFormPayload', () => {
         }),
       ],
     };
-    const updateReq = buildSaveProductRequest(editDraft, entity);
+    const updateReq = buildSaveProductRequest(editDraft, entity, ['var-1']);
     expect(updateReq.mode).toBe('update');
     if (updateReq.mode === 'update') {
       expect(updateReq.variantUpdates).toHaveLength(1);
       expect(updateReq.newVariants).toHaveLength(1);
+      expect(updateReq.deletedVariantIds).toEqual(['var-1']);
       expect(updateReq.previousImagePaths).toEqual(['old-parent.jpg', 'old-var.jpg']);
+    }
+
+    // Producto simple con imagen en padre limpia la copia redundante en la variante implícita
+    const simpleUpdateReq = buildSaveProductRequest(
+      { ...createProductDraftFromEntity(entity), multiVariant: false, localImagePath: 'new-parent.jpg' },
+      entity,
+    );
+    expect(simpleUpdateReq.mode).toBe('update');
+    if (simpleUpdateReq.mode === 'update') {
+      expect(simpleUpdateReq.variantUpdates[0]?.patch.localImagePath).toBeNull();
     }
   });
 });
@@ -209,6 +234,20 @@ describe('productFormValidation', () => {
     );
     expect(badPrice.valid).toBe(false);
 
+    const emptyCost = validateProductFormDraft(
+      {
+        ...base,
+        name: 'Test',
+        categoryId: 'cat-1',
+        variants: [createEmptyVariantDraft({ priceRaw: '10', costRaw: '', stockRaw: '1' })],
+      },
+      false,
+    );
+    expect(emptyCost.valid).toBe(false);
+    if (!emptyCost.valid) {
+      expect(emptyCost.message).toBe(UI_VALIDATION_MESSAGES.missingField('costo de producción'));
+    }
+
     const badCost = validateProductFormDraft(
       {
         ...base,
@@ -220,6 +259,20 @@ describe('productFormValidation', () => {
     );
     expect(badCost.valid).toBe(false);
 
+    const maxStockExceeded = validateProductFormDraft(
+      {
+        ...base,
+        name: 'Test',
+        categoryId: 'cat-1',
+        variants: [createEmptyVariantDraft({ priceRaw: '10', costRaw: '2', stockRaw: '2000000' })],
+      },
+      false,
+    );
+    expect(maxStockExceeded.valid).toBe(false);
+    if (!maxStockExceeded.valid) {
+      expect(maxStockExceeded.message).toBe(UI_VALIDATION_MESSAGES.quantityExceedsMax);
+    }
+
     const badStock = validateProductFormDraft(
       {
         ...base,
@@ -230,6 +283,27 @@ describe('productFormValidation', () => {
       false,
     );
     expect(badStock.valid).toBe(false);
+
+    const maxThresholdExceeded = validateProductFormDraft(
+      {
+        ...base,
+        name: 'Test',
+        categoryId: 'cat-1',
+        variants: [
+          createEmptyVariantDraft({
+            priceRaw: '10',
+            costRaw: '2',
+            stockRaw: '1',
+            lowStockThresholdRaw: '120000',
+          }),
+        ],
+      },
+      false,
+    );
+    expect(maxThresholdExceeded.valid).toBe(false);
+    if (!maxThresholdExceeded.valid) {
+      expect(maxThresholdExceeded.message).toBe(UI_VALIDATION_MESSAGES.quantityExceedsMax);
+    }
 
     const badThreshold = validateProductFormDraft(
       {
@@ -290,6 +364,16 @@ describe('productFormValidation', () => {
         currentStock: 5,
       }).valid,
     ).toBe(false);
+    const hugeQuantity = validateStockAdjustForm({
+      direction: 'add',
+      quantityRaw: '2000000',
+      reason: 'Prueba',
+      currentStock: 5,
+    });
+    expect(hugeQuantity.valid).toBe(false);
+    if (!hugeQuantity.valid) {
+      expect(hugeQuantity.message).toBe(UI_VALIDATION_MESSAGES.quantityExceedsMax);
+    }
     expect(
       validateStockAdjustForm({
         direction: 'subtract',

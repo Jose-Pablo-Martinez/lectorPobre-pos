@@ -268,6 +268,7 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
       expect(emitted.previousImagePaths).toEqual(['file:///base.jpg']);
       expect(emitted.patch.categoryId).toBe('cat-2');
       expect(emitted.patch.subcategoryIds).toEqual([]);
+      expect(emitted.deletedVariantIds).toEqual([]);
     }
 
     // Cancelar emite evento close
@@ -276,5 +277,71 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
       .find((btn) => btn.text().trim() === 'Cancelar')
       ?.trigger('click');
     expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  it('mantiene variantes existentes plegadas, expande al editar o fallar validación y permite eliminarlas', async () => {
+    const base = makeExisting();
+    const multiProduct: ProductWithVariants = {
+      ...base,
+      variants: [
+        { ...base.variants[0]!, id: 'var-a', label: 'Dorado', isDefault: true, sortOrder: 0 },
+        {
+          ...base.variants[0]!,
+          id: 'var-b',
+          label: 'Plateado',
+          isDefault: false,
+          sku: 'LLA-2',
+          localImagePath: 'file:///silver.jpg',
+          sortOrder: 1,
+        },
+      ],
+    };
+
+    const wrapper = mount(ProductFormSheet, {
+      props: {
+        open: false,
+        product: multiProduct,
+        categories: CATEGORIES,
+        subcategories: SUBCATEGORIES,
+        pickImage: () => Promise.resolve(null),
+      },
+    });
+    await wrapper.setProps({ open: true });
+
+    // Variantes existentes inician contraídas (aria-expanded="false")
+    const toggleButtons = wrapper.findAll('article button[aria-expanded]');
+    expect(toggleButtons).toHaveLength(2);
+    expect(toggleButtons[0]?.attributes('aria-expanded')).toBe('false');
+    expect(toggleButtons[1]?.attributes('aria-expanded')).toBe('false');
+    expect(wrapper.text()).toContain('Dorado');
+    expect(wrapper.text()).toContain('Plateado');
+
+    // Expandir la primera variante y vaciar su etiqueta para verificar auto-expansión en error
+    await toggleButtons[0]?.trigger('click');
+    expect(toggleButtons[0]?.attributes('aria-expanded')).toBe('true');
+    const labelInput = wrapper.find('input[placeholder="Ej. Rojo, Chico o Holográfico"]');
+    await labelInput.setValue('');
+    await toggleButtons[0]?.trigger('click');
+    expect(toggleButtons[0]?.attributes('aria-expanded')).toBe('false');
+
+    await wrapper.find('form').trigger('submit.prevent');
+    expect(toggleButtons[0]?.attributes('aria-expanded')).toBe('true');
+    expect(wrapper.find('[role="alert"]').text()).toContain('etiqueta');
+
+    // Restaurar etiqueta y eliminar la segunda variante existente (contraída) en 2 pasos
+    await wrapper.find('input[placeholder="Ej. Rojo, Chico o Holográfico"]').setValue('Dorado');
+    await wrapper.find('button[aria-label="Quitar variante 2"]').trigger('click');
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Quitar')
+      ?.trigger('click');
+
+    await wrapper.find('form').trigger('submit.prevent');
+    const emitted = wrapper.emitted('save')?.[0]?.[0] as SaveProductRequest;
+    expect(emitted.mode).toBe('update');
+    if (emitted.mode === 'update') {
+      expect(emitted.deletedVariantIds).toEqual(['var-b']);
+      expect(emitted.previousImagePaths).toContain('file:///silver.jpg');
+    }
   });
 });

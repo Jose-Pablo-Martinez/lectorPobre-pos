@@ -116,14 +116,16 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     const wrapper = mount(InventoryView);
     await flushPromises();
 
-    // Crear producto nuevo desde UI
+    // Crear producto nuevo desde UI (incluye costo de producción obligatorio)
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Nuevo producto'))
       ?.trigger('click');
     await flushPromises();
     await wrapper.find('input[placeholder="Ej. Llavero Dragón Acrílico"]').setValue('Print Gato');
-    await wrapper.find('input[placeholder="0.00"]').setValue('140.00');
+    const createDecimals = wrapper.findAll('input[inputmode="decimal"]');
+    await createDecimals[0]?.setValue('140.00');
+    await createDecimals[1]?.setValue('45.00');
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(wrapper.text()).toContain('Print Gato');

@@ -156,8 +156,11 @@ describe('PosView — flujos móviles y responsividad vertical/horizontal [UT-UI
     expect(ticketPane.findAll('input[type="search"]')).toHaveLength(0);
     expect(ticketPane.text()).toContain('$175.00');
 
-    // Ajustar cantidad, eliminar renglón y abrir CheckoutSheet real
-    await wrapper.get('button[aria-label="Aumentar pin zorro"]').trigger('click');
+    // Verificar que ningún botón de ActiveTicketPane reciba disabled al sumar (evita destello blanco)
+    const increaseBtn = wrapper.get('button[aria-label="Aumentar pin zorro"]');
+    await increaseBtn.trigger('click');
+    expect(wrapper.get('button[aria-label="Nuevo ticket"]').attributes('disabled')).toBeUndefined();
+    expect(ticketPane.get('button[aria-label="Eliminar Pin Zorro"]').attributes('disabled')).toBeUndefined();
     await flushPromises();
     expect(ticketPane.text()).toContain('$240.00');
     await wrapper.get('button[aria-label="Eliminar Pin Zorro"]').trigger('click');

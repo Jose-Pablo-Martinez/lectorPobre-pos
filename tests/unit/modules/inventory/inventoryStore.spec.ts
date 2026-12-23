@@ -64,10 +64,51 @@ describe('useInventoryStore — Catálogo, Kardex, Entradas ENT- y PDF RF-39', (
         },
       ],
       newVariants: [{ label: 'Tabloide', stock: 2, priceCents: 25000, costCents: 8000 }],
+      deletedVariantIds: [],
       previousImagePaths: ['file:///old-print.jpg'],
     });
     expect(updated?.variants).toHaveLength(2);
     expect(ctx.deletedLocalFiles).toEqual(['file:///old-print.jpg']);
+
+    // Eliminar variante existente sin historial y desactivar variante con historial desde saveProduct
+    const extraVar = updated!.variants.find((v) => v.label === 'Tabloide')!;
+    const afterDelete = await store.saveProduct({
+      mode: 'update',
+      productId: created!.id,
+      patch: { name: 'Print Luna Grande' },
+      variantUpdates: [],
+      newVariants: [],
+      deletedVariantIds: [extraVar.id],
+      previousImagePaths: [],
+    });
+    expect(afterDelete?.variants).toHaveLength(1);
+
+    const withHistory = await store.saveProduct({
+      mode: 'update',
+      productId: created!.id,
+      patch: { name: 'Print Luna Grande' },
+      variantUpdates: [],
+      newVariants: [{ label: 'Mini', stock: 1, priceCents: 8000, costCents: 2000 }],
+      deletedVariantIds: [],
+      previousImagePaths: [],
+    });
+    const baseVar = withHistory!.variants.find((v) => v.label === 'Carta')!;
+    await store.adjustStock({
+      variantId: baseVar.id,
+      quantityDelta: 1,
+      movementType: 'restock',
+      reason: 'Historial',
+    });
+    const afterDeactivate = await store.saveProduct({
+      mode: 'update',
+      productId: created!.id,
+      patch: { name: 'Print Luna Grande' },
+      variantUpdates: [],
+      newVariants: [],
+      deletedVariantIds: [baseVar.id],
+      previousImagePaths: [],
+    });
+    expect(afterDeactivate?.variants.find((v) => v.id === baseVar.id)?.isActive).toBe(false);
 
     // Error al guardar producto con categoría inexistente
     const failedSave = await store.saveProduct({
@@ -194,6 +235,13 @@ describe('useInventoryStore — Catálogo, Kardex, Entradas ENT- y PDF RF-39', (
       new Error('error lectura kardex'),
     );
     expect(await store.loadVariantKardex('var-x')).toEqual([]);
+    const seededForPage = await seedSamplePosCatalog(ctx.services);
+    const pageResult = await store.loadVariantKardexPage({
+      variantId: seededForPage.simplePin.variants[0]!.id,
+      limit: 1,
+    });
+    expect(pageResult).toHaveProperty('items');
+    expect(pageResult).toHaveProperty('hasMore');
 
     vi.spyOn(ctx.services.repos.inventoryNotes, 'getInventoryNoteDetail').mockRejectedValueOnce(
       new Error('error lectura detalle'),

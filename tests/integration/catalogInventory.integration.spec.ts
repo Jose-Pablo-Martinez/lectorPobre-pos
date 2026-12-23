@@ -290,4 +290,79 @@ describe('Catálogo 3FN, Kardex y Defensa SQLi [IT-DB-07, SEC-03]', () => {
     expect(list[0]?.name).toBe(payloadName);
     expect(list[0]?.description).toBe(payloadNote);
   });
+
+  it('elimina variantes sin historial, desactiva variantes con historial y pagina/filtra Kardex', async () => {
+    const activeCtx = await openContext();
+    const { keychainsCat } = await seedBaseCatalogAndSession(activeCtx);
+
+    const product = await activeCtx.products.createProduct({
+      name: 'Pin Coleccionable',
+      categoryId: keychainsCat.id,
+      variants: [
+        { label: 'Dorado', isDefault: true, stock: 5, priceCents: 10000, costCents: 3000 },
+        { label: 'Plateado', isDefault: false, stock: 3, priceCents: 9500, costCents: 2800 },
+        { label: 'Bronce', isDefault: false, stock: 2, priceCents: 9000, costCents: 2500 },
+      ],
+    });
+    const [gold, silver, bronze] = product.variants;
+
+    // Rechaza ID inexistente
+    await expectAsyncAppError(
+      () => activeCtx.products.deleteVariant('var-inexistente'),
+      'VARIANT_NOT_FOUND',
+    );
+
+    // Variante sin historial operativo (solo initial_load) y siendo is_default → se elimina y promueve hermana
+    const deletedRes = await activeCtx.products.deleteVariant(gold!.id);
+    expect(deletedRes).toEqual({ outcome: 'deleted' });
+    const afterDelete = await activeCtx.products.getProductById(product.id);
+    expect(afterDelete?.variants).toHaveLength(2);
+    expect(afterDelete?.variants.some((v) => v.isDefault)).toBe(true);
+
+    // Variante con historial de ajuste manual → se desactiva en lugar de borrar (ON DELETE RESTRICT)
+    await activeCtx.inventory.adjustVariantStock({
+      variantId: silver!.id,
+      quantityDelta: 2,
+      movementType: 'restock',
+      reason: 'Lote extra',
+    });
+    await activeCtx.inventory.adjustVariantStock({
+      variantId: silver!.id,
+      quantityDelta: -1,
+      movementType: 'manual_adjust',
+      reason: 'Conteo físico',
+    });
+    const deactivatedRes = await activeCtx.products.deleteVariant(silver!.id);
+    expect(deactivatedRes).toEqual({ outcome: 'deactivated' });
+    const afterDeactivate = await activeCtx.products.getProductById(product.id);
+    const persistedSilver = afterDeactivate?.variants.find((v) => v.id === silver!.id);
+    expect(persistedSilver?.isActive).toBe(false);
+
+    // Eliminar variante restante dejando solo 1; luego impedir borrar la última
+    expect(await activeCtx.products.deleteVariant(bronze!.id)).toEqual({ outcome: 'deleted' });
+    await expectAsyncAppError(
+      () => activeCtx.products.deleteVariant(silver!.id),
+      'INVALID_AMOUNT',
+    );
+
+    // Filtrado y paginación real del Kardex (`offset`, `limit`, `movementTypes`, `fromIso`)
+    const allMovs = await activeCtx.inventory.listMovementsByVariant(silver!.id, {
+      limit: 10,
+      offset: 0,
+    });
+    expect(allMovs).toHaveLength(3);
+    const onlyRestock = await activeCtx.inventory.listMovementsByVariant(silver!.id, {
+      movementTypes: ['restock'],
+    });
+    expect(onlyRestock).toHaveLength(1);
+    const paged = await activeCtx.inventory.listMovementsByVariant(silver!.id, {
+      limit: 1,
+      offset: 1,
+    });
+    expect(paged).toHaveLength(1);
+    const futureFiltered = await activeCtx.inventory.listMovementsByVariant(silver!.id, {
+      fromIso: '2999-01-01T00:00:00.000Z',
+    });
+    expect(futureFiltered).toHaveLength(0);
+  });
 });

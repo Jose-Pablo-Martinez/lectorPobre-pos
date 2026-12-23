@@ -161,7 +161,8 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
         props: { src: 'blob:http://localhost/test-1', alt: 'Llavero gato', revokeOnUnmount: true },
       }),
     );
-    expect(wrapper.find('img').attributes('loading')).toBe('lazy');
+    expect(wrapper.find('img').attributes('decoding')).toBe('async');
+    expect(wrapper.find('img').attributes('loading')).toBeUndefined();
     await wrapper.setProps({ src: 'blob:http://localhost/test-2' });
     expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/test-1');
     await wrapper.get('img').trigger('error');

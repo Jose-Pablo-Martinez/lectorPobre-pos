@@ -151,7 +151,8 @@ describe('inventoryStockPdfBuilder — Reporte PDF de inventario completo [RF-39
     expect(text).not.toContain('Valorizado a costo:');
     // Valorizado venta: 0*95 + 1*110 + 5*100 = $610.00 MXN
     expect(text).toContain('$610.00 MXN');
-    expect(text).toContain('Comprobante informativo sin efectos fiscales');
+    expect(text).not.toContain('Comprobante informativo sin efectos fiscales');
+    expect(text).toContain('gina 1 de 1');
   });
 
   it('incluye costos de producción, inactivos cuando se solicita y pagina automáticamente', () => {

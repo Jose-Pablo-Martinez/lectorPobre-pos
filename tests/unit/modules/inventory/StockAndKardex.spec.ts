@@ -3,11 +3,12 @@
  * @description Pruebas de componente de `StockAdjustModal.vue` y `KardexHistoryDrawer.vue`.
  * @satisfies RF-02, RC-01, RC-02
  */
-import { mount } from '@vue/test-utils';
-import { describe, expect, it } from 'vitest';
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
 import type { InventoryMovement, ProductVariant, ProductWithVariants } from '@/core/domain';
 import KardexHistoryDrawer from '@/modules/inventory/components/KardexHistoryDrawer.vue';
 import StockAdjustModal from '@/modules/inventory/components/StockAdjustModal.vue';
+import type { KardexPageQuery, KardexPageResult } from '@/modules/inventory/store/inventoryStore';
 
 const NOW = '2026-12-22T12:00:00.000Z';
 
@@ -84,6 +85,12 @@ describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
 
     await wrapper.find('button[aria-label="Sumar piezas"]').trigger('click');
     expect(wrapper.find('output').text()).toContain('5 → 7');
+
+    // Número mayor al máximo (99,999) muestra mensaje específico del límite
+    await wrapper.find('input[inputmode="numeric"]').setValue('2000000');
+    await wrapper.find('textarea').setValue('Prueba límite');
+    await wrapper.find('form').trigger('submit.prevent');
+    expect(wrapper.find('[role="alert"]').text()).toContain('99,999');
     await wrapper.setProps({ open: false });
   });
 
@@ -144,5 +151,79 @@ describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
     expect(wrapper.text()).toContain('Venta confirmada');
     expect(wrapper.text()).toContain('-1');
     expect(wrapper.text()).toContain('Verificación');
+  });
+
+  it('filtra por tipo, periodo, limpia filtros y pagina incrementalmente con loadPage', async () => {
+    const firstMov: InventoryMovement = {
+      id: 'mov-1',
+      variantId: 'var-1',
+      movementType: 'restock',
+      quantityDelta: 5,
+      stockBefore: 0,
+      stockAfter: 5,
+      referenceType: 'manual',
+      referenceId: null,
+      reason: 'Página 1',
+      createdAt: NOW,
+    };
+    const secondMov: InventoryMovement = {
+      ...firstMov,
+      id: 'mov-2',
+      movementType: 'ticket_sale',
+      quantityDelta: -1,
+      stockBefore: 5,
+      stockAfter: 4,
+      reason: 'Página 2',
+    };
+    const loadPage = vi.fn((query: KardexPageQuery): Promise<KardexPageResult> => {
+      if ((query.offset ?? 0) > 0) {
+        return Promise.resolve({ items: [secondMov], hasMore: false });
+      }
+      if (query.movementTypes?.includes('ticket_sale')) {
+        return Promise.resolve({ items: [], hasMore: false });
+      }
+      return Promise.resolve({ items: [firstMov], hasMore: true });
+    });
+
+    const wrapper = mount(KardexHistoryDrawer, {
+      props: { open: false, product: PRODUCT, variant: VARIANT, loadPage },
+    });
+    await wrapper.setProps({ open: true });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 1');
+    expect(wrapper.text()).toContain('Mostrando 1 movimiento');
+
+    // Cargar segunda página
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Cargar más movimientos'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 2');
+    expect(wrapper.text()).toContain('Mostrando 2 movimientos');
+
+    // Filtrar por periodo 7 días y por categoría "Ventas y cancelaciones"
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === '7 días')
+      ?.trigger('click');
+    await flushPromises();
+    expect(loadPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fromIso: expect.any(String) }),
+    );
+
+    wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'sales');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Sin movimientos con los filtros actuales');
+
+    // Limpiar filtros recupera resultados
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Limpiar filtros')
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 1');
+
+    await wrapper.setProps({ open: false });
   });
 });
