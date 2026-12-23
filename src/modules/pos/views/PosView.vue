@@ -210,7 +210,6 @@ function openCreateFromList(): void {
       :tickets="ticketsStore.draftTickets"
       :active-ticket-id="ticketsStore.activeTicketId"
       :compact-mode="!usesSplitView"
-      :disabled="ticketsStore.mutating"
       @select="ticketsStore.selectDraftTicket"
       @request-create="createModalOpen = true"
       @open-list="listSheetOpen = true"
@@ -278,7 +277,7 @@ function openCreateFromList(): void {
 
         <TouchButton
           variant="cta"
-          :disabled="ticketsStore.activeItemCount === 0 || ticketsStore.mutating"
+          :disabled="ticketsStore.activeItemCount === 0"
           @click="openCheckout"
         >
           Cobrar
