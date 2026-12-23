@@ -136,7 +136,7 @@ function getVariantSublabel(variantId: string): string {
         </TouchButton>
       </div>
 
-      <div v-if="partner.isActive" class="flex flex-wrap gap-2">
+      <div v-if="partner.isActive" class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <TouchButton
           v-if="supportsConsignment"
           variant="primary"

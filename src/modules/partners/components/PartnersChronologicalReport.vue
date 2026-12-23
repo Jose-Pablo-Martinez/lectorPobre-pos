@@ -15,6 +15,7 @@ import type {
 } from '@/core/services/inventoryNotePdfBuilder';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import { showToast } from '@/shared/composables/useToast';
@@ -312,42 +313,12 @@ async function shareByEntry(entry: ReportEntry): Promise<void> {
       </ul>
     </div>
 
-    <BottomSheet
-      :open="activeNoteDetail !== null"
-      :title="activeNoteDetail ? `Nota ${activeNoteDetail.note.folio}` : 'Detalle de nota'"
-      :description="activeNoteDetail ? formatLocalDateTime(activeNoteDetail.note.createdAt) : undefined"
-      placement="center"
-      max-width="md"
+    <InventoryNoteDetailModal
+      :detail="activeNoteDetail"
+      :show-prices="true"
       @close="activeNoteDetail = null"
-    >
-      <div v-if="activeNoteDetail" class="flex flex-col gap-3">
-        <p v-if="activeNoteDetail.partner" class="text-xs font-semibold text-ink">
-          Aliado: {{ activeNoteDetail.partner.name }}
-        </p>
-        <ul class="flex flex-col gap-2">
-          <li
-            v-for="item in activeNoteDetail.items"
-            :key="item.id"
-            class="flex items-center justify-between gap-2 rounded-xl border border-border-subtle/40 bg-surface-input/60 p-2.5 text-sm"
-          >
-            <div class="min-w-0 flex-1">
-              <p class="truncate font-semibold text-ink">{{ item.productNameSnapshot }}</p>
-              <p class="truncate text-xs text-ink-muted">{{ item.variantLabelSnapshot }}</p>
-            </div>
-            <span class="shrink-0 font-bold tabular-nums text-ink">
-              {{ item.quantity }} pzas · {{ formatMoney(item.unitPriceCentsSnapshot) }} MXN
-            </span>
-          </li>
-        </ul>
-        <div class="grid grid-cols-2 gap-2.5 pt-1">
-          <TouchButton variant="secondary" @click="activeNoteDetail = null">Cerrar</TouchButton>
-          <TouchButton variant="primary" @click="shareNotePdf(activeNoteDetail)">
-            <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>Compartir PDF</span>
-          </TouchButton>
-        </div>
-      </div>
-    </BottomSheet>
+      @share-pdf="shareNotePdf"
+    />
 
     <BottomSheet
       :open="activeSettlementDetail !== null"

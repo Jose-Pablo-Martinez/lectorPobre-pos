@@ -1,16 +1,16 @@
 <script setup lang="ts">
 /**
  * @file PartnerDispatchSheet.vue
- * @description Hoja adaptativa para emitir remisiones en consignación (`partner_consignment_out`),
- * compras en firme (`partner_wholesale_out`) y devoluciones desde consignación
- * (`partner_consignment_return`). Reutiliza `VisualCatalogPicker` sin acoplar módulos (`RF-29`).
+ * @description Hoja adaptativa para emitir remisiones salientes en consignación
+ * (`partner_consignment_out`) o compras en firme (`partner_wholesale_out`). Reutiliza
+ * `VisualCatalogPicker` con resaltado visual silencioso al agregar (`selectedQuantityByVariantId`)
+ * y delega las devoluciones a `PartnerReturnSheet.vue`.
  * @satisfies RF-07, RF-29, RNF-06, RC-01, RC-02
  */
 import { ArrowDown, CheckCircle2, FileDown, Trash2 } from '@lucide/vue';
 import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
 import type {
   Category,
-  PartnerConsignmentBalance,
   PartnerLocation,
   PaymentMethodCode,
   ProductVariant,
@@ -19,10 +19,7 @@ import type {
 } from '@/core/domain';
 import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
 import { calculateWholesaleNoteTotals } from '@/core/services/partnerCalculator';
-import type {
-  CreatePartnerDispatchNoteInput,
-  CreatePartnerReturnNoteInput,
-} from '@/database/repositories/inventoryNoteRepository';
+import type { CreatePartnerDispatchNoteInput } from '@/database/repositories/inventoryNoteRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -30,16 +27,14 @@ import TouchSelect from '@/shared/components/TouchSelect.vue';
 import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { formatMoney } from '@/shared/utils/formatMoney';
-import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
-import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
 import {
   PARTNER_PAYMENT_METHOD_OPTIONS,
   parseOptionalWholesalePriceCents,
 } from '../utils/partnerFormatters';
 import { DISPATCH_NOTES_MAX_LENGTH } from '../utils/partnerFormValidation';
 
-export type PartnerDispatchMode = 'consignment_out' | 'wholesale_out' | 'consignment_return';
+export type PartnerOutboundDispatchMode = 'consignment_out' | 'wholesale_out';
 
 const VALIDATION_AUTODISMISS_MS = 4500;
 
@@ -57,17 +52,16 @@ interface DispatchDraftLine {
 
 interface Props {
   readonly open: boolean;
-  readonly mode: PartnerDispatchMode;
+  readonly mode: PartnerOutboundDispatchMode;
   readonly partner: PartnerLocation | null;
   readonly products: readonly ProductWithVariants[];
   readonly categories: readonly Category[];
   readonly subcategories: readonly Subcategory[];
-  readonly balances: readonly PartnerConsignmentBalance[];
-  readonly variantInfoById: Readonly<Record<string, PartnerVariantDisplayInfo>>;
   readonly defaultLowStockThreshold: number;
   readonly saving?: boolean;
-  readonly onDispatch: (input: CreatePartnerDispatchNoteInput) => Promise<InventoryNotePdfDetail | null>;
-  readonly onReturn: (input: CreatePartnerReturnNoteInput) => Promise<InventoryNotePdfDetail | null>;
+  readonly onDispatch: (
+    input: CreatePartnerDispatchNoteInput,
+  ) => Promise<InventoryNotePdfDetail | null>;
   readonly onSharePdf: (detail: InventoryNotePdfDetail) => Promise<boolean>;
 }
 
@@ -78,12 +72,9 @@ const {
   products,
   categories,
   subcategories,
-  balances,
-  variantInfoById,
   defaultLowStockThreshold,
   saving = false,
   onDispatch,
-  onReturn,
   onSharePdf,
 } = defineProps<Props>();
 
@@ -92,7 +83,6 @@ const emit = defineEmits<{ close: [] }>();
 const notesId = useId();
 const summaryRef = useTemplateRef<HTMLElement>('summaryRef');
 const lines = ref<DispatchDraftLine[]>([]);
-const returnQtyByVariant = ref<Record<string, number>>({});
 const notes = ref('');
 const paymentStatus = ref<'pending' | 'paid'>('pending');
 const paymentMethodCode = ref<PaymentMethodCode>('transfer');
@@ -100,25 +90,23 @@ const errorText = ref<string | null>(null);
 const createdDetail = ref<InventoryNotePdfDetail | null>(null);
 let errorTimer: ReturnType<typeof setTimeout> | null = null;
 
-const isReturnMode = computed(() => mode === 'consignment_return');
 const isWholesaleMode = computed(() => mode === 'wholesale_out');
 const activeProducts = computed(() => products.filter((product) => product.isActive));
+const totalUnits = computed(() => lines.value.reduce((sum, line) => sum + line.quantity, 0));
+
+const selectedQtyByVariantId = computed<Readonly<Record<string, number>>>(() => {
+  const map: Record<string, number> = {};
+  for (const line of lines.value) {
+    map[line.variantId] = line.quantity;
+  }
+  return map;
+});
 
 const sheetTitle = computed(() => {
   if (createdDetail.value) {
-    return isReturnMode.value ? 'Devolución registrada' : 'Remisión registrada';
-  }
-  if (isReturnMode.value) {
-    return 'Registrar devolución';
+    return 'Remisión registrada';
   }
   return isWholesaleMode.value ? 'Nueva compra en firme' : 'Enviar en consignación';
-});
-
-const totalUnits = computed(() => {
-  if (isReturnMode.value) {
-    return balances.reduce((sum, row) => sum + (returnQtyByVariant.value[row.variantId] ?? 0), 0);
-  }
-  return lines.value.reduce((sum, line) => sum + line.quantity, 0);
 });
 
 const wholesalePreview = computed(() => {
@@ -167,11 +155,6 @@ watch(
       return;
     }
     lines.value = [];
-    const nextReturn: Record<string, number> = {};
-    for (const row of balances) {
-      nextReturn[row.variantId] = 0;
-    }
-    returnQtyByVariant.value = nextReturn;
     notes.value = '';
     paymentStatus.value = 'pending';
     paymentMethodCode.value = 'transfer';
@@ -202,11 +185,6 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       return;
     }
     existing.quantity += 1;
-    showToast(
-      TOAST_MESSAGES.partnerItemAdded(product.name, existing.quantity),
-      'success',
-      TOAST_DURATION_SHORT_MS,
-    );
     return;
   }
   lines.value = [
@@ -223,44 +201,14 @@ function handleSelectVariant(product: ProductWithVariants, variant: ProductVaria
       priceOverrideRaw: '',
     },
   ];
-  showToast(TOAST_MESSAGES.partnerItemAdded(product.name, 1), 'success', TOAST_DURATION_SHORT_MS);
 }
 
 function removeLine(variantId: string): void {
   lines.value = lines.value.filter((line) => line.variantId !== variantId);
 }
 
-async function submitReturn(): Promise<void> {
-  if (!partner) {
-    return;
-  }
-  const items = balances
-    .map((row) => ({
-      variantId: row.variantId,
-      quantity: returnQtyByVariant.value[row.variantId] ?? 0,
-      max: row.currentConsignmentStock,
-    }))
-    .filter((item) => item.quantity > 0);
-  if (items.length === 0) {
-    showTransientError(UI_VALIDATION_MESSAGES.emptyPartnerNoteItems);
-    return;
-  }
-  const invalid = items.find((item) => item.quantity > item.max);
-  if (invalid) {
-    showTransientError(UI_VALIDATION_MESSAGES.exceedsConsignmentStock(invalid.max));
-    return;
-  }
-  const detail = await onReturn({
-    partnerId: partner.id,
-    items: items.map(({ variantId, quantity }) => ({ variantId, quantity })),
-    notes: notes.value.trim() || undefined,
-  });
-  if (detail) {
-    createdDetail.value = detail;
-  }
-}
-
-async function submitDispatch(): Promise<void> {
+async function handleSubmit(): Promise<void> {
+  clearError();
   if (!partner) {
     return;
   }
@@ -301,15 +249,6 @@ async function submitDispatch(): Promise<void> {
   }
 }
 
-async function handleSubmit(): Promise<void> {
-  clearError();
-  if (isReturnMode.value) {
-    await submitReturn();
-    return;
-  }
-  await submitDispatch();
-}
-
 async function handleShare(): Promise<void> {
   if (createdDetail.value) {
     await onSharePdf(createdDetail.value);
@@ -346,84 +285,6 @@ async function handleShare(): Promise<void> {
       </div>
     </div>
 
-    <div v-else-if="isReturnMode" class="flex flex-col gap-4">
-      <p v-if="balances.length === 0" class="py-6 text-center text-sm text-ink-muted">
-        Sin piezas disponibles para devolución
-      </p>
-
-      <ul v-else class="flex flex-col gap-2.5">
-        <li
-          v-for="row in balances"
-          :key="row.variantId"
-          class="flex flex-col gap-2.5 rounded-xl border border-border-subtle/50 bg-surface-input/60 p-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div class="min-w-0">
-            <p class="truncate text-sm font-bold text-ink">
-              {{ variantInfoById[row.variantId]?.productName ?? 'Variante' }}
-            </p>
-            <p class="truncate text-xs text-ink-muted">
-              {{ variantInfoById[row.variantId]?.variantLabel ?? row.variantId }}
-            </p>
-            <p class="mt-0.5 text-xs font-semibold tabular-nums text-ink-muted">
-              En aliado: {{ row.currentConsignmentStock }} →
-              {{ row.currentConsignmentStock - (returnQtyByVariant[row.variantId] ?? 0) }}
-              <span v-if="(returnQtyByVariant[row.variantId] ?? 0) > 0" class="text-status-ok">
-                (Local +{{ returnQtyByVariant[row.variantId] }})
-              </span>
-            </p>
-          </div>
-
-          <div class="flex shrink-0 items-center gap-2">
-            <TouchButton
-              variant="secondary"
-              @click="returnQtyByVariant[row.variantId] = row.currentConsignmentStock"
-            >
-              Todo
-            </TouchButton>
-            <QuantityStepper
-              :model-value="returnQtyByVariant[row.variantId] ?? 0"
-              :min="0"
-              :max="row.currentConsignmentStock"
-              :label="`Devolver ${variantInfoById[row.variantId]?.productName ?? 'variante'}`"
-              @update:model-value="returnQtyByVariant[row.variantId] = $event"
-            />
-          </div>
-        </li>
-      </ul>
-
-      <div class="flex flex-col gap-1">
-        <div class="flex items-center justify-between text-xs">
-          <label :for="notesId" class="font-semibold text-ink">Notas opcionales</label>
-          <span class="tabular-nums text-ink-muted">
-            {{ notes.length }} / {{ DISPATCH_NOTES_MAX_LENGTH }}
-          </span>
-        </div>
-        <textarea
-          :id="notesId"
-          v-model="notes"
-          rows="2"
-          :maxlength="DISPATCH_NOTES_MAX_LENGTH"
-          placeholder="Motivo o detalle de la devolución"
-          class="w-full rounded-lg border border-border-subtle/70 bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
-        />
-      </div>
-
-      <p
-        v-if="errorText"
-        role="alert"
-        class="rounded-xl border border-status-danger/50 bg-status-danger/10 px-3 py-2 text-xs font-semibold text-status-danger"
-      >
-        {{ errorText }}
-      </p>
-
-      <div class="grid grid-cols-2 gap-2.5">
-        <TouchButton variant="secondary" @click="emit('close')">Cancelar</TouchButton>
-        <TouchButton variant="primary" :loading="saving" @click="handleSubmit">
-          Registrar devolución
-        </TouchButton>
-      </div>
-    </div>
-
     <div v-else class="flex flex-col gap-4">
       <button
         v-if="lines.length > 0"
@@ -447,6 +308,7 @@ async function handleShare(): Promise<void> {
             :products="activeProducts"
             :categories="categories"
             :subcategories="subcategories"
+            :selected-quantity-by-variant-id="selectedQtyByVariantId"
             :default-low-stock-threshold="defaultLowStockThreshold"
             :allow-out-of-stock-selection="false"
             :page-size="12"
@@ -488,7 +350,10 @@ async function handleShare(): Promise<void> {
               </div>
 
               <div v-if="isWholesaleMode" class="flex flex-col gap-1">
-                <label :for="`ws-price-${line.variantId}`" class="text-[11px] font-semibold text-ink-muted">
+                <label
+                  :for="`ws-price-${line.variantId}`"
+                  class="text-[11px] font-semibold text-ink-muted"
+                >
                   Precio mayoreo ($ MXN, opcional)
                 </label>
                 <input
