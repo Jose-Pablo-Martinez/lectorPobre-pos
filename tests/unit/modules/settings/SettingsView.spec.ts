@@ -81,12 +81,16 @@ describe('SettingsView.vue — acordeones, tema, comisiones, QR, backup y guarda
     for (const key of sectionKeys.slice(1)) {
       expect(expandButton(key).attributes('aria-expanded')).toBe('false');
     }
+    // Con las secciones plegadas no se muestran los botones de ayuda (?)
+    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(0);
 
-    // Desplegar las 4 secciones restantes para probar sus flujos
+    // Desplegar las 4 secciones restantes muestra sus botones ? y los resalta brevemente
     for (const key of sectionKeys.slice(1)) {
       await expandButton(key).trigger('click');
     }
     await flushPromises();
+    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(2);
+    expect(wrapper.findAll('[data-help-highlight="true"]').length).toBeGreaterThanOrEqual(1);
 
     // Tema Oscuro -> añade clase html.dark
     await wrapper.get('input[type="radio"][value="dark"]').setValue(true);
