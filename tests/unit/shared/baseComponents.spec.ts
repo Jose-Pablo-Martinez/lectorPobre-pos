@@ -357,6 +357,8 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       vi.advanceTimersByTime(1200);
       await wrapper.vm.$nextTick();
       expect(bar().classes()).toContain('bg-[#22c55e]');
+      expect(wrapper.text()).toContain('60%');
+      expect(wrapper.text()).not.toContain('Manteniendo');
       vi.advanceTimersByTime(800);
       await wrapper.vm.$nextTick();
       expect(wrapper.emitted('confirm')).toHaveLength(1);
@@ -366,7 +368,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
       // Al pasar loading true -> false permite volver a usar el botón
       await wrapper.setProps({ loading: true });
       await wrapper.setProps({ loading: false });
-      expect(wrapper.text()).toContain('Mantener 2 s para confirmar');
+      expect(wrapper.text()).toContain('Mantener 2s');
 
       // Soporte teclado: Space sostenido 2 s confirma; soltar antes cancela
       await btn.trigger('keydown', { key: 'a' });

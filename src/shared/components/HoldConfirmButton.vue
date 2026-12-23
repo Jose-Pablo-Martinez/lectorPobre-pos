@@ -24,7 +24,7 @@ const {
   disabled = false,
   loading = false,
   fullWidth = false,
-  hintText = 'Mantener 2 s para confirmar',
+  hintText = 'Mantener 2s',
 } = defineProps<Props>();
 
 const emit = defineEmits<{ confirm: [] }>();
@@ -122,7 +122,7 @@ const statusHint = computed(() => {
     return 'Confirmando...';
   }
   if (isHolding.value) {
-    return `Manteniendo... ${Math.round(progress.value)} %`;
+    return `${Math.round(progress.value)}%`;
   }
   return hintText;
 });
