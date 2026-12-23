@@ -1,7 +1,8 @@
 /**
  * @file productFormValidation.ts
  * @description Validaciones puras por campo para `ProductFormSheet.vue` y `StockAdjustModal.vue`,
- * retornando mensajes específicos centralizados (`validationMessages.ts`) y claves exactas de error.
+ * retornando mensajes específicos centralizados (`validationMessages.ts`), claves exactas y
+ * mapa `fieldErrors` para mostrar retroalimentación directa debajo de cada campo inválido.
  * @satisfies RF-01, RF-02, RF-05, RNF-06
  */
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
@@ -21,19 +22,34 @@ export type FormValidationResult =
       readonly valid: false;
       readonly message: string;
       readonly invalidFields: ReadonlySet<string>;
+      readonly fieldErrors: Readonly<Record<string, string>>;
     };
 
-/** Resultado tipado de validación del modal de ajuste de existencias. */
+/** Resultado tipado de validación del modal de modificación de piezas. */
 export type StockAdjustValidationResult =
-  | { readonly valid: true; readonly signedDelta: number; readonly cleanReason: string }
+  | {
+      readonly valid: true;
+      readonly signedDelta: number;
+      readonly movementType: 'restock' | 'manual_adjust';
+      readonly cleanReason: string;
+    }
   | {
       readonly valid: false;
       readonly message: string;
       readonly invalidFields: ReadonlySet<string>;
+      readonly fieldErrors: Readonly<Record<string, string>>;
     };
 
-function fail(message: string, fields: readonly string[]): FormValidationResult {
-  return { valid: false, message, invalidFields: new Set(fields) };
+function fail(
+  message: string,
+  fieldErrors: Readonly<Record<string, string>>,
+): FormValidationResult {
+  return {
+    valid: false,
+    message,
+    invalidFields: new Set(Object.keys(fieldErrors)),
+    fieldErrors,
+  };
 }
 
 function validateVariantAttributes(
@@ -44,16 +60,17 @@ function validateVariantAttributes(
   if (isSimple) {
     return null;
   }
-  const badFields: string[] = [];
+  const fieldErrors: Record<string, string> = {};
   variant.attributes.forEach((attr, attrIdx) => {
     const hasName = attr.attrName.trim().length > 0;
     const hasValue = attr.attrValue.trim().length > 0;
     if (hasName !== hasValue) {
-      badFields.push(`variant-${index}-attr-${attrIdx}`);
+      fieldErrors[`variant-${index}-attr-${attrIdx}`] =
+        UI_VALIDATION_MESSAGES.incompleteVariantAttribute;
     }
   });
-  if (badFields.length > 0) {
-    return fail(UI_VALIDATION_MESSAGES.incompleteVariantAttribute, badFields);
+  if (Object.keys(fieldErrors).length > 0) {
+    return fail(UI_VALIDATION_MESSAGES.incompleteVariantAttribute, fieldErrors);
   }
   return null;
 }
@@ -63,27 +80,29 @@ function validateSingleVariant(
   index: number,
   isSimple: boolean,
 ): FormValidationResult | null {
-  const labelKey = `variant-${index}-label`;
   if (!isSimple && variant.label.trim().length === 0) {
-    return fail(UI_VALIDATION_MESSAGES.invalidVariantLabel, [labelKey]);
+    const msg = UI_VALIDATION_MESSAGES.invalidVariantLabel;
+    return fail(msg, { [`variant-${index}-label`]: msg });
+  }
+  if (variant.priceRaw.trim().length === 0) {
+    const msg = UI_VALIDATION_MESSAGES.missingField('precio de venta');
+    return fail(msg, { [`variant-${index}-price`]: msg });
   }
   if (parseDecimalMxnToCents(variant.priceRaw) === null) {
-    return fail(UI_VALIDATION_MESSAGES.invalidAmount('precio de venta'), [
-      `variant-${index}-price`,
-    ]);
+    const msg = UI_VALIDATION_MESSAGES.invalidAmount('precio de venta');
+    return fail(msg, { [`variant-${index}-price`]: msg });
   }
   if (parseDecimalMxnToCents(variant.costRaw) === null) {
-    return fail(UI_VALIDATION_MESSAGES.invalidAmount('costo de producción'), [
-      `variant-${index}-cost`,
-    ]);
+    const msg = UI_VALIDATION_MESSAGES.invalidAmount('costo de producción');
+    return fail(msg, { [`variant-${index}-cost`]: msg });
   }
   if (variant.id === null && parseNonNegativeInteger(variant.stockRaw) === null) {
-    return fail(UI_VALIDATION_MESSAGES.invalidStockQuantity, [`variant-${index}-stock`]);
+    const msg = UI_VALIDATION_MESSAGES.invalidStockQuantity;
+    return fail(msg, { [`variant-${index}-stock`]: msg });
   }
   if (!parseOptionalNonNegativeInteger(variant.lowStockThresholdRaw).ok) {
-    return fail(UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas'), [
-      `variant-${index}-threshold`,
-    ]);
+    const msg = UI_VALIDATION_MESSAGES.invalidInteger('mínimo de piezas');
+    return fail(msg, { [`variant-${index}-threshold`]: msg });
   }
   return validateVariantAttributes(variant, index, isSimple);
 }
@@ -94,7 +113,7 @@ function validateSingleVariant(
  *
  * @param draft - Estado actual del formulario de producto.
  * @param isEditing - `true` cuando se edita un producto existente.
- * @returns Resultado de validación con `invalidFields` exactos para borde rojo accesible.
+ * @returns Resultado de validación con `invalidFields` y `fieldErrors` exactos por campo.
  * @satisfies RF-01, RF-02, RNF-06
  */
 export function validateProductFormDraft(
@@ -102,31 +121,35 @@ export function validateProductFormDraft(
   isEditing: boolean,
 ): FormValidationResult {
   const missingLabels: string[] = [];
-  const missingKeys: string[] = [];
+  const fieldErrors: Record<string, string> = {};
 
   if (draft.name.trim().length === 0) {
     missingLabels.push('nombre del producto');
-    missingKeys.push('name');
+    fieldErrors.name = UI_VALIDATION_MESSAGES.missingField('nombre del producto');
   }
   if (draft.categoryId.trim().length === 0) {
     missingLabels.push('categoría');
-    missingKeys.push('categoryId');
+    fieldErrors.categoryId = UI_VALIDATION_MESSAGES.missingField('categoría');
   }
   if (!isEditing && draft.productScope === 'web_sync' && draft.sanityId.trim().length === 0) {
-    return fail(UI_VALIDATION_MESSAGES.missingSanityId, ['sanityId']);
+    return fail(UI_VALIDATION_MESSAGES.missingSanityId, {
+      sanityId: UI_VALIDATION_MESSAGES.missingSanityId,
+    });
   }
   if (missingLabels.length > 0) {
     const message =
       missingLabels.length === 1
         ? UI_VALIDATION_MESSAGES.missingField(missingLabels[0]!)
         : UI_VALIDATION_MESSAGES.missingMultipleFields(missingLabels);
-    return fail(message, missingKeys);
+    return fail(message, fieldErrors);
   }
 
   const isSimple = !draft.multiVariant;
   const variantsToValidate = isSimple ? draft.variants.slice(0, 1) : draft.variants;
   if (variantsToValidate.length === 0) {
-    return fail(UI_VALIDATION_MESSAGES.invalidVariantLabel, ['variants']);
+    return fail(UI_VALIDATION_MESSAGES.invalidVariantLabel, {
+      variants: UI_VALIDATION_MESSAGES.invalidVariantLabel,
+    });
   }
   for (let index = 0; index < variantsToValidate.length; index += 1) {
     const error = validateSingleVariant(variantsToValidate[index]!, index, isSimple);
@@ -137,21 +160,20 @@ export function validateProductFormDraft(
   return { valid: true };
 }
 
-/** Parámetros de validación del modal de ajuste/reposición de existencias. */
+/** Parámetros de validación del modal simplificado de modificación de piezas. */
 export interface StockAdjustFormInput {
-  readonly mode: 'restock' | 'manual_adjust';
-  readonly sign: 'add' | 'subtract';
+  readonly direction: 'add' | 'subtract';
   readonly quantityRaw: string;
   readonly reason: string;
   readonly currentStock: number;
 }
 
 /**
- * Valida la cantidad, el signo, el tope máximo/mínimo y el motivo obligatorio antes de
- * ejecutar `inventoryRepository.adjustVariantStock`.
+ * Valida cantidad, dirección (`+` reposición / `-` descuento), tope máximo/mínimo y motivo
+ * obligatorio antes de ejecutar `inventoryRepository.adjustVariantStock`.
  *
- * @param input - Estado actual del modal de ajuste.
- * @returns Delta con signo listo para SQLite o error específico por campo.
+ * @param input - Estado actual del modal de modificación de piezas.
+ * @returns Delta con signo y tipo de movimiento o error específico por campo.
  * @satisfies RF-02, RNF-06
  */
 export function validateStockAdjustForm(
@@ -159,36 +181,48 @@ export function validateStockAdjustForm(
 ): StockAdjustValidationResult {
   const quantity = parseNonNegativeInteger(input.quantityRaw, MAX_VARIANT_STOCK);
   if (quantity === null || quantity === 0) {
+    const msg = UI_VALIDATION_MESSAGES.invalidAdjustQuantity;
     return {
       valid: false,
-      message: UI_VALIDATION_MESSAGES.invalidAdjustQuantity,
+      message: msg,
       invalidFields: new Set(['quantity']),
+      fieldErrors: { quantity: msg },
     };
   }
-  const signedDelta =
-    input.mode === 'restock' || input.sign === 'add' ? quantity : -quantity;
+  const signedDelta = input.direction === 'add' ? quantity : -quantity;
   const stockAfter = input.currentStock + signedDelta;
   if (stockAfter < 0) {
+    const msg = UI_VALIDATION_MESSAGES.stockWouldBeNegative;
     return {
       valid: false,
-      message: UI_VALIDATION_MESSAGES.stockWouldBeNegative,
+      message: msg,
       invalidFields: new Set(['quantity']),
+      fieldErrors: { quantity: msg },
     };
   }
   if (stockAfter > MAX_VARIANT_STOCK) {
+    const msg = UI_VALIDATION_MESSAGES.stockExceedsMax;
     return {
       valid: false,
-      message: UI_VALIDATION_MESSAGES.stockExceedsMax,
+      message: msg,
       invalidFields: new Set(['quantity']),
+      fieldErrors: { quantity: msg },
     };
   }
   const cleanReason = input.reason.trim();
   if (cleanReason.length === 0) {
+    const msg = UI_VALIDATION_MESSAGES.missingAdjustReason;
     return {
       valid: false,
-      message: UI_VALIDATION_MESSAGES.missingAdjustReason,
+      message: msg,
       invalidFields: new Set(['reason']),
+      fieldErrors: { reason: msg },
     };
   }
-  return { valid: true, signedDelta, cleanReason };
+  return {
+    valid: true,
+    signedDelta,
+    movementType: input.direction === 'add' ? 'restock' : 'manual_adjust',
+    cleanReason,
+  };
 }

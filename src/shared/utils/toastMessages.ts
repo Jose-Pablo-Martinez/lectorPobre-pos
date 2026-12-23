@@ -37,4 +37,8 @@ export const TOAST_MESSAGES = {
   photoUpdated: 'Imagen actualizada',
   photoRemoved: 'Imagen quitada',
   filtersCleared: 'Filtros restablecidos',
+  variantRemoved: 'Variante quitada',
+  attributeAdded: 'Atributo agregado',
+  attributeRemoved: 'Atributo quitado',
+  entryItemAdded: (name: string, qty: number): string => `${name} agregado (${qty} en la nota)`,
 } as const;
