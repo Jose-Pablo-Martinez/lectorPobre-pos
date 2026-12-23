@@ -78,15 +78,19 @@ const categoryFilter = ref<KardexCategoryFilter>('all');
 const periodFilter = ref<KardexPeriodFilter>('all');
 const pagedItems = ref<readonly InventoryMovement[]>([]);
 const hasMore = ref(false);
+const hasLoadedOnce = ref(false);
 const loadingInitial = ref(false);
 const loadingMore = ref(false);
+let activeRequestId = 0;
 
 const hasActiveFilters = computed(
   () => categoryFilter.value !== 'all' || periodFilter.value !== 'all',
 );
 
 const displayedMovements = computed(() => (loadPage ? pagedItems.value : movements));
-const isLoading = computed(() => (loadPage ? loadingInitial.value : loading));
+const isLoading = computed(() =>
+  loadPage ? loadingInitial.value && !hasLoadedOnce.value : loading,
+);
 
 function buildFromIso(period: KardexPeriodFilter): string | undefined {
   if (period === 'all') {
@@ -100,10 +104,11 @@ async function fetchPage(reset: boolean): Promise<void> {
   if (!loadPage || !variant) {
     return;
   }
+  const requestId = ++activeRequestId;
   const offset = reset ? 0 : pagedItems.value.length;
-  if (reset) {
+  if (reset && !hasLoadedOnce.value) {
     loadingInitial.value = true;
-  } else {
+  } else if (!reset) {
     loadingMore.value = true;
   }
   try {
@@ -114,11 +119,17 @@ async function fetchPage(reset: boolean): Promise<void> {
       movementTypes: CATEGORY_MOVEMENT_TYPES[categoryFilter.value],
       fromIso: buildFromIso(periodFilter.value),
     });
+    if (requestId !== activeRequestId) {
+      return;
+    }
     pagedItems.value = reset ? result.items : [...pagedItems.value, ...result.items];
     hasMore.value = result.hasMore;
+    hasLoadedOnce.value = true;
   } finally {
-    loadingInitial.value = false;
-    loadingMore.value = false;
+    if (requestId === activeRequestId) {
+      loadingInitial.value = false;
+      loadingMore.value = false;
+    }
   }
 }
 
@@ -126,10 +137,15 @@ watch(
   () => [open, variant?.id] as const,
   ([isOpen]) => {
     if (!isOpen) {
+      activeRequestId += 1;
       pagedItems.value = [];
       hasMore.value = false;
+      hasLoadedOnce.value = false;
+      loadingInitial.value = false;
+      loadingMore.value = false;
       return;
     }
+    hasLoadedOnce.value = false;
     categoryFilter.value = 'all';
     periodFilter.value = 'all';
     if (loadPage && variant) {
@@ -221,66 +237,68 @@ function deltaBadgeClass(delta: number): string {
         </div>
       </div>
 
-      <p v-if="isLoading" class="py-6 text-center text-sm text-ink-muted">
-        Cargando movimientos...
-      </p>
-
-      <div
-        v-else-if="displayedMovements.length === 0"
-        class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-input/50 p-6 text-center"
-      >
-        <History class="h-7 w-7 text-ink-muted" aria-hidden="true" />
-        <p class="text-sm font-semibold text-ink">
-          {{
-            hasActiveFilters
-              ? 'Sin movimientos con los filtros actuales'
-              : 'Sin movimientos registrados'
-          }}
+      <div class="flex min-h-44 flex-col gap-2.5">
+        <p v-if="isLoading" class="py-6 text-center text-sm text-ink-muted">
+          Cargando movimientos...
         </p>
-      </div>
 
-      <template v-else>
-        <ul class="flex flex-col gap-2.5" aria-label="Movimientos Kardex">
-          <li
-            v-for="item in displayedMovements"
-            :key="item.id"
-            class="flex flex-col gap-1.5 rounded-xl border border-border-subtle/50 bg-surface-input/50 p-3"
-          >
-            <div class="flex items-start justify-between gap-2">
-              <span class="text-sm font-bold text-ink">
-                {{ MOVEMENT_TYPE_LABELS[item.movementType] }}
-              </span>
-              <span
-                class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums"
-                :class="deltaBadgeClass(item.quantityDelta)"
-              >
-                {{ formatSignedDelta(item.quantityDelta) }}
-              </span>
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-              <span class="font-semibold tabular-nums text-ink">
-                {{ item.stockBefore }} → {{ item.stockAfter }}
-              </span>
-              <span class="tabular-nums">{{ formatLocalDateTime(item.createdAt) }}</span>
-            </div>
-
-            <p v-if="item.reason" class="text-xs leading-snug text-ink-muted">
-              {{ item.reason }}
-            </p>
-          </li>
-        </ul>
-
-        <TouchButton
-          v-if="loadPage && hasMore"
-          variant="secondary"
-          full-width
-          :loading="loadingMore"
-          @click="fetchPage(false)"
+        <div
+          v-else-if="displayedMovements.length === 0"
+          class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-input/50 p-6 text-center"
         >
-          Cargar más movimientos
-        </TouchButton>
-      </template>
+          <History class="h-7 w-7 text-ink-muted" aria-hidden="true" />
+          <p class="text-sm font-semibold text-ink">
+            {{
+              hasActiveFilters
+                ? 'Sin movimientos con los filtros actuales'
+                : 'Sin movimientos registrados'
+            }}
+          </p>
+        </div>
+
+        <template v-else>
+          <ul class="flex flex-col gap-2.5" aria-label="Movimientos Kardex">
+            <li
+              v-for="item in displayedMovements"
+              :key="item.id"
+              class="flex flex-col gap-1.5 rounded-xl border border-border-subtle/50 bg-surface-input/50 p-3"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <span class="text-sm font-bold text-ink">
+                  {{ MOVEMENT_TYPE_LABELS[item.movementType] }}
+                </span>
+                <span
+                  class="shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold tabular-nums"
+                  :class="deltaBadgeClass(item.quantityDelta)"
+                >
+                  {{ formatSignedDelta(item.quantityDelta) }}
+                </span>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                <span class="font-semibold tabular-nums text-ink">
+                  {{ item.stockBefore }} → {{ item.stockAfter }}
+                </span>
+                <span class="tabular-nums">{{ formatLocalDateTime(item.createdAt) }}</span>
+              </div>
+
+              <p v-if="item.reason" class="text-xs leading-snug text-ink-muted">
+                {{ item.reason }}
+              </p>
+            </li>
+          </ul>
+
+          <TouchButton
+            v-if="loadPage && hasMore"
+            variant="secondary"
+            full-width
+            :loading="loadingMore"
+            @click="fetchPage(false)"
+          >
+            Cargar más movimientos
+          </TouchButton>
+        </template>
+      </div>
     </div>
   </BottomSheet>
 </template>

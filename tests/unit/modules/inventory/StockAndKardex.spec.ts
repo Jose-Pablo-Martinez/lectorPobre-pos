@@ -224,6 +224,24 @@ describe('StockAdjustModal.vue y KardexHistoryDrawer.vue', () => {
     await flushPromises();
     expect(wrapper.text()).toContain('Página 1');
 
+    // Al cambiar filtro con consulta pendiente no desaparece la lista ni reaparece "Cargando..."
+    let resolvePending!: (result: KardexPageResult) => void;
+    loadPage.mockImplementationOnce(
+      () =>
+        new Promise<KardexPageResult>((resolve) => {
+          resolvePending = resolve;
+        }),
+    );
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === '30 días')
+      ?.trigger('click');
+    expect(wrapper.text()).toContain('Página 1');
+    expect(wrapper.text()).not.toContain('Cargando movimientos...');
+    resolvePending({ items: [secondMov], hasMore: false });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 2');
+
     await wrapper.setProps({ open: false });
   });
 });
