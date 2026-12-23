@@ -10,7 +10,7 @@ import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { formatBpsForPercentInput, parsePercentToBps } from './partnerFormatters';
 
 export const PARTNER_NAME_MIN_LENGTH = 2;
-export const PARTNER_NAME_MAX_LENGTH = 100;
+export const PARTNER_NAME_MAX_LENGTH = 24;
 export const PARTNER_CONTACT_MAX_LENGTH = 80;
 export const PARTNER_PHONE_MAX_LENGTH = 25;
 export const PARTNER_ADDRESS_MAX_LENGTH = 160;
