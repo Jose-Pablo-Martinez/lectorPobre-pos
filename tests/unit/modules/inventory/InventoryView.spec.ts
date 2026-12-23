@@ -126,6 +126,7 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     const createDecimals = wrapper.findAll('input[inputmode="decimal"]');
     await createDecimals[0]?.setValue('140.00');
     await createDecimals[1]?.setValue('45.00');
+    await wrapper.find('input[placeholder="0"]').setValue('5');
     await wrapper.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(wrapper.text()).toContain('Print Gato');

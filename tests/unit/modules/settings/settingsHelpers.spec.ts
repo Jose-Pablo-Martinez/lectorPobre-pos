@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PAYMENT_FEE_PRESETS,
   buildBackupFilename,
+  calculateCommissionBreakdown,
   formatBpsToInput,
   formatFeeCentsInput,
   parsePercentToBps,
@@ -19,6 +20,17 @@ import {
 describe('settingsValidation', () => {
   it('cubre presets, conversión bps, umbral y nombre de respaldo .db', () => {
     expect(PAYMENT_FEE_PRESETS).toHaveLength(3);
+    expect(PAYMENT_FEE_PRESETS[0]?.shortLabel).toBe('5 % plano');
+    expect(calculateCommissionBreakdown(0, { commissionBps: 500, fixedFeeCents: 100, commissionTaxBps: 1600 })).toEqual({
+      baseCents: 0,
+      taxCents: 0,
+      totalCents: 0,
+    });
+    expect(calculateCommissionBreakdown(10_000, { commissionBps: 500, fixedFeeCents: 0, commissionTaxBps: 1600 })).toEqual({
+      baseCents: 500,
+      taxCents: 80,
+      totalCents: 580,
+    });
     expect(parsePercentToBps('')).toBe(0);
     expect(parsePercentToBps('2.99')).toBe(299);
     expect(parsePercentToBps('101')).toBeNull();

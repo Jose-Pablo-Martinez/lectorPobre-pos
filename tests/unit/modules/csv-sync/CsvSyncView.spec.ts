@@ -77,7 +77,11 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
       ?.trigger('click');
     await flushPromises();
 
+    expect(wrapper.text()).toContain('Carga productos desde tu catálogo web');
+    expect(wrapper.text()).not.toContain('UTF-8 sin BOM');
+    expect(wrapper.findAllComponents({ name: 'HelpTipButton' }).length).toBeGreaterThanOrEqual(3);
     expect(wrapper.text()).toContain('xss-batch.csv');
+    expect(wrapper.text()).not.toContain('Err.:');
   });
 
   it('alterna pestañas Importar/Exportar en celular 360×800', async () => {
@@ -155,6 +159,9 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     await flushPromises();
     const paginationBar = exportWrapper.findComponent({ name: 'PaginationBar' });
     expect(paginationBar.exists()).toBe(true);
+    expect(exportWrapper.text()).toContain('Exportación · Catálogo web');
+    expect(exportWrapper.text()).toContain('1 variante exportada');
+    expect(exportWrapper.text()).not.toContain('Err.:');
     paginationBar.vm.$emit('update:currentPage', 2);
     await flushPromises();
     await ctx.services.repos.products.createCategory({ name: 'Stickers', slug: 'stickers' }).then(

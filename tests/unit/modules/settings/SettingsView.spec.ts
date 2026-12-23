@@ -1,13 +1,15 @@
 /**
  * @file SettingsView.spec.ts
- * @description Pruebas integrales `UT-UI-03` de `SettingsView.vue` y sus 5 tarjetas:
- * tema Claro/Oscuro/Sistema, umbral, presets de comisión, CLABE y QR sobre caja blanca fija
- * (`bg-white`), respaldo/restauración con doble confirmación, Modo Demo y limpieza temporal.
+ * @description Pruebas integrales `UT-UI-03` de `SettingsView.vue` y sus 5 tarjetas plegables:
+ * acordeón inicial, tema Claro/Oscuro/Sistema, umbral, presets y desglose de comisión, CLABE y QR
+ * sobre caja blanca fija (`bg-white`) con confirmación de 1 paso al quitarlo, respaldo con doble
+ * confirmación, Modo Demo, limpieza temporal y guarda `onBeforeRouteLeave` contra cambios sin guardar.
  * @satisfies RF-24..RF-26, RF-35, RF-36, RC-01..RC-03, RC-07
  */
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createMemoryHistory, createRouter } from 'vue-router';
 import SettingsView from '@/modules/settings/views/SettingsView.vue';
 import { resetThemeState } from '@/shared/composables/useTheme';
 import {
@@ -16,6 +18,16 @@ import {
 } from '../../../factories/posTestAppServices';
 
 let ctx: PosTestContext;
+
+function createSettingsTestRouter() {
+  return createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/settings', component: SettingsView },
+      { path: '/pos', component: { template: '<div>POS</div>' } },
+    ],
+  });
+}
 
 beforeEach(async () => {
   setActivePinia(createPinia());
@@ -28,8 +40,8 @@ afterEach(async () => {
   await ctx.cleanup();
 });
 
-describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo Demo [UT-UI-03]', () => {
-  it('renderiza las 5 secciones, cambia tema, aplica preset Clip, previsualiza QR en bg-white y exige doble confirmación al restaurar', async () => {
+describe('SettingsView.vue — acordeones, tema, comisiones, QR, backup y guarda sin guardar [UT-UI-03]', () => {
+  it('mantiene General desplegada y demás plegadas, calcula desglose IVA, confirma quitar QR y protege salida', async () => {
     await ctx.services.repos.settings.updateTransferPaymentInfo({
       bankName: 'BBVA',
       beneficiary: 'Lector Pobre',
@@ -42,7 +54,38 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
       sizeBytes: 1024,
     });
 
-    const wrapper = mount(SettingsView);
+    const router = createSettingsTestRouter();
+    await router.push('/settings');
+    await router.isReady();
+
+    const wrapper = mount(
+      { template: '<router-view />' },
+      {
+        global: { plugins: [router] },
+      },
+    );
+    await flushPromises();
+
+    // Estado inicial del acordeón: General abierta, las otras 4 plegadas
+    const sectionKeys = [
+      'Apariencia y umbral de inventario',
+      'Comisiones de pago',
+      'Datos y QR de transferencia offline',
+      'Respaldo y restauración local',
+      'Modo Demo y diagnóstico local',
+    ] as const;
+    const expandButton = (label: string) =>
+      wrapper.get(`section[aria-label="${label}"] button[aria-expanded]`);
+
+    expect(expandButton(sectionKeys[0]).attributes('aria-expanded')).toBe('true');
+    for (const key of sectionKeys.slice(1)) {
+      expect(expandButton(key).attributes('aria-expanded')).toBe('false');
+    }
+
+    // Desplegar las 4 secciones restantes para probar sus flujos
+    for (const key of sectionKeys.slice(1)) {
+      await expandButton(key).trigger('click');
+    }
     await flushPromises();
 
     // Tema Oscuro -> añade clase html.dark
@@ -50,13 +93,16 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
     await flushPromises();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
 
-    // Preset Clip Tap calcula vista previa sobre $100 MXN
+    // Preset Clip Tap calcula vista previa y desglose base + IVA sobre $100 MXN
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Clip Tap'))
       ?.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('$4.63');
+    const feesSection = wrapper.find('section[aria-label="Comisiones de pago"]');
+    expect(feesSection.text()).toContain('$4.63');
+    expect(feesSection.text()).toContain('base +');
+    expect(feesSection.text()).toContain('IVA');
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Guardar comisiones'))
@@ -67,22 +113,35 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
     const qrBox = wrapper.get('[data-testid="settings-qr-preview"]');
     expect(qrBox.classes()).toContain('bg-white');
 
-    // Umbral inválido muestra error; válido guarda
-    await wrapper.find('input[inputmode="numeric"]').setValue('1500');
-    await wrapper
-      .find('section[aria-label="Apariencia y umbral de inventario"] form')
-      .trigger('submit.prevent');
+    // Quitar QR exige confirmación de 1 paso (cancelar conserva; confirmar elimina)
+    const transferSection = wrapper.find('section[aria-label="Datos y QR de transferencia offline"]');
+    await transferSection.get('button[aria-label="Quitar imagen QR"]').trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('0 y 999');
-    await wrapper.find('input[inputmode="numeric"]').setValue('7');
-    await wrapper
-      .find('section[aria-label="Apariencia y umbral de inventario"] form')
-      .trigger('submit.prevent');
+    const qrConfirmModal = transferSection.findComponent({ name: 'ConfirmModal' });
+    expect(qrConfirmModal.props('open')).toBe(true);
+    expect(qrConfirmModal.props('requireDoubleConfirm')).toBe(false);
+    qrConfirmModal.vm.$emit('cancel');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="settings-qr-preview"]').exists()).toBe(true);
+
+    await transferSection.get('button[aria-label="Quitar imagen QR"]').trigger('click');
+    await flushPromises();
+    qrConfirmModal.vm.$emit('confirm');
+    await flushPromises();
+    expect(wrapper.find('[data-testid="settings-qr-preview"]').exists()).toBe(false);
+
+    // Umbral inválido muestra error; válido guarda
+    const generalSection = wrapper.find('section[aria-label="Apariencia y umbral de inventario"]');
+    await generalSection.find('input[inputmode="numeric"]').setValue('1500');
+    await generalSection.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(generalSection.text()).toContain('0 y 999');
+    await generalSection.find('input[inputmode="numeric"]').setValue('7');
+    await generalSection.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(await ctx.services.repos.settings.getLowStockThreshold()).toBe(7);
 
     // Validación de comisiones inválidas en PaymentFeesCard (porcentaje, cuota fija e IVA)
-    const feesSection = wrapper.find('section[aria-label="Comisiones de pago"]');
     const feeInputs = feesSection.findAll('input');
     await feeInputs[0]!.setValue('bad');
     await feeInputs[1]!.setValue('-5');
@@ -90,9 +149,13 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
     await feesSection.find('form').trigger('submit.prevent');
     await flushPromises();
     expect(feesSection.findAll('[role="alert"]').length).toBeGreaterThanOrEqual(3);
+    await feeInputs[0]!.setValue('2.99');
+    await feeInputs[1]!.setValue('1.00');
+    await feeInputs[2]!.setValue('16');
+    await feesSection.find('form').trigger('submit.prevent');
+    await flushPromises();
 
     // Validación de CLABE inválida y guardado válido en TransferQrCard
-    const transferSection = wrapper.find('section[aria-label="Datos y QR de transferencia offline"]');
     await transferSection.find('input[inputmode="numeric"]').setValue('123');
     await transferSection.find('form').trigger('submit.prevent');
     await flushPromises();
@@ -109,32 +172,32 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
       ?.trigger('click');
     await flushPromises();
 
-    // Restaurar respaldo exige ConfirmModal con requireDoubleConfirm (y permite cancelar)
-    await wrapper
+    const backupSection = wrapper.find('section[aria-label="Respaldo y restauración local"]');
+    await backupSection
       .findAll('button')
       .find((btn) => btn.text().includes('Restaurar respaldo .db'))
       ?.trigger('click');
     await flushPromises();
-    const confirmModal = wrapper.findComponent({ name: 'ConfirmModal' });
-    expect(confirmModal.props('requireDoubleConfirm')).toBe(true);
-    expect(confirmModal.props('message')).toContain('"respaldo-test.db"');
-    expect(confirmModal.props('message')).not.toContain('&quot;');
-    confirmModal.vm.$emit('cancel');
+    const restoreModal = backupSection.findComponent({ name: 'ConfirmModal' });
+    expect(restoreModal.props('requireDoubleConfirm')).toBe(true);
+    expect(restoreModal.props('message')).toContain('"respaldo-test.db"');
+    expect(restoreModal.props('message')).not.toContain('&quot;');
+    restoreModal.vm.$emit('cancel');
     await flushPromises();
-    expect(confirmModal.props('open')).toBe(false);
+    expect(restoreModal.props('open')).toBe(false);
 
     vi.spyOn(ctx.services.fileTransfer, 'pickDatabaseBackupFile').mockResolvedValueOnce({
       name: 'respaldo-test.db',
       localUri: 'file:///imports/respaldo-test.db',
       sizeBytes: 1024,
     });
-    await wrapper
+    await backupSection
       .findAll('button')
       .find((btn) => btn.text().includes('Restaurar respaldo .db'))
       ?.trigger('click');
     await flushPromises();
-    await confirmModal.find('input[type="checkbox"]').setValue(true);
-    await confirmModal
+    await restoreModal.find('input[type="checkbox"]').setValue(true);
+    await restoreModal
       .findAll('button')
       .filter((btn) => btn.text().includes('Restaurar respaldo'))
       .at(-1)
@@ -147,6 +210,36 @@ describe('SettingsView.vue — tema, comisiones, QR caja blanca, backup y Modo D
       .find((btn) => btn.text().includes('Limpiar temporales'))
       ?.trigger('click');
     await flushPromises();
+
+    // Guarda onBeforeRouteLeave: modificar umbral, colapsar y tratar de salir
+    await generalSection.find('input[inputmode="numeric"]').setValue('11');
+    await expandButton(sectionKeys[0]).trigger('click');
+    expect(expandButton(sectionKeys[0]).attributes('aria-expanded')).toBe('false');
+
+    await router.push('/pos');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/settings');
+
+    const leaveModals = wrapper.findAllComponents({ name: 'ConfirmModal' });
+    const leaveModal = leaveModals.find(
+      (modal) => modal.props('title') === '¿Descartar cambios sin guardar?',
+    );
+    expect(leaveModal?.props('open')).toBe(true);
+
+    // Volver a editar despliega sección pendiente y resalta el campo sin guardar
+    leaveModal?.vm.$emit('cancel');
+    await flushPromises();
+    expect(expandButton(sectionKeys[0]).attributes('aria-expanded')).toBe('true');
+    expect(generalSection.find('[data-unsaved-field="true"]').exists()).toBe(true);
+    expect(generalSection.text()).toContain('Cambio sin guardar');
+
+    // Reintentar salir y confirmar "Descartar y salir"
+    await router.push('/pos');
+    await flushPromises();
+    leaveModal?.vm.$emit('confirm');
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe('/pos');
+
     wrapper.unmount();
   });
 });

@@ -111,8 +111,9 @@ describe('productFormHelpers y productFormPayload', () => {
     expect(parseOptionalNonNegativeInteger('bad')).toEqual({ ok: false });
     expect(parseKeywordsInput('gato, Gato, michi, , ')).toEqual(['gato', 'michi']);
 
-    // Costo de producción inicia vacío por defecto (placeholder 0.00 en UI)
+    // Costo de producción y existencias iniciales inician vacíos por defecto (placeholder en UI)
     expect(createEmptyVariantDraft().costRaw).toBe('');
+    expect(createEmptyVariantDraft().stockRaw).toBe('');
 
     // En producto simple recupera imagen heredada desde la variante si el padre no la tiene
     const entityWithoutParentImg = { ...makeEntity(), localImagePath: null };
@@ -271,6 +272,21 @@ describe('productFormValidation', () => {
     expect(maxStockExceeded.valid).toBe(false);
     if (!maxStockExceeded.valid) {
       expect(maxStockExceeded.message).toBe(UI_VALIDATION_MESSAGES.quantityExceedsMax);
+    }
+
+    const emptyStock = validateProductFormDraft(
+      {
+        ...base,
+        name: 'Test',
+        categoryId: 'cat-1',
+        variants: [createEmptyVariantDraft({ priceRaw: '10', costRaw: '2', stockRaw: '   ' })],
+      },
+      false,
+    );
+    expect(emptyStock.valid).toBe(false);
+    if (!emptyStock.valid) {
+      expect(emptyStock.message).toBe(UI_VALIDATION_MESSAGES.missingField('existencias iniciales'));
+      expect(emptyStock.invalidFields.has('variant-0-stock')).toBe(true);
     }
 
     const badStock = validateProductFormDraft(
