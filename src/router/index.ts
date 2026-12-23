@@ -52,6 +52,9 @@ function resolveRouteComponent(path: string, label: string) {
   if (path === '/partners') {
     return () => import('@/modules/partners/views/PartnersView.vue');
   }
+  if (path === '/sessions') {
+    return () => import('@/modules/sessions/views/SessionsView.vue');
+  }
   return createModulePlaceholder(label, MODULE_DESCRIPTIONS[path] ?? label);
 }
 
