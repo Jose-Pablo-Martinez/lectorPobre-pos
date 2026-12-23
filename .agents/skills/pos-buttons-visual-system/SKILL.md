@@ -146,3 +146,4 @@ Reglas destiladas de las correcciones de campo en las subfases `3.8` y `3.9` par
    - Elevar helpers sin estado fuera de `defineStore` (`typescript:S7721`).
    - Mantener complejidad cognitiva `<= 15` (`typescript:S3776`) extrayendo validadores puros.
    - Reutilizar utilidades comunes desde `src/shared/utils/` (fechas UTC, nombres seguros de archivo PDF) para sostener duplicación `< 1 %` (CPD) y cero imports cruzados entre módulos de `src/modules/`.
+8. **Feedback visual silencioso en selección múltiple rápida (`VisualCatalogPicker`):** al agregar productos desde POS, Entradas o Remisiones, resaltar la tarjeta con pulso verde (`border-status-ok bg-status-ok/15`) y badge numérico de cantidad agregada (`selectedQuantityByVariantId`) en lugar de emitir un toast por cada clic (evita saturar la pantalla al agregar múltiples piezas seguidas).
