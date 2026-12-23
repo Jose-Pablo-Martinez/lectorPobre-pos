@@ -20,6 +20,7 @@ import type {
 } from '@/core/services/inventoryNotePdfBuilder';
 import PartnerDispatchSheet from '@/modules/partners/components/PartnerDispatchSheet.vue';
 import PartnerFormSheet from '@/modules/partners/components/PartnerFormSheet.vue';
+import PartnerReturnSheet from '@/modules/partners/components/PartnerReturnSheet.vue';
 import PartnersChronologicalReport from '@/modules/partners/components/PartnersChronologicalReport.vue';
 import type { PartnerVariantDisplayInfo } from '@/modules/partners/store/partnersStore';
 
@@ -198,9 +199,8 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     await wrapper.setProps({ open: false });
   });
 
-  it('PartnerDispatchSheet cubre validación vacía, tope local, removeLine, pagado al entregar y Todo en devolución', async () => {
+  it('PartnerDispatchSheet cubre validación vacía, tope local, removeLine y pagado al entregar', async () => {
     const onDispatch = vi.fn(() => Promise.resolve(NOTE_DETAIL));
-    const onReturn = vi.fn(() => Promise.resolve(NOTE_DETAIL));
     const onSharePdf = vi.fn(() => Promise.resolve(true));
 
     const wrapper = mount(PartnerDispatchSheet, {
@@ -211,11 +211,8 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
         products: [PRODUCT],
         categories: [{ id: 'cat-1', sanityId: null, name: 'Pines', slug: 'pines', sortOrder: 1, updatedAt: '' }],
         subcategories: [],
-        balances: BALANCES,
-        variantInfoById: VARIANT_INFO,
         defaultLowStockThreshold: 1,
         onDispatch,
-        onReturn,
         onSharePdf,
       },
     });
@@ -262,10 +259,24 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
       ?.trigger('click');
     await flushPromises();
     expect(onDispatch).toHaveBeenCalledOnce();
-
-    // Modo devolución: validar vacío y luego usar botón Todo
     await wrapper.setProps({ open: false });
-    await wrapper.setProps({ mode: 'consignment_return', open: true });
+  });
+
+  it('PartnerReturnSheet valida vacío, usa atajo Todo, emite devolución y comparte PDF', async () => {
+    const onReturn = vi.fn(() => Promise.resolve(NOTE_DETAIL));
+    const onSharePdf = vi.fn(() => Promise.resolve(true));
+    const wrapper = mount(PartnerReturnSheet, {
+      props: {
+        open: false,
+        partner: PARTNER,
+        balances: BALANCES,
+        variantInfoById: VARIANT_INFO,
+        onReturn,
+        onSharePdf,
+      },
+    });
+    await wrapper.setProps({ open: true });
+
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Registrar devolución'))
@@ -285,6 +296,14 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     expect(onReturn).toHaveBeenCalledWith(
       expect.objectContaining({ items: [{ variantId: 'var-1', quantity: 5 }] }),
     );
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Compartir PDF'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(onSharePdf).toHaveBeenCalledOnce();
+    await wrapper.setProps({ open: false });
   });
 
   it('PartnersChronologicalReport filtra por fecha/aliado, muestra vacío y comparte PDF directo', async () => {

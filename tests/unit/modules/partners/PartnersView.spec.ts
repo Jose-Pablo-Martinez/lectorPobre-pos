@@ -14,8 +14,11 @@ import {
   seedSamplePosCatalog,
   setupPosTestServices,
 } from '../../../factories/posTestAppServices';
+import { setViewport } from '../../../factories/posViewTestHelpers';
 
 let ctx: PosTestContext;
+const originalWidth = window.innerWidth;
+const originalHeight = window.innerHeight;
 
 beforeEach(async () => {
   setActivePinia(createPinia());
@@ -24,11 +27,13 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  setViewport(originalWidth, originalHeight);
   await ctx.cleanup();
 });
 
 describe('PartnersView.vue — Flujos integrales sobre SQLite real', () => {
   it('crea aliado, envía/devuelve consignación, registra compra en firme, liquida y filtra reporte', async () => {
+    setViewport(1024, 768);
     const cats = await ctx.services.repos.products.listCategories();
     await ctx.services.repos.products.createProduct({
       name: 'Pin Esmeralda',
@@ -88,20 +93,21 @@ describe('PartnersView.vue — Flujos integrales sobre SQLite real', () => {
       ?.trigger('click');
     await flushPromises();
 
-    // 3. Devolver 1 pieza de consignación
+    // 3. Devolver 1 pieza de consignación mediante PartnerReturnSheet
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().trim() === 'Devolver')
       ?.trigger('click');
     await flushPromises();
-    await dispatchSheet.find('button[aria-label*="Aumentar"]').trigger('click');
-    await dispatchSheet
+    const returnSheet = wrapper.findComponent({ name: 'PartnerReturnSheet' });
+    await returnSheet.find('button[aria-label*="Aumentar"]').trigger('click');
+    await returnSheet
       .findAll('button')
       .find((btn) => btn.text().includes('Registrar devolución'))
       ?.trigger('click');
     await flushPromises();
     expect(wrapper.text()).toContain('Devolución registrada');
-    await dispatchSheet
+    await returnSheet
       .findAll('button')
       .filter((btn) => btn.text().trim() === 'Cerrar')
       .at(-1)
@@ -251,5 +257,38 @@ describe('PartnersView.vue — Flujos integrales sobre SQLite real', () => {
       ?.trigger('click');
     await flushPromises();
     expect(ctx.sharedBinaries.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('en móvil 360×800 usa navegación Maestro ↔ Detalle con botón Volver a aliados', async () => {
+    setViewport(360, 800);
+    await ctx.services.repos.partners.createPartner({
+      name: 'Galería Centro',
+      businessModel: 'consignment',
+      defaultCommissionBps: 2500,
+    });
+
+    const wrapper = mount(PartnersView);
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Galería Centro');
+    expect(wrapper.text()).not.toContain('Volver a aliados');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Galería Centro'))
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Volver a aliados');
+    expect(wrapper.find('aside[aria-label="Lista de aliados comerciales"]').exists()).toBe(false);
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Volver a aliados'))
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.find('aside[aria-label="Lista de aliados comerciales"]').exists()).toBe(true);
+    expect(wrapper.text()).not.toContain('Volver a aliados');
   });
 });
