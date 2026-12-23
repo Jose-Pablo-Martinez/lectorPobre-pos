@@ -35,12 +35,15 @@ const ICON_CLASSES = {
 
 const normalizedSrc = computed(() => resolveLocalMediaUrl(src));
 
-watch(normalizedSrc, (nextSrc, prevSrc) => {
-  loadFailed.value = false;
-  if (revokeOnUnmount && prevSrc && prevSrc !== nextSrc && prevSrc.startsWith('blob:')) {
-    URL.revokeObjectURL(prevSrc);
-  }
-});
+watch(
+  [() => src, normalizedSrc],
+  ([, nextSrc], [, prevSrc]) => {
+    loadFailed.value = false;
+    if (revokeOnUnmount && prevSrc && prevSrc !== nextSrc && prevSrc.startsWith('blob:')) {
+      URL.revokeObjectURL(prevSrc);
+    }
+  },
+);
 
 onBeforeUnmount(() => {
   if (revokeOnUnmount && normalizedSrc.value?.startsWith('blob:')) {
@@ -56,9 +59,9 @@ onBeforeUnmount(() => {
   >
     <img
       v-if="normalizedSrc && !loadFailed"
+      :key="normalizedSrc"
       :src="normalizedSrc"
       :alt="alt"
-      loading="lazy"
       decoding="async"
       class="h-full w-full object-cover"
       @error="loadFailed = true"
