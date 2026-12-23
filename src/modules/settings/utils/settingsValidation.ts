@@ -5,7 +5,12 @@
  * @satisfies RF-24, RF-25, RF-35, RF-36, RNF-06
  */
 import type { PaymentFeeConfig, TransferPaymentInfo } from '@/core/domain';
-import { formatPlainMxnAmount, parseMxnInputToCents } from '@/core/services/money';
+import {
+  calculateCommissionCents,
+  formatPlainMxnAmount,
+  parseMxnInputToCents,
+  roundBpsCents,
+} from '@/core/services/money';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 
 export const TRANSFER_BANK_MAX_LENGTH = 60;
@@ -22,6 +27,8 @@ const INT_PATTERN = /^\d{1,4}$/;
 export interface PaymentFeePreset {
   readonly id: string;
   readonly label: string;
+  readonly shortLabel: string;
+  readonly formulaLabel: string;
   readonly config: PaymentFeeConfig;
 }
 
@@ -30,19 +37,46 @@ export const PAYMENT_FEE_PRESETS: readonly PaymentFeePreset[] = [
   {
     id: 'flat_5',
     label: '5 % plano',
+    shortLabel: '5 % plano',
+    formulaLabel: 'Sin cuota fija ni IVA',
     config: { commissionBps: 500, fixedFeeCents: 0, commissionTaxBps: 0 },
   },
   {
     id: 'clip_tap',
     label: 'Clip Tap 2.99 % + $1 + IVA',
+    shortLabel: 'Clip Tap',
+    formulaLabel: '2.99 % + $1 + IVA',
     config: { commissionBps: 299, fixedFeeCents: 100, commissionTaxBps: 1600 },
   },
   {
     id: 'stripe_mx',
     label: 'Stripe 3.6 % + $3 + IVA',
+    shortLabel: 'Stripe',
+    formulaLabel: '3.6 % + $3 + IVA',
     config: { commissionBps: 360, fixedFeeCents: 300, commissionTaxBps: 1600 },
   },
 ];
+
+/** Desglose exacto en centavos MXN de una comisión de terminal (`base` + `IVA`). */
+export interface CommissionBreakdown {
+  readonly baseCents: number;
+  readonly taxCents: number;
+  readonly totalCents: number;
+}
+
+/** Calcula el desglose legible de comisión e IVA sobre comisión para la vista previa en Ajustes. */
+export function calculateCommissionBreakdown(
+  amountCents: number,
+  config: PaymentFeeConfig,
+): CommissionBreakdown {
+  if (amountCents === 0) {
+    return { baseCents: 0, taxCents: 0, totalCents: 0 };
+  }
+  const baseCents = roundBpsCents(amountCents, config.commissionBps) + config.fixedFeeCents;
+  const taxCents = roundBpsCents(baseCents, config.commissionTaxBps);
+  const totalCents = calculateCommissionCents(amountCents, config);
+  return { baseCents, taxCents, totalCents };
+}
 
 /** Convierte una cadena porcentual (`"2.99"`) a basis points (`299`). */
 export function parsePercentToBps(raw: string): number | null {

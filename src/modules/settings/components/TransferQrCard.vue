@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
  * @file TransferQrCard.vue
- * @description Datos bancarios offline (`banco`, `beneficiario`, `CLABE` de 18 dígitos) y
- * selección local de imagen QR (`<= 512×512 px` PNG) exhibida **siempre sobre caja blanca fija
- * `bg-white`** incluso en Modo Oscuro (`RF-36`).
- * @satisfies RF-36, RC-01, RC-02
+ * @description Datos bancarios offline plegables (`banco`, `beneficiario`, `CLABE` de 18 dígitos)
+ * y selección local de imagen QR (`<= 512×512 px` PNG) siempre sobre caja blanca fija `bg-white`
+ * incluso en Modo Oscuro, con confirmación explícita al quitar el QR y reporte de cambios sin guardar.
+ * @satisfies RF-36, RC-01, RC-02, RC-03
  */
 import { ImagePlus, Trash2 } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
 import type { TransferPaymentInfo } from '@/core/domain';
 import { getAppServices, hasAppServices } from '@/platform/appServices';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import {
@@ -19,6 +20,7 @@ import {
   TRANSFER_CLABE_LENGTH,
   validateTransferFormDraft,
 } from '../utils/settingsValidation';
+import SettingsAccordionCard from './SettingsAccordionCard.vue';
 
 const BASE_INPUT_CLASS =
   'min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none';
@@ -26,14 +28,17 @@ const BASE_INPUT_CLASS =
 interface Props {
   readonly transferInfo: TransferPaymentInfo;
   readonly saving?: boolean;
+  readonly highlightUnsaved?: boolean;
 }
 
-const { transferInfo, saving = false } = defineProps<Props>();
+const { transferInfo, saving = false, highlightUnsaved = false } = defineProps<Props>();
+const expanded = defineModel<boolean>('expanded', { default: false });
 
 const emit = defineEmits<{
   save: [info: TransferPaymentInfo];
   'pick-qr': [];
   'remove-qr': [];
+  'dirty-change': [fields: readonly string[]];
 }>();
 
 const bankId = useId();
@@ -43,6 +48,7 @@ const clabeId = useId();
 const bankName = ref('');
 const beneficiary = ref('');
 const clabe = ref('');
+const pendingRemoveQr = ref(false);
 const { errorText, invalidFields, fieldErrors, clearError, showFormError } =
   useTransientFormError();
 
@@ -56,6 +62,28 @@ watch(
   { immediate: true },
 );
 
+const dirtyFields = computed<readonly string[]>(() => {
+  const dirty: string[] = [];
+  if (bankName.value.trim() !== transferInfo.bankName.trim()) {
+    dirty.push('bankName');
+  }
+  if (beneficiary.value.trim() !== transferInfo.beneficiary.trim()) {
+    dirty.push('beneficiary');
+  }
+  if (clabe.value.trim() !== transferInfo.clabe.trim()) {
+    dirty.push('clabe');
+  }
+  return dirty;
+});
+
+watch(
+  dirtyFields,
+  (fields) => {
+    emit('dirty-change', fields);
+  },
+  { immediate: true },
+);
+
 const qrDisplayUrl = computed(() => {
   const raw = transferInfo.qrLocalPath.trim();
   if (raw.length === 0) {
@@ -64,10 +92,24 @@ const qrDisplayUrl = computed(() => {
   return hasAppServices() ? getAppServices().fileTransfer.resolveDisplayUrl(raw) : raw;
 });
 
+const cardSummary = computed(() => {
+  const bankLabel = transferInfo.bankName.trim() || 'Sin banco';
+  const qrLabel = qrDisplayUrl.value ? 'Con QR' : 'Sin QR';
+  return `${bankLabel} · ${qrLabel}`;
+});
+
+function isUnsavedField(key: string): boolean {
+  return highlightUnsaved && dirtyFields.value.includes(key);
+}
+
 function fieldBorderClass(key: string): string {
-  return invalidFields.value.has(key)
-    ? 'border-2 border-status-danger focus:border-status-danger'
-    : 'border border-border-subtle/70 focus:border-brand-primary';
+  if (invalidFields.value.has(key)) {
+    return 'border-2 border-status-danger focus:border-status-danger';
+  }
+  if (isUnsavedField(key)) {
+    return 'border-2 border-status-warn focus:border-status-warn';
+  }
+  return 'border border-border-subtle/70 focus:border-brand-primary';
 }
 
 function handleSave(): void {
@@ -88,20 +130,22 @@ function handleSave(): void {
     qrLocalPath: transferInfo.qrLocalPath,
   });
 }
+
+function confirmRemoveQr(): void {
+  pendingRemoveQr.value = false;
+  emit('remove-qr');
+}
 </script>
 
 <template>
-  <section
+  <SettingsAccordionCard
+    v-model="expanded"
     aria-label="Datos y QR de transferencia offline"
-    class="flex flex-col gap-3.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4 text-ink"
+    title="Transferencia y QR offline"
+    subtitle="Datos bancarios visibles sin internet durante el cobro. La imagen QR se guarda localmente."
+    :summary="cardSummary"
+    :dirty="dirtyFields.length > 0"
   >
-    <div class="flex flex-col gap-1">
-      <h3 class="font-display text-base font-bold text-ink">Transferencia y QR offline</h3>
-      <p class="text-xs text-ink-muted">
-        Datos bancarios visibles sin internet durante el cobro. La imagen QR se guarda localmente.
-      </p>
-    </div>
-
     <p
       v-if="errorText"
       role="alert"
@@ -120,10 +164,15 @@ function handleSave(): void {
           :id="bankId"
           v-model="bankName"
           type="text"
+          autocomplete="off"
           :maxlength="TRANSFER_BANK_MAX_LENGTH"
           placeholder="Ej. BBVA"
+          :data-unsaved-field="isUnsavedField('bankName') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('bankName')]"
         />
+        <p v-if="isUnsavedField('bankName')" class="text-xs font-semibold text-status-warn">
+          Cambio sin guardar
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -135,10 +184,15 @@ function handleSave(): void {
           :id="beneficiaryId"
           v-model="beneficiary"
           type="text"
+          autocomplete="off"
           :maxlength="TRANSFER_BENEFICIARY_MAX_LENGTH"
           placeholder="Ej. Lector Pobre Estudio"
+          :data-unsaved-field="isUnsavedField('beneficiary') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('beneficiary')]"
         />
+        <p v-if="isUnsavedField('beneficiary')" class="text-xs font-semibold text-status-warn">
+          Cambio sin guardar
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -151,15 +205,20 @@ function handleSave(): void {
           v-model="clabe"
           type="text"
           inputmode="numeric"
+          autocomplete="off"
           :maxlength="TRANSFER_CLABE_LENGTH"
           placeholder="012180012345678901"
           class="tabular-nums"
+          :data-unsaved-field="isUnsavedField('clabe') ? 'true' : undefined"
           :aria-invalid="invalidFields.has('clabe') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('clabe')]"
           @input="clearError"
         />
         <p v-if="fieldErrors.clabe" role="alert" class="text-xs font-medium text-status-danger">
           {{ fieldErrors.clabe }}
+        </p>
+        <p v-else-if="isUnsavedField('clabe')" class="text-xs font-semibold text-status-warn">
+          Cambio sin guardar
         </p>
       </div>
 
@@ -205,11 +264,22 @@ function handleSave(): void {
           icon-only
           aria-label="Quitar imagen QR"
           :disabled="saving"
-          @click="emit('remove-qr')"
+          @click="pendingRemoveQr = true"
         >
           <Trash2 class="h-5 w-5" aria-hidden="true" />
         </TouchButton>
       </div>
     </div>
-  </section>
+
+    <ConfirmModal
+      :open="pendingRemoveQr"
+      title="¿Quitar imagen QR?"
+      message="Dejará de mostrarse en la pantalla de cobro por transferencia hasta que selecciones otra imagen."
+      confirm-label="Quitar imagen"
+      cancel-label="Cancelar"
+      variant="danger"
+      @cancel="pendingRemoveQr = false"
+      @confirm="confirmRemoveQr"
+    />
+  </SettingsAccordionCard>
 </template>

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 /**
  * @file BackupRestoreCard.vue
- * @description Respaldo SQLite en 1 toque (`RF-24`) y restauración validada (`RF-25`) protegida
- * por `ConfirmModal` con doble verificación obligatoria antes de sobrescribir la base activa.
+ * @description Tarjeta plegable de respaldo SQLite en 1 toque (`RF-24`) y restauración validada
+ * (`RF-25`) protegida por `ConfirmModal` con doble verificación, más ayuda sobre el formato `.db`.
  * @satisfies RF-24, RF-25, RNF-07, RC-01, RC-03
  */
 import { DatabaseBackup, Upload } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import type { PickedBinaryFile } from '@/core/ports';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
+import SettingsAccordionCard from './SettingsAccordionCard.vue';
 
 interface Props {
   readonly lastBackupAt: string | null;
@@ -19,6 +21,7 @@ interface Props {
 }
 
 const { lastBackupAt, saving = false, pickBackup } = defineProps<Props>();
+const expanded = defineModel<boolean>('expanded', { default: false });
 
 const emit = defineEmits<{
   'create-backup': [];
@@ -26,6 +29,10 @@ const emit = defineEmits<{
 }>();
 
 const pendingRestore = ref<PickedBinaryFile | null>(null);
+
+const cardSummary = computed(() =>
+  lastBackupAt ? `Último: ${formatLocalDateTime(lastBackupAt)}` : 'Sin respaldos',
+);
 
 const restoreMessage = computed(() =>
   pendingRestore.value
@@ -51,17 +58,23 @@ function confirmRestore(): void {
 </script>
 
 <template>
-  <section
+  <SettingsAccordionCard
+    v-model="expanded"
     aria-label="Respaldo y restauración local"
-    class="flex flex-col gap-3.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4 text-ink"
+    title="Respaldo y restauración"
+    subtitle="Guarda una copia completa de tus datos o restaura un respaldo anterior de forma segura."
+    :summary="cardSummary"
   >
-    <div class="flex flex-col gap-1">
-      <h3 class="font-display text-base font-bold text-ink">Respaldo y restauración</h3>
-      <p class="text-xs text-ink-muted">
-        Exporta la base SQLite completa tras sincronizar la bitácora o restaura un archivo .db
-        validado con verificación de integridad.
-      </p>
-    </div>
+    <template #header-extra>
+      <HelpTipButton
+        title="¿Qué es un respaldo .db?"
+        description="Es un archivo SQLite 3 estándar con todo tu catálogo, ventas, cortes, aliados y ajustes."
+        :details="[
+          'Puedes restaurarlo aquí mismo en otro teléfono o tableta con LectorPobre POS.',
+          'En computadora se abre con herramientas gratuitas como DB Browser for SQLite o DBeaver.',
+        ]"
+      />
+    </template>
 
     <div class="flex items-center justify-between rounded-xl border border-border-subtle/45 bg-surface-input/60 px-3 py-2.5 text-xs">
       <span class="text-ink-muted">Último respaldo</span>
@@ -102,5 +115,5 @@ function confirmRestore(): void {
       @cancel="pendingRestore = null"
       @confirm="confirmRestore"
     />
-  </section>
+  </SettingsAccordionCard>
 </template>

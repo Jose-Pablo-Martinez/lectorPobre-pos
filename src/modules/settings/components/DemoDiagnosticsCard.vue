@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
  * @file DemoDiagnosticsCard.vue
- * @description Conmutador de **Modo Demo** (`lectorpobre_demo.db` aislado, `RC-07`), métricas
+ * @description Tarjeta plegable de **Modo Demo** (`lectorpobre_demo.db` aislado, `RC-07`), métricas
  * locales de diagnóstico sin telemetría externa (`RNF-01`) y limpieza de caché temporal (`RNF-03`).
  * @satisfies RF-26, RNF-01, RNF-03, RC-07, RC-01, RC-02
  */
 import { Trash2 } from '@lucide/vue';
-import { useId } from 'vue';
+import { computed, useId } from 'vue';
 import type { LocalDiagnosticsCounts } from '@/database/repositories/settingsRepository';
 import type { DatabaseMode } from '@/platform';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
+import SettingsAccordionCard from './SettingsAccordionCard.vue';
 
 interface Props {
   readonly dbMode: DatabaseMode;
@@ -27,6 +28,7 @@ const {
   diagnostics,
   saving = false,
 } = defineProps<Props>();
+const expanded = defineModel<boolean>('expanded', { default: false });
 
 const emit = defineEmits<{
   'toggle-demo': [enabled: boolean];
@@ -34,20 +36,19 @@ const emit = defineEmits<{
 }>();
 
 const demoSwitchId = useId();
+const cardSummary = computed(
+  () => `Base: ${dbMode === 'demo' ? 'Demo' : 'Prod'} · ${diagnostics.productsCount} prod.`,
+);
 </script>
 
 <template>
-  <section
+  <SettingsAccordionCard
+    v-model="expanded"
     aria-label="Modo Demo y diagnóstico local"
-    class="flex flex-col gap-3.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4 text-ink"
+    title="Modo Demo y diagnóstico"
+    subtitle="El Modo Demo usa una base de datos independiente sin alterar los datos reales."
+    :summary="cardSummary"
   >
-    <div class="flex flex-col gap-1">
-      <h3 class="font-display text-base font-bold text-ink">Modo Demo y diagnóstico</h3>
-      <p class="text-xs text-ink-muted">
-        El Modo Demo usa una base de datos independiente sin alterar los datos reales.
-      </p>
-    </div>
-
     <div class="flex flex-col gap-1.5">
       <TouchSwitch
         :id="demoSwitchId"
@@ -109,5 +110,5 @@ const demoSwitchId = useId();
       <Trash2 class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>Limpiar temporales</span>
     </TouchButton>
-  </section>
+  </SettingsAccordionCard>
 </template>
