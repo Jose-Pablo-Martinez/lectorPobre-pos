@@ -55,7 +55,7 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
   - El botón de cierre `X` (`CloseButton.vue`) significa **siempre** *cerrar panel/diálogo/notificación*, nunca eliminar datos.
   - No duplicar icono + texto redundante en acciones secundarias destructivas: usar **solo texto** `"Eliminar"` en cabeceras amplias y **solo icono** `Trash2` (`aria-label` explícito) en filas compactas de listas.
   - **Voz gramatical única en toda la interfaz:** usar **infinitivo** en botones, acciones y preguntas de modal (`Eliminar` / `Cancelar`, `Vaciar` / `Cancelar`, `Crear ticket` / `Cancelar`, `¿Eliminar el Ticket #9?`, `¿Eliminar el ticket "Mesa 2"?` — nunca `"Aceptar"` genérico) y estilo **impersonal/descriptivo** en subtítulos, ayudas, estados vacíos y mensajes de error (cero imperativos `Toca`/`Elige`/`Revisa`/`Agrega`/`Verifica` y cero tuteo `¿Deseas...?`).
-  - **Sheet vs Dialog centrado:** `ConfirmModal` y micro-formularios breves usan siempre `placement="center"` (`z-50`, ajustados al contenido y sin manija); **prohibido** apilar una *Bottom Sheet* sobre otra *Bottom Sheet* o meter una confirmación corta en un *Side Sheet* `h-dvh`.
+  - **Sheet vs Dialog centrado:** `ConfirmModal` y micro-formularios breves usan siempre `placement="center"` (`z-50`, ajustados al contenido y sin manija); **prohibido** apilar una *Bottom Sheet* sobre otra *Bottom Sheet* o meter una confirmación corta en un *Side Sheet* `h-dvh`. En modales de formulario de 2 columnas (tableta grande/PC), usar `max-width="2xl"`, `min-w-0` en cada columna grid y `VisualCatalogPicker` con `:embedded="true"` (máx. `2` columnas y filtro de categorías en `TouchSelect` sin scroll horizontal).
   - Tipografías oficiales empaquetadas 100 % offline (`@fontsource-variable/outfit` + `@fontsource-variable/inter`).
 
 - **Safe Areas / Edge-to-Edge (Android 15/16+):**
@@ -107,9 +107,9 @@ La interfaz se diseña **primero para operación de pie con una sola mano en sma
 - **Offline por defecto (`RNF-01`):** SQLite local es siempre la fuente de verdad. **Prohibido** mostrar modales de alerta tipo *"Sin conexión"* o spinners de carga en ventas, filtros o cortes locales. Cualquier estado de sincronización pendiente con el catálogo web se comunica de forma ambiental y discreta (badge sutil en el módulo correspondiente).
 - **Banner persistente de Modo Demo (`RC-07`):** cuando el Modo Demo esté activo (`lectorpobre_demo.db`), renderizar en **todas las rutas** un banner superior fijo de alto contraste (`env(safe-area-inset-top)`) con icono Lucide + texto literal `"MODO DEMO — Datos ficticios"`.
 - **Memoria y fluidez con hasta `2,000` variantes (`RNF-02`–`RNF-04`):**
-  - Paginación o renderizado virtualizado en listados largos (`<= 150 MB` RAM).
+  - Paginación reutilizable con `usePagination` + `PaginationBar` (oculta automáticamente si `totalPages <= 1`) en **todos** los listados largos de formularios (liquidaciones, devoluciones, resúmenes de remisiones/entradas), fichas de detalle y reportes cronológicos (`<= 150 MB` RAM), preservando cantidades capturadas por llave (`id`/`variantId`) al cambiar de página y saltando a la última página al agregar un nuevo renglón.
   - Usar `shallowRef` en colecciones grandes del catálogo/kardex/historial.
-  - Miniaturas con `aspect-square` fijo (cero CLS), `loading="lazy"` y `decoding="async"`.
+  - Miniaturas con `aspect-square` fijo (cero CLS), `:key="normalizedSrc"` y `decoding="async"` (evitar `loading="lazy"` dentro de `<dialog>`/`BottomSheet` animados en WebView).
   - Si se crean URLs de previsualización (`URL.createObjectURL`) desde filesystem local, liberar siempre con `URL.revokeObjectURL` en `onBeforeUnmount` / `onScopeDispose`.
 
 ---

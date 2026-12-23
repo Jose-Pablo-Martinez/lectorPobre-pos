@@ -182,4 +182,72 @@ describe('PartnerSettlementSheet.vue — Liquidación de consignación y vista p
     );
     await wrapper.setProps({ open: false });
   });
+
+  it('pagina más de 6 renglones preservando las cantidades marcadas entre páginas', async () => {
+    const manyBalances: readonly PartnerConsignmentBalance[] = Array.from(
+      { length: 8 },
+      (_, idx) => ({
+        partnerId: 'par-1',
+        variantId: `var-${idx + 1}`,
+        shippedQty: 5,
+        returnedQty: 0,
+        settledQty: 0,
+        currentConsignmentStock: 5,
+      }),
+    );
+    const manyInfo: Record<string, PartnerVariantDisplayInfo> = {};
+    for (let idx = 0; idx < 8; idx += 1) {
+      manyInfo[`var-${idx + 1}`] = {
+        variantId: `var-${idx + 1}`,
+        productName: `Pin ${idx + 1}`,
+        variantLabel: 'Dorado',
+        sku: `PIN-${idx + 1}`,
+        priceCents: 10000,
+        costCents: 3000,
+        localStock: 6,
+        imagePath: null,
+      };
+    }
+    const onSettle = vi.fn(() => Promise.resolve(SETTLEMENT_DETAIL));
+    const wrapper = mount(PartnerSettlementSheet, {
+      props: {
+        open: false,
+        partner: PARTNER,
+        balances: manyBalances,
+        variantInfoById: manyInfo,
+        onSettle,
+        onSharePdf: vi.fn(() => Promise.resolve(true)),
+      },
+    });
+    await wrapper.setProps({ open: true });
+
+    expect(wrapper.text()).toContain('Página 1 de 2');
+    // Marcar primera pieza (var-1) con Todo en página 1
+    await wrapper.findAll('button').find((btn) => btn.text().trim() === 'Todo')?.trigger('click');
+    expect(wrapper.text()).toContain('5 piezas marcadas');
+
+    // Cambiar a página 2 y marcar var-7 con Todo
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 2 de 2');
+    expect(wrapper.text()).toContain('Pin 7');
+    await wrapper.findAll('button').find((btn) => btn.text().trim() === 'Todo')?.trigger('click');
+    expect(wrapper.text()).toContain('10 piezas marcadas');
+
+    // Al enviar incluye cantidades de ambas páginas
+    await wrapper.find('form').trigger('submit.prevent');
+    await flushPromises();
+    expect(onSettle).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          { variantId: 'var-1', quantitySold: 5 },
+          { variantId: 'var-7', quantitySold: 5 },
+        ],
+      }),
+    );
+    await wrapper.setProps({ open: false });
+  });
 });

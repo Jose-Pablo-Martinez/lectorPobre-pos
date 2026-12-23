@@ -18,6 +18,7 @@ import type {
   InventoryNotePdfDetail,
   PartnerSettlementPdfDetail,
 } from '@/core/services/inventoryNotePdfBuilder';
+import PartnerConsignmentBalanceCard from '@/modules/partners/components/PartnerConsignmentBalanceCard.vue';
 import PartnerDispatchSheet from '@/modules/partners/components/PartnerDispatchSheet.vue';
 import PartnerFormSheet from '@/modules/partners/components/PartnerFormSheet.vue';
 import PartnerReturnSheet from '@/modules/partners/components/PartnerReturnSheet.vue';
@@ -383,5 +384,114 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
       ?.trigger('click');
     expect(wrapper.text()).toContain('Página 2 de 2');
     expect(wrapper.findAll('ul[aria-label="Documentos del reporte cronológico"] > li')).toHaveLength(2);
+  });
+
+  it('PartnerReturnSheet pagina más de 6 renglones preservando piezas a devolver entre páginas', async () => {
+    const manyBalances: readonly PartnerConsignmentBalance[] = Array.from(
+      { length: 8 },
+      (_, idx) => ({
+        partnerId: 'par-1',
+        variantId: `var-${idx + 1}`,
+        shippedQty: 4,
+        returnedQty: 0,
+        settledQty: 0,
+        currentConsignmentStock: 4,
+      }),
+    );
+    const manyInfo: Record<string, PartnerVariantDisplayInfo> = {};
+    for (let idx = 0; idx < 8; idx += 1) {
+      manyInfo[`var-${idx + 1}`] = {
+        variantId: `var-${idx + 1}`,
+        productName: `Pieza ${idx + 1}`,
+        variantLabel: 'Estándar',
+        sku: `PZ-${idx + 1}`,
+        priceCents: 5000,
+        costCents: 1500,
+        localStock: 2,
+        imagePath: null,
+      };
+    }
+    const onReturn = vi.fn(() => Promise.resolve(NOTE_DETAIL));
+    const wrapper = mount(PartnerReturnSheet, {
+      props: {
+        open: false,
+        partner: PARTNER,
+        balances: manyBalances,
+        variantInfoById: manyInfo,
+        onReturn,
+        onSharePdf: vi.fn(() => Promise.resolve(true)),
+      },
+    });
+    await wrapper.setProps({ open: true });
+
+    expect(wrapper.text()).toContain('Página 1 de 2');
+    await wrapper.findAll('button').find((btn) => btn.text().trim() === 'Todo')?.trigger('click');
+    expect(wrapper.text()).toContain('4 a devolver');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 2 de 2');
+    await wrapper.findAll('button').find((btn) => btn.text().trim() === 'Todo')?.trigger('click');
+    expect(wrapper.text()).toContain('8 a devolver');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Registrar devolución'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(onReturn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          { variantId: 'var-1', quantity: 4 },
+          { variantId: 'var-7', quantity: 4 },
+        ],
+      }),
+    );
+    await wrapper.setProps({ open: false });
+  });
+
+  it('PartnerConsignmentBalanceCard pagina saldos y notas pendientes y reinicia al cambiar aliado', async () => {
+    const manyBalances: readonly PartnerConsignmentBalance[] = Array.from(
+      { length: 7 },
+      (_, idx) => ({
+        partnerId: 'par-1',
+        variantId: `var-${idx + 1}`,
+        shippedQty: 3,
+        returnedQty: 0,
+        settledQty: 0,
+        currentConsignmentStock: 3,
+      }),
+    );
+    const manyNotes: readonly InventoryNote[] = Array.from({ length: 6 }, (_, idx) => ({
+      ...NOTE_DETAIL.note,
+      id: `ws-${idx + 1}`,
+      folio: `REM-20261222-001${idx}`,
+      paymentStatus: 'pending',
+      paymentMethodCode: null,
+      paidAt: null,
+    }));
+
+    const wrapper = mount(PartnerConsignmentBalanceCard, {
+      props: {
+        partner: PARTNER,
+        balances: manyBalances,
+        pendingWholesaleNotes: manyNotes,
+        variantInfoById: VARIANT_INFO,
+      },
+    });
+
+    const pagers = wrapper.findAllComponents({ name: 'PaginationBar' });
+    expect(pagers).toHaveLength(2);
+    pagers[0]!.vm.$emit('update:currentPage', 2);
+    pagers[1]!.vm.$emit('update:currentPage', 2);
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 2 de 2');
+
+    await wrapper.setProps({ partner: { ...PARTNER, id: 'par-2', name: 'Otro Aliado' } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('Página 1 de 2');
   });
 });
