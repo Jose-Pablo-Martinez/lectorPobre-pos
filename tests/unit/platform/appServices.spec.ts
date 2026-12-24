@@ -19,6 +19,8 @@ import {
   resolveActiveDbMode,
   resolveDbNameForMode,
   setAppServices,
+  subscribeAppServices,
+  switchPlatformDatabaseMode,
 } from '@/platform';
 import { NodeSqliteAdapter } from '@/platform/web/nodeSqliteAdapter';
 
@@ -226,7 +228,23 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
       const counts = await services.repos.settings.getLocalDiagnosticsCounts();
       expect(counts.productsCount).toBe(8);
       expect(window.location.search).toBe('?keep=1');
-      await services.db.close();
+
+      const seenModes: string[] = [];
+      const unsubscribe = subscribeAppServices((next) => {
+        if (next) seenModes.push(next.dbMode);
+      });
+      const switchedDemo = await switchPlatformDatabaseMode('demo');
+      expect(switchedDemo.dbMode).toBe('demo');
+      expect(await switchedDemo.preferences.get('demo_mode')).toBe('true');
+      const demoCounts = await switchedDemo.repos.settings.getLocalDiagnosticsCounts();
+      expect(demoCounts.productsCount).toBe(8);
+
+      const switchedProd = await switchPlatformDatabaseMode('prod');
+      expect(switchedProd.dbMode).toBe('prod');
+      expect(await switchedProd.preferences.get('demo_mode')).toBe('false');
+      expect(seenModes).toEqual(['demo', 'prod']);
+      unsubscribe();
+      await switchedProd.db.close();
     } finally {
       window.history.replaceState({}, '', originalUrl);
     }

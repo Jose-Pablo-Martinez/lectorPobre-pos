@@ -60,4 +60,25 @@ export const TOAST_MESSAGES = {
   ticketCancelledNoRestore: 'Ticket cancelado sin devolver piezas al inventario',
   sessionCutExecuted: 'Corte realizado y nueva sesión iniciada',
   sessionPurged: 'Sesión archivada eliminada',
+  csvImportApplied: 'Importación CSV aplicada',
+  csvExportShared: 'Archivo CSV P6.5-C generado',
+  lowStockSaved: 'Umbral de existencias actualizado',
+  paymentFeesSaved: 'Comisiones actualizadas para ventas futuras',
+  transferInfoSaved: 'Datos de transferencia guardados',
+  transferQrUpdated: 'Imagen QR actualizada',
+  transferQrRemoved: 'Imagen QR quitada',
+  backupCreated: 'Respaldo local generado',
+  backupRestored: 'Respaldo restaurado',
+  demoModeEnabled: 'Modo Demo activado',
+  demoModeDisabled: 'Modo Demo desactivado',
+  unsavedSettingsWarning: 'Guarda o corrige los cambios resaltados antes de salir',
+  tempCacheCleared: (count: number): string => {
+    if (count === 0) {
+      return 'Sin archivos temporales por limpiar';
+    }
+    if (count === 1) {
+      return '1 archivo temporal eliminado';
+    }
+    return `${count} archivos temporales eliminados`;
+  },
 } as const;

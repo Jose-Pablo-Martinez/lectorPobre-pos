@@ -11,6 +11,7 @@ import { computed, useId } from 'vue';
 import type { Category, ProductScope, Subcategory } from '@/core/domain';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import { PRODUCT_SCOPE_LABELS } from '../utils/inventoryFormatters';
@@ -130,7 +131,17 @@ function fieldBorderClass(key: string): string {
       aria-label="Origen del producto"
       class="flex flex-col gap-1.5 border-0 p-0"
     >
-      <legend class="text-xs font-semibold text-ink">Origen del producto</legend>
+      <legend class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
+        <span>Origen del producto</span>
+        <HelpTipButton
+          title="Origen del producto"
+          description="Define si este artículo se sincroniza con la tienda web al exportar CSV."
+          :details="[
+            'Solo POS: producto exclusivo del punto de venta; no se exporta en el CSV P6.5-C.',
+            'Sincronizar con Web: requiere un Identificador Sanity y sí se incluye al exportar.',
+          ]"
+        />
+      </legend>
       <div class="grid grid-cols-2 gap-2">
         <button
           type="button"

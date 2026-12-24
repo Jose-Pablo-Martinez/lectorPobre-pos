@@ -38,7 +38,7 @@ export type {
 } from './partnerSettlementExecutor';
 
 const MIN_PARTNER_NAME_LEN = 2;
-const MAX_PARTNER_NAME_LEN = 100;
+const MAX_PARTNER_NAME_LEN = 24;
 
 interface PartnerMutableFields {
   readonly businessModel?: PartnerBusinessModel;

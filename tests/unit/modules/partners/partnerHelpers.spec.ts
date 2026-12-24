@@ -98,6 +98,23 @@ describe('partnerFormValidation', () => {
     });
     expect(badCommission.valid).toBe(false);
 
+    const tooLongName = validatePartnerFormDraft({
+      ...empty,
+      name: 'A'.repeat(25),
+      businessModel: 'wholesale',
+    });
+    expect(tooLongName.valid).toBe(false);
+    if (!tooLongName.valid) {
+      expect(tooLongName.message).toBe('El nombre del aliado debe tener entre 2 y 24 caracteres');
+    }
+
+    const maxValidName = validatePartnerFormDraft({
+      ...empty,
+      name: 'A'.repeat(24),
+      businessModel: 'wholesale',
+    });
+    expect(maxValidName.valid).toBe(true);
+
     const wholesaleValid = validatePartnerFormDraft({
       ...empty,
       name: 'Tienda Mayoreo',

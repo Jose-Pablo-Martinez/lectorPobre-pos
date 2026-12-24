@@ -12,6 +12,7 @@ import { ChevronDown, ImagePlus, Trash2 } from '@lucide/vue';
 import { computed, ref, watch } from 'vue';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
@@ -27,6 +28,7 @@ interface Props {
   readonly variant: VariantDraftRow;
   readonly index: number;
   readonly multiVariant: boolean;
+  readonly globalLowStockThreshold?: number;
   readonly canDelete: boolean;
   readonly invalidFields: ReadonlySet<string>;
   readonly fieldErrors?: Readonly<Record<string, string>>;
@@ -36,6 +38,7 @@ const {
   variant,
   index,
   multiVariant,
+  globalLowStockThreshold,
   canDelete,
   invalidFields,
   fieldErrors = {},
@@ -321,15 +324,27 @@ function confirmRemove(): void {
         </div>
 
         <div class="flex flex-col gap-1">
-          <label :for="`var-min-${variant.key}`" class="text-xs font-semibold text-ink">
-            Mínimo de piezas
-          </label>
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <label :for="`var-min-${variant.key}`" class="font-semibold text-ink">
+              Mínimo de piezas
+            </label>
+            <HelpTipButton
+              title="Mínimo de piezas"
+              description="Define desde cuántas piezas el semáforo se marca en amarillo (existencia baja)."
+              :details="[
+                'Si lo dejas vacío, hereda el umbral global configurado en Ajustes.',
+                'Si escribes un número, aplica únicamente a esta variante.',
+              ]"
+            />
+          </div>
           <input
             :id="`var-min-${variant.key}`"
             :value="variant.lowStockThresholdRaw"
             type="text"
             inputmode="numeric"
-            placeholder="Global"
+            :placeholder="
+              globalLowStockThreshold !== undefined ? `Global (${globalLowStockThreshold})` : 'Global'
+            "
             :aria-invalid="invalidFields.has(`variant-${index}-threshold`) ? 'true' : undefined"
             class="tabular-nums"
             :class="[BASE_INPUT_CLASS, fieldBorderClass(`variant-${index}-threshold`)]"

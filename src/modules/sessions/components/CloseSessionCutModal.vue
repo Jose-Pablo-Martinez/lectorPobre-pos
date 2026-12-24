@@ -11,6 +11,7 @@ import type { WorkSessionType } from '@/core/domain';
 import type { SessionCutSummary } from '@/core/services/cutCalculator';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
@@ -241,9 +242,15 @@ function handleSubmit(): void {
         </div>
 
         <div class="flex flex-col gap-1">
-          <label :for="nextFloatId" class="text-xs font-semibold text-ink">
-            Fondo inicial siguiente ($ MXN)
-          </label>
+          <div class="flex items-center justify-between gap-1 text-xs">
+            <label :for="nextFloatId" class="font-semibold text-ink">
+              Fondo inicial siguiente ($ MXN)
+            </label>
+            <HelpTipButton
+              title="Fondo inicial de caja"
+              description="Es el efectivo (morralla y cambio) con el que arranca la siguiente jornada. No se cuenta como venta ni altera tus ganancias."
+            />
+          </div>
           <input
             :id="nextFloatId"
             v-model="nextFloatRaw"

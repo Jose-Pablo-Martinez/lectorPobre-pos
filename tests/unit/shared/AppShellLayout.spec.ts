@@ -144,7 +144,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     await router.isReady();
 
     const wrapper = mount(AppShellLayout, {
-      props: { activeTitle: 'Aliados', lowStockDefault: 4, appEnv: 'test' },
+      props: { activeTitle: 'Aliados', appEnv: 'test' },
       global: { plugins: [router] },
     });
     wrappers.push(wrapper);
@@ -153,7 +153,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     expect(railLinks).toHaveLength(7);
     expect(railLinks.some((link) => link.attributes('href') === '/promotions')).toBe(true);
     expect(railLinks.some((link) => link.attributes('href') === '/partners')).toBe(true);
-    expect(wrapper.text()).toContain('Mínimo de piezas: 4');
+    expect(wrapper.text()).not.toContain('Mínimo de piezas:');
     expect(wrapper.text()).not.toContain('Stock mínimo:');
     expect(wrapper.get('main').classes()).toContain('max-w-[1600px]');
 

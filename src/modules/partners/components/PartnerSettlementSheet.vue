@@ -22,6 +22,7 @@ import type { SettleConsignmentInput } from '@/database/repositories/partnerRepo
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import QuantityStepper from '@/shared/components/QuantityStepper.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
@@ -310,7 +311,17 @@ async function handleShare(): Promise<void> {
           </div>
 
           <fieldset aria-label="Forma de aplicar comisión" class="flex flex-col gap-1.5 border-0 p-0">
-            <legend class="text-xs font-semibold text-ink">Cálculo de la comisión</legend>
+            <legend class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <span>Cálculo de la comisión</span>
+              <HelpTipButton
+                title="Cálculo de la comisión con aliado"
+                description="Elige cómo se reparte el porcentaje pactado sobre cada pieza vendida en consignación."
+                :details="[
+                  'Descontar del precio: en $100 con 15 %, el aliado retiene $15 y recibes $85.',
+                  'Recargo del aliado: el aliado sube el precio a $115 y tú recibes $100 íntegros.',
+                ]"
+              />
+            </legend>
             <div class="grid grid-cols-2 gap-2">
               <button
                 type="button"

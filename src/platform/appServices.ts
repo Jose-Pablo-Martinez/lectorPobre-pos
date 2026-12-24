@@ -68,7 +68,31 @@ export interface AppServices extends PlatformAdapters {
   readonly repos: AppRepositories;
 }
 
+type AppServicesListener = (services: AppServices | null) => void;
+
 let registeredServices: AppServices | null = null;
+const servicesListeners = new Set<AppServicesListener>();
+
+function notifyAppServicesListeners(): void {
+  for (const listener of servicesListeners) {
+    listener(registeredServices);
+  }
+}
+
+/**
+ * Suscribe un oyente puro a los cambios de instancia global `AppServices` (ej. cambio reactivo
+ * entre base de datos productiva y Modo Demo sin recargar la app).
+ *
+ * @param listener - Callback invocado cuando cambia el contenedor registrado.
+ * @returns Función para cancelar la suscripción.
+ * @satisfies RC-07, RNF-10
+ */
+export function subscribeAppServices(listener: AppServicesListener): () => void {
+  servicesListeners.add(listener);
+  return () => {
+    servicesListeners.delete(listener);
+  };
+}
 
 /**
  * Compone la instancia `AppServices` conectando los puertos recibidos con los 9 repositorios.
@@ -104,6 +128,7 @@ export function createAppServicesFromAdapters(
  */
 export function setAppServices(services: AppServices): void {
   registeredServices = services;
+  notifyAppServicesListeners();
 }
 
 /**
@@ -136,4 +161,5 @@ export function getAppServices(): AppServices {
 /** Limpia el registro global de servicios (útil al cambiar de modo o entre pruebas). */
 export function resetAppServices(): void {
   registeredServices = null;
+  notifyAppServicesListeners();
 }

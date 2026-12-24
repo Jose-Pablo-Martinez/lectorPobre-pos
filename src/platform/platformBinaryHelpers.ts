@@ -12,6 +12,21 @@ export const SQLITE_HEADER_MAGIC = 'SQLite format 3\0';
 /** Dimensión máxima permitida para miniaturas y fotos locales cacheadas (sin BLOBs en SQLite). */
 export const MAX_THUMBNAIL_DIMENSION_PX = 240;
 
+/** Dimensión máxima nítida para el código QR offline de transferencia bancaria (`RF-36`). */
+export const MAX_QR_DIMENSION_PX = 512;
+
+/**
+ * Resuelve el límite de tamaño adecuado según la clave de caché (`transfer_qr` usa `512 px`
+ * para mantener lectura confiable por apps bancarias; catálogo conserva `240 px`).
+ *
+ * @param cacheKey - Identificador lógico del recurso a guardar.
+ * @returns Lado mayor máximo en píxeles (`512` o `240`).
+ * @satisfies RF-36, RNF-03
+ */
+export function resolveImageMaxDimensionPx(cacheKey: string): number {
+  return cacheKey.includes('transfer_qr') ? MAX_QR_DIMENSION_PX : MAX_THUMBNAIL_DIMENSION_PX;
+}
+
 const EXPECTED_HEADER_BYTES = Array.from(SQLITE_HEADER_MAGIC, (char) => char.codePointAt(0) ?? 0);
 const BASE64_CHUNK_SIZE = 0x8000;
 const SAFE_SEGMENT_CHARS = new Set(

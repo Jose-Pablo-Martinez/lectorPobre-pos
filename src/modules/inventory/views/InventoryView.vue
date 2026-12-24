@@ -307,6 +307,7 @@ async function handleExportStockPdf(options: {
       :product="editingProduct"
       :categories="inventoryStore.categories"
       :subcategories="inventoryStore.subcategories"
+      :global-low-stock-threshold="inventoryStore.defaultLowStockThreshold"
       :saving="inventoryStore.saving"
       :pick-image="inventoryStore.pickImageForDraft"
       @close="closeProductForm"

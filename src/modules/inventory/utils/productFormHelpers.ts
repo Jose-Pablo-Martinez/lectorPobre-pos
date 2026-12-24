@@ -180,7 +180,7 @@ export function createEmptyVariantDraft(overrides?: Partial<VariantDraftRow>): V
     sku: overrides?.sku ?? '',
     priceRaw: overrides?.priceRaw ?? '',
     costRaw: overrides?.costRaw ?? '',
-    stockRaw: overrides?.stockRaw ?? '0',
+    stockRaw: overrides?.stockRaw ?? '',
     lowStockThresholdRaw: overrides?.lowStockThresholdRaw ?? '',
     isActive: overrides?.isActive ?? true,
     localImagePath: overrides?.localImagePath ?? null,

@@ -34,6 +34,7 @@ interface Props {
   readonly product: ProductWithVariants | null;
   readonly categories: readonly Category[];
   readonly subcategories: readonly Subcategory[];
+  readonly globalLowStockThreshold?: number;
   readonly saving?: boolean;
   readonly pickImage: (cacheKey: string) => Promise<string | null>;
 }
@@ -43,6 +44,7 @@ const {
   product,
   categories,
   subcategories,
+  globalLowStockThreshold,
   saving = false,
   pickImage,
 } = defineProps<Props>();
@@ -273,6 +275,7 @@ async function handleSubmit(): Promise<void> {
       <ProductVariantsEditor
         :variants="draft.multiVariant ? draft.variants : draft.variants.slice(0, 1)"
         :multi-variant="draft.multiVariant"
+        :global-low-stock-threshold="globalLowStockThreshold"
         :invalid-fields="invalidFields"
         :field-errors="fieldErrors"
         @update-variant="handleUpdateVariant"

@@ -12,7 +12,6 @@ import { computed, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import logoUrl from '@/assets/images/logo-lector-pobre.webp';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
-import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/shared/utils/envConfig';
 import { MOBILE_NAV_DESTINATIONS, NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
 import AppNavDrawer from './AppNavDrawer.vue';
 import DemoBanner from './DemoBanner.vue';
@@ -22,7 +21,6 @@ interface Props {
   readonly isDemoMode?: boolean;
   readonly activeTitle?: string;
   readonly isDark?: boolean;
-  readonly lowStockDefault?: number;
   readonly appEnv?: string;
 }
 
@@ -30,7 +28,6 @@ const {
   isDemoMode = false,
   activeTitle = 'Punto de venta',
   isDark = false,
-  lowStockDefault = DEFAULT_LOW_STOCK_THRESHOLD,
   appEnv = 'development',
 } = defineProps<Props>();
 
@@ -155,9 +152,6 @@ const isMobileMenuHighlighted = computed(() => drawerOpen.value || isRouteInside
             </div>
 
             <div class="flex shrink-0 items-center gap-2">
-              <span class="hidden text-xs font-medium tabular-nums text-ink-muted sm:inline">
-                Mínimo de piezas: <span class="text-ink">{{ lowStockDefault }}</span>
-              </span>
               <button
                 type="button"
                 :aria-label="isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'"
