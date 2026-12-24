@@ -8,6 +8,24 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2026-12-24
+
+### Corregido
+
+- **Subcategorías homónimas entre distintas categorías (`003_subcategory_unique_per_category.sql`, `src/database/migrations/index.ts`, `RF-03`, `RNF-07`):** migración SQLite *forward-only* `v2 -> v3` que reemplaza el `UNIQUE` global de `subcategories.slug` por `UNIQUE (category_id, slug)`, permitiendo importar y registrar subcategorías con el mismo nombre/slug en categorías distintas (por ejemplo, `Locales` en `Llaveros` y `Locales` en `Stickers`) sin perder datos ni romper llaves foráneas.
+- **Deduplicación defensiva en importación CSV y atributos 3FN (`syncTaxonomyOps.ts`, `productHydrator.ts`):** deduplica subcategorías repetidas dentro de una misma fila (`product_subcategories`) y pares de atributos con clave duplicada insensible a mayúsculas (`variant_attributes`).
+- **Validación de duplicados en Dry-Run CSV y mensajes de error legibles (`csvSetImportPlanner.ts`, `sqliteErrorMapper.ts`, `syncRepository.ts`):** detecta filas nuevas con `sku` o `(sanity_id, variant_key)` duplicados dentro del mismo archivo antes de escribir en SQLite y traduce conflictos `UNIQUE` conocidos de catálogo/CSV a errores claros en español (`INVALID_CSV_FORMAT`).
+
+### Cambiado
+
+- **Versionado Android y paquete (`package.json`, `android/app/build.gradle`):** sincronizados `version` / `versionName` en **`1.1.0`** y elevado `versionCode` a **`2`** para que el APK publicado por CI actualice correctamente sobre `v1.0.0`.
+
+---
+
+## [1.0.0] - 2026-12-24
+
 ### Agregado
 
 - **Scaffolding técnico de Fase 1:** configuración base con `Vite 7`, `Vue 3.5`, `TypeScript 5.9` estricto (`tsconfig.json`, `tsconfig.node.json`, `tsconfig.sonar.json`), `Tailwind CSS 3` (_Taller Urbano Neo-Pop_ y tokens de ergonomía táctil), `Vitest 4` por proyectos (`unit` en `happy-dom` e `integration` en `node` con cobertura V8 `lcov`) y `Capacitor 8`.
@@ -63,4 +81,6 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
-[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/main...develop
+[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v0.1.0-alpha.1...v1.0.0
