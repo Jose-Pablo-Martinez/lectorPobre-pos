@@ -50,10 +50,20 @@ export async function replaceVariantAttributes(
   attributes: readonly VariantAttributeInput[],
 ): Promise<void> {
   await tx.execute('DELETE FROM variant_attributes WHERE variant_id = ?', [variantId]);
+  // Deduplica por clave insensible a mayúsculas evitando violar PK (variant_id, attr_name).
+  const deduped = new Map<string, { readonly attrName: string; readonly attrValue: string }>();
   for (const attr of attributes) {
+    const attrName = attr.attrName.trim();
+    const attrValue = attr.attrValue.trim();
+    if (attrName.length === 0 || attrValue.length === 0) {
+      continue;
+    }
+    deduped.set(attrName.toLowerCase(), { attrName, attrValue });
+  }
+  for (const attr of deduped.values()) {
     await tx.execute(
       'INSERT INTO variant_attributes (variant_id, attr_name, attr_value) VALUES (?, ?, ?)',
-      [variantId, attr.attrName.trim(), attr.attrValue.trim()],
+      [variantId, attr.attrName, attr.attrValue],
     );
   }
 }
@@ -72,7 +82,8 @@ export async function replaceProductSubcategories(
   subcategoryIds: readonly string[],
 ): Promise<void> {
   await tx.execute('DELETE FROM product_subcategories WHERE product_id = ?', [productId]);
-  for (const subcategoryId of subcategoryIds) {
+  const uniqueIds = new Set(subcategoryIds);
+  for (const subcategoryId of uniqueIds) {
     try {
       await tx.execute(
         'INSERT INTO product_subcategories (product_id, subcategory_id) VALUES (?, ?)',
