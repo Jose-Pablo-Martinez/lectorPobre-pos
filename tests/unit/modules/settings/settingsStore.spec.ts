@@ -32,7 +32,7 @@ describe('useSettingsStore — ajustes, QR, respaldos, caché y Modo Demo', () =
   it('actualiza umbral, comisiones, transferencia y limpia archivo QR previo al reemplazar o quitar', async () => {
     const store = useSettingsStore();
     await store.loadSettings();
-    expect(store.schemaVersion).toBe(2);
+    expect(store.schemaVersion).toBe(3);
 
     expect(await store.saveLowStockThreshold(5)).toBe(true);
     expect(store.lowStockThreshold).toBe(5);

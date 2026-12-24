@@ -282,4 +282,107 @@ describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB
       'INVALID_AMOUNT',
     );
   });
+
+  it('importa subcategorías homónimas entre distintas categorías (Llaveros/Locales y Stickers/Locales), deduplica y mapea UNIQUE', async () => {
+    const ctx = await openContext();
+
+    // Replica la estructura real de Sanity: simples sin SKU, variantes con imagen propia y subcategoría compartida
+    const csvWithSharedSubcategory = [
+      'sanity_id,variant_key,sku,slug,nombre,variante,atributos,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+      'san-llav-loc-1,,,llavero-rayo,Llavero Rayo,,,Llaveros,Locales|Locales| ,1,90.00,true,https://cdn.sanity.io/rayo.jpg,,Rayo|Local|Yucatán',
+      'san-llav-loc-2,,,llavero-sephirot,Llavero Sephirot,,,Llaveros,locales,2,90.00,true,https://cdn.sanity.io/seph.jpg,,Sephirot|Local',
+      'san-stk-loc-1,blanco-p,STK-SHK-BP,sticker-shk,Sticker Shanghai,Blanco · Pequeño,Color=Blanco|color=Rojo| =Vacio,Stickers,Locales,6,4.00,true,https://cdn.sanity.io/shk.jpg,,Sticker|Local',
+      'san-stk-loc-1,rojo-p,STK-SHK-RP,sticker-shk,Sticker Shanghai,Rojo · Pequeño,Color=Rojo|Tamaño=Pequeño,Stickers,Locales,5,4.00,true,https://cdn.sanity.io/shk.jpg,https://cdn.sanity.io/shk-rojo.jpg,Sticker|Local',
+      'san-tote-1,azul,TBG-LDR-AZU,tote-leyendas,Tote Bag Leyendas,Tinta Azul,Color=Azul,Tote Bags,,0,150.00,true,https://cdn.sanity.io/tote.jpg,,Tote bag|Bolsa',
+    ].join('\n');
+
+    const parsed = parseIncomingCsv(
+      csvWithSharedSubcategory,
+      Buffer.byteLength(csvWithSharedSubcategory, 'utf8'),
+    );
+    const plan = buildCsvSetImportPlan(parsed, await ctx.sync.listExistingCatalogForCsv(), {
+      adoptCsvStock: true,
+    });
+    expect(plan.errorCount).toBe(0);
+    expect(plan.createCount).toBe(5);
+
+    const log = await ctx.sync.applyCsvSetPlan(plan, { fileName: 'sanity-real-shape.csv' });
+    expect(log.status).toBe('success');
+    expect(log.rowsCreated).toBe(5);
+
+    const categories = await ctx.products.listCategories();
+    const keychainsCat = categories.find((c) => c.slug === 'llaveros')!;
+    const stickersCat = categories.find((c) => c.slug === 'stickers')!;
+    const keychainSubs = await ctx.products.listSubcategories(keychainsCat.id);
+    const stickerSubs = await ctx.products.listSubcategories(stickersCat.id);
+    expect(keychainSubs).toHaveLength(1);
+    expect(stickerSubs).toHaveLength(1);
+    expect(keychainSubs[0]?.slug).toBe('locales');
+    expect(stickerSubs[0]?.slug).toBe('locales');
+
+    const products = await ctx.products.listProductsWithVariants(true);
+    const rayo = products.find((p) => p.sanityId === 'san-llav-loc-1');
+    const shanghai = products.find((p) => p.sanityId === 'san-stk-loc-1');
+    const tote = products.find((p) => p.sanityId === 'san-tote-1');
+    expect(rayo?.subcategoryIds).toEqual([keychainSubs[0]!.id]);
+    expect(shanghai?.subcategoryIds).toEqual([stickerSubs[0]!.id]);
+    expect(
+      shanghai?.variants
+        .find((v) => v.sku === 'STK-SHK-BP')
+        ?.attributes?.map(({ attrName, attrValue }) => ({ attrName, attrValue })),
+    ).toEqual([{ attrName: 'color', attrValue: 'Rojo' }]);
+    expect(tote?.variants[0]?.stock).toBe(0);
+
+    // Reimportación idempotente: no crea duplicados ni falla
+    const secondPlan = buildCsvSetImportPlan(parsed, await ctx.sync.listExistingCatalogForCsv(), {
+      adoptCsvStock: true,
+    });
+    expect(secondPlan.createCount).toBe(0);
+    expect(secondPlan.unchangedCount).toBe(5);
+
+    // Traduce violación UNIQUE real de SQLite a INVALID_CSV_FORMAT legible en vez de error genérico
+    await expectAsyncAppError(
+      () =>
+        ctx.sync.applyCsvSetPlan(
+          {
+            ...plan,
+            previewRows: [
+              {
+                ...plan.previewRows[0]!,
+                rowNumber: 99,
+                sanityId: 'san-dup-sku',
+                variantKey: 'vk-dup',
+                sku: 'STK-SHK-BP',
+              },
+            ],
+            setRows: [
+              {
+                ...plan.setRows[0]!,
+                rowNumber: 99,
+                sanityId: 'san-dup-sku',
+                variantKey: 'vk-dup',
+                sku: 'STK-SHK-BP',
+              },
+            ],
+          },
+          { fileName: 'dup-sku.csv' },
+        ),
+      'INVALID_CSV_FORMAT',
+    );
+    // Violación UNIQUE real de subcategoría (misma categoría y slug) mapeada a INVALID_CSV_FORMAT
+    await expectAsyncAppError(async () => {
+      const { rethrowMappedSqliteError } = await import(
+        '@/database/repositories/sqliteErrorMapper'
+      );
+      try {
+        await ctx.products.createSubcategory({
+          categoryId: stickersCat.id,
+          name: 'Locales',
+          slug: 'locales',
+        });
+      } catch (error) {
+        rethrowMappedSqliteError(error);
+      }
+    }, 'INVALID_CSV_FORMAT');
+  });
 });

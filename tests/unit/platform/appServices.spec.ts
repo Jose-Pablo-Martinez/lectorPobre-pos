@@ -182,7 +182,7 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
 
     expect(openedNames).toEqual([DEMO_DB_NAME]);
     expect(services.dbMode).toBe('demo');
-    expect(await services.db.getUserVersion()).toBe(2);
+    expect(await services.db.getUserVersion()).toBe(3);
     const counts = await services.repos.settings.getLocalDiagnosticsCounts();
     expect(counts.productsCount).toBe(0);
 

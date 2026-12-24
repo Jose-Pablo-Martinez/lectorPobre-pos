@@ -5,6 +5,7 @@
  */
 import initialSchemaSql from './001_initial_schema.sql?raw';
 import sessionTypesAndSeqSql from './002_session_types_and_ticket_seq.sql?raw';
+import subcategoryUniquePerCategorySql from './003_subcategory_unique_per_category.sql?raw';
 
 /** Descriptor inmutable de una migración versionada mediante `PRAGMA user_version`. */
 export interface DatabaseMigration {
@@ -14,7 +15,7 @@ export interface DatabaseMigration {
   readonly disableForeignKeys?: boolean;
 }
 
-/** Catálogo ordenado de migraciones (`v1` esquema base 3FN, `v2` eventos y consecutivo por sesión). */
+/** Catálogo ordenado de migraciones (`v1` base 3FN, `v2` eventos/folio sesión, `v3` slug subcategoría por categoría). */
 export const INITIAL_MIGRATIONS: readonly DatabaseMigration[] = [
   {
     version: 1,
@@ -25,6 +26,12 @@ export const INITIAL_MIGRATIONS: readonly DatabaseMigration[] = [
     version: 2,
     name: '002_session_types_and_ticket_seq',
     sql: sessionTypesAndSeqSql,
+    disableForeignKeys: true,
+  },
+  {
+    version: 3,
+    name: '003_subcategory_unique_per_category',
+    sql: subcategoryUniquePerCategorySql,
     disableForeignKeys: true,
   },
 ];

@@ -13,6 +13,7 @@ import type {
   ExistingCatalogVariantRef,
 } from '@/core/services/csvCodec';
 import { generateEntityId } from './sequenceHelper';
+import { rethrowMappedSqliteError } from './sqliteErrorMapper';
 import {
   buildImportSyncLogEntry,
   executeCsvDeltaImportInTx,
@@ -124,19 +125,23 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     const syncLogId = generateEntityId();
     const nowIso = clock.nowIso();
 
-    await db.runTransaction(async (tx) => {
-      await insertSyncLogInTx(tx, buildImportSyncLogEntry(syncLogId, 'set', plan, options, nowIso));
-      const stats = await executeCsvSetImportInTx(
-        tx,
-        plan,
-        { adoptCsvStock: options.adoptCsvStock ?? true, syncLogId },
-        nowIso,
-      );
-      await tx.execute(
-        'UPDATE sync_logs SET rows_created = ?, rows_updated = ?, rows_skipped = ? WHERE id = ?',
-        [stats.createdVariants, stats.updatedVariants, stats.skippedRows, syncLogId],
-      );
-    });
+    try {
+      await db.runTransaction(async (tx) => {
+        await insertSyncLogInTx(tx, buildImportSyncLogEntry(syncLogId, 'set', plan, options, nowIso));
+        const stats = await executeCsvSetImportInTx(
+          tx,
+          plan,
+          { adoptCsvStock: options.adoptCsvStock ?? true, syncLogId },
+          nowIso,
+        );
+        await tx.execute(
+          'UPDATE sync_logs SET rows_created = ?, rows_updated = ?, rows_skipped = ? WHERE id = ?',
+          [stats.createdVariants, stats.updatedVariants, stats.skippedRows, syncLogId],
+        );
+      });
+    } catch (error) {
+      rethrowMappedSqliteError(error);
+    }
 
     return getSyncLogById(syncLogId);
   }
