@@ -31,7 +31,7 @@
   "dependencies": {
     "@capacitor-community/sqlite": "^8.1.1",
     "@capacitor/app": "^8.1.2",
-    "@capacitor/clipboard": "8.0.0",
+    "@capacitor/clipboard": "8.0.2",
     "@capacitor/core": "^8.7.1",
     "@capacitor/filesystem": "^8.1.6",
     "@capacitor/haptics": "^8.0.2",

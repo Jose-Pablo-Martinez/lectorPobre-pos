@@ -176,8 +176,8 @@ importers:
         specifier: ^8.1.2
         version: 8.1.2(@capacitor/core@8.7.1)
       '@capacitor/clipboard':
-        specifier: 8.0.0
-        version: 8.0.0(@capacitor/core@8.7.1)
+        specifier: 8.0.2
+        version: 8.0.2(@capacitor/core@8.7.1)
       '@capacitor/core':
         specifier: ^8.7.1
         version: 8.7.1
@@ -368,8 +368,8 @@ packages:
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@capacitor/clipboard@8.0.0':
-    resolution: {integrity: sha512-nRgx07ThaoxOaTObZo/G39se9wA3oVgP0ooNO539P1TOZzWObwuXWObZgvaRJNpJfHVYcNe45Ylb8nlYl7VleA==}
+  '@capacitor/clipboard@8.0.2':
+    resolution: {integrity: sha512-UwhQvYb3snReorzf9v0/di/UoRoxJaQI2lJR4G3EaGWxISpSZIVjaf/mu18z21shDXcLKx87mOP5FRJGQhztHA==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -2674,7 +2674,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@capacitor/clipboard@8.0.0(@capacitor/core@8.7.1)':
+  '@capacitor/clipboard@8.0.2(@capacitor/core@8.7.1)':
     dependencies:
       '@capacitor/core': 8.7.1
 
