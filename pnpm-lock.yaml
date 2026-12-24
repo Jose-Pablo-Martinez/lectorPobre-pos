@@ -182,8 +182,8 @@ importers:
         specifier: ^8.7.1
         version: 8.7.1
       '@capacitor/filesystem':
-        specifier: ^8.1.6
-        version: 8.1.6(@capacitor/core@8.7.1)
+        specifier: ^8.1.7
+        version: 8.1.7(@capacitor/core@8.7.1)
       '@capacitor/haptics':
         specifier: ^8.0.2
         version: 8.0.2(@capacitor/core@8.7.1)
@@ -376,8 +376,8 @@ packages:
   '@capacitor/core@8.7.1':
     resolution: {integrity: sha512-ysrJo4CG4ympkKotvSWLR1y/mDdJArUcIApVQcULGHWAc06fWwXK66kSFght9q/6Nmcdfr8yTzVn/tu2U9iMZQ==}
 
-  '@capacitor/filesystem@8.1.6':
-    resolution: {integrity: sha512-gDSaxJB85Q4Iy0Ot4Qd/i8bCFK+qkT6RDQdr1Mv51UgWvHJQHXw+kzGP8wniBklakOor4Gh/6r4rEEFd0U+6Ww==}
+  '@capacitor/filesystem@8.1.7':
+    resolution: {integrity: sha512-q4rSNp6Y1SarjMhBbDtbVT+HAeOQgJmBoXoA82E6dOaQ9K60yGp61nUy4UlVWm8PJmLUCcMNrzOZIOPR+ebpNg==}
     peerDependencies:
       '@capacitor/core': '>=8.0.0'
 
@@ -2682,7 +2682,7 @@ snapshots:
     dependencies:
       tslib: 2.9.1
 
-  '@capacitor/filesystem@8.1.6(@capacitor/core@8.7.1)':
+  '@capacitor/filesystem@8.1.7(@capacitor/core@8.7.1)':
     dependencies:
       '@capacitor/core': 8.7.1
       '@capacitor/synapse': 1.0.4
