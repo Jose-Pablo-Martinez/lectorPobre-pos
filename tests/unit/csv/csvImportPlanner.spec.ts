@@ -234,4 +234,24 @@ describe('csvImportPlanner — vista previa Dry-Run en modos set y delta [UT-CSV
     expect(plan.setRows[0]?.attributes).toEqual([{ attrName: 'Color', attrValue: 'Rosa' }]);
     expect(plan.setRows[0]?.isActive).toBe(false);
   });
+
+  it('marca como error filas nuevas con sanity_id+variant_key o SKU duplicados dentro del mismo CSV', () => {
+    const parsed = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,stock,precio',
+        'san-dup-1,vk-1,SKU-UNICO,Producto A,3,50.00',
+        'san-dup-1,vk-1,SKU-OTRO,Producto A Dup Key,2,50.00',
+        'san-dup-2,vk-2,sku-unico,Producto B Dup SKU,4,60.00',
+      ].join('\n'),
+    );
+
+    const plan = buildCsvSetImportPlan(parsed, []);
+
+    expect(plan.createCount).toBe(1);
+    expect(plan.errorCount).toBe(2);
+    expect(plan.previewRows[1]?.action).toBe('error');
+    expect(plan.previewRows[1]?.message).toContain('Clave duplicada');
+    expect(plan.previewRows[2]?.action).toBe('error');
+    expect(plan.previewRows[2]?.message).toContain('SKU duplicado');
+  });
 });

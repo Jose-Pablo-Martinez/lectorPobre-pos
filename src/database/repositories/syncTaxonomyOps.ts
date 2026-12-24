@@ -51,16 +51,19 @@ async function resolveOrCreateSubcategoryIds(
   names: readonly string[],
   nowIso: string,
 ): Promise<readonly string[]> {
-  const ids: string[] = [];
+  const uniqueIds = new Set<string>();
   for (const rawName of names) {
     const clean = rawName.trim();
+    if (clean.length === 0) {
+      continue;
+    }
     const slug = toSafeSlug(clean, 'subcategoria');
     const existing = await tx.query<{ readonly id: string }>(
       'SELECT id FROM subcategories WHERE category_id = ? AND (lower(trim(name)) = lower(trim(?)) OR slug = ?) LIMIT 1',
       [categoryId, clean, slug],
     );
     if (existing[0]) {
-      ids.push(existing[0].id);
+      uniqueIds.add(existing[0].id);
       continue;
     }
     const id = generateEntityId();
@@ -68,9 +71,9 @@ async function resolveOrCreateSubcategoryIds(
       'INSERT INTO subcategories (id, sanity_id, category_id, name, slug, sort_order, updated_at) VALUES (?, NULL, ?, ?, ?, 0, ?)',
       [id, categoryId, clean, slug, nowIso],
     );
-    ids.push(id);
+    uniqueIds.add(id);
   }
-  return ids;
+  return Array.from(uniqueIds);
 }
 
 async function insertNewParentProduct(

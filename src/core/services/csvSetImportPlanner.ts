@@ -251,6 +251,58 @@ function evaluateSetRow(
     : buildSetCreateResult(fields);
 }
 
+function registerNewRowDuplicateError(
+  stockRow: CsvStockRow,
+  seenNewSanityKeys: Set<string>,
+  seenNewSkus: Set<string>,
+): string | null {
+  const sanityKey = `${stockRow.sanityId}::${stockRow.variantKey ?? ''}`;
+  if (seenNewSanityKeys.has(sanityKey)) {
+    return 'Clave duplicada (sanity_id + variant_key) dentro del mismo CSV.';
+  }
+  const normalizedSku = stockRow.sku?.trim().toUpperCase() ?? '';
+  if (normalizedSku.length > 0 && seenNewSkus.has(normalizedSku)) {
+    return `SKU duplicado dentro del mismo CSV: "${stockRow.sku}".`;
+  }
+  seenNewSanityKeys.add(sanityKey);
+  if (normalizedSku.length > 0) {
+    seenNewSkus.add(normalizedSku);
+  }
+  return null;
+}
+
+function evaluateSetRowWithDuplicates(
+  rawRow: Readonly<Record<string, string>>,
+  rowNumber: number,
+  maps: CatalogLookupMaps,
+  adoptCsvStock: boolean,
+  seenNewSanityKeys: Set<string>,
+  seenNewSkus: Set<string>,
+): { readonly preview: CsvPreviewRow; readonly stockRow?: CsvStockRow } {
+  const result = evaluateSetRow(rawRow, rowNumber, maps, adoptCsvStock);
+  if (result.preview.action !== 'create_web_sync' || !result.stockRow) {
+    return result;
+  }
+  const duplicateReason = registerNewRowDuplicateError(
+    result.stockRow,
+    seenNewSanityKeys,
+    seenNewSkus,
+  );
+  if (!duplicateReason) {
+    return result;
+  }
+  return failSetPreview(
+    result.preview.rowNumber,
+    {
+      sanityId: result.preview.sanityId,
+      variantKey: result.preview.variantKey,
+      sku: result.preview.sku,
+      label: result.preview.displayName,
+    },
+    duplicateReason,
+  );
+}
+
 /**
  * Construye el plan Dry-Run de importación en modo `set` agrupando altas `web_sync` por
  * `sanity_id`, detectando actualizaciones y herencia de miniaturas sin escribir en SQLite (`RF-03`).
@@ -279,13 +331,22 @@ export function buildCsvSetImportPlan(
   const maps = buildLookupMaps(existingCatalog, parsed.rows);
   const previewRows: CsvPreviewRow[] = [];
   const setRows: CsvStockRow[] = [];
+  const seenNewSanityKeys = new Set<string>();
+  const seenNewSkus = new Set<string>();
   let createCount = 0;
   let updateCount = 0;
   let unchangedCount = 0;
   let errorCount = 0;
 
   parsed.rows.forEach((rawRow, index) => {
-    const result = evaluateSetRow(rawRow, index + 2, maps, adoptCsvStock);
+    const result = evaluateSetRowWithDuplicates(
+      rawRow,
+      index + 2,
+      maps,
+      adoptCsvStock,
+      seenNewSanityKeys,
+      seenNewSkus,
+    );
     previewRows.push(result.preview);
     if (result.stockRow) {
       setRows.push(result.stockRow);
