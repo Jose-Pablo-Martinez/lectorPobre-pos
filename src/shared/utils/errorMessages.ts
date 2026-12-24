@@ -2,6 +2,8 @@
  * @file errorMessages.ts
  * @description Catálogo centralizado de mensajes operativos en español para los 19 códigos
  * `AppErrorCode` y helper seguro que impide filtrar excepciones crudas de SQLite a la interfaz.
+ * Los mensajes de validación de formularios viven en `validationMessages.ts` y las
+ * notificaciones breves in-app en `toastMessages.ts`.
  * @satisfies RF-01..RF-39, RNF-05, RNF-10
  */
 import { type AppErrorCode, isAppError } from '@/core/domain';
@@ -15,9 +17,9 @@ export const APP_ERROR_UI_MESSAGES = {
   INSUFFICIENT_CONSIGNMENT_STOCK: 'El saldo en consignación del aliado es insuficiente',
   SUBCATEGORY_CATEGORY_MISMATCH: 'La subcategoría no pertenece a la categoría seleccionada',
   TICKET_NOT_EDITABLE: 'Este ticket ya no puede modificarse',
-  EMPTY_TICKET: 'Agrega al menos un artículo antes de confirmar la venta',
-  EMPTY_INVENTORY_NOTE: 'Agrega al menos una pieza antes de guardar la nota',
-  INVALID_AMOUNT: 'Verifica el importe o cantidad capturada',
+  EMPTY_TICKET: 'Es necesario agregar al menos un artículo antes de confirmar la venta',
+  EMPTY_INVENTORY_NOTE: 'Es necesario agregar al menos una pieza antes de guardar la nota',
+  INVALID_AMOUNT: 'El importe o cantidad capturada no es válido',
   PROMOTION_NOT_FOUND: 'La promoción seleccionada no existe',
   INVALID_PROMOTION_RULE: 'La regla de la promoción contiene valores inválidos',
   SESSION_ALREADY_CLOSED: 'La sesión de trabajo ya fue cerrada',

@@ -47,3 +47,15 @@ export function readWebBlob(uri: string): WebRegisteredBlob | null {
   }
   return { name: entry.name, bytes: entry.bytes.slice(), mimeType: entry.mimeType };
 }
+
+/**
+ * Elimina todos los blobs temporales registrados en memoria (`exports`/`imports` virtuales).
+ *
+ * @returns Cantidad de entradas temporales eliminadas.
+ * @satisfies RNF-03
+ */
+export function clearWebBlobs(): number {
+  const count = blobRegistry.size;
+  blobRegistry.clear();
+  return count;
+}

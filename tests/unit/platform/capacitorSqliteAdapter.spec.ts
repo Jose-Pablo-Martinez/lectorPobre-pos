@@ -54,12 +54,12 @@ describe('CapacitorSqliteAdapter — ejecución real SQLite 3 y respaldo seguro'
     expect(await adapter.query('PRAGMA journal_mode;')).toEqual([{ journal_mode: 'wal' }]);
     expect(await adapter.query('PRAGMA foreign_keys;')).toEqual([{ foreign_keys: 1 }]);
 
-    expect(await runDatabaseMigrations(adapter)).toBe(1);
+    expect(await runDatabaseMigrations(adapter)).toBe(2);
     const tables = await adapter.query<{ name: string }>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
     );
     expect(tables).toHaveLength(25);
-    expect(await adapter.getUserVersion()).toBe(1);
+    expect(await adapter.getUserVersion()).toBe(2);
 
     // Reapertura de BD ya migrada omite auto_vacuum y cierra la conexión previa al cambiar.
     bridge.executedStatements.length = 0;

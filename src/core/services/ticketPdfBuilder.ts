@@ -14,6 +14,10 @@ import {
 } from './pdfDocumentLayout';
 import type { PdfTextLine } from './pdfPrimitives';
 
+/** Leyenda legal mostrada al final de cada comprobante PDF de ticket (`RF-16`). */
+export const TICKET_PDF_LEGAL_DISCLAIMER =
+  'Este comprobante se emite únicamente como referencia y no constituye una factura electrónica (CFDI) conforme al Código Fiscal de la Federación.';
+
 function buildTicketDiscountLines(detail: TicketDetail): readonly PdfTextLine[] {
   if (detail.discounts.length === 0) {
     return [];
@@ -93,6 +97,7 @@ export function buildTicketPdf(detail: TicketDetail): Uint8Array {
       spaceBefore: 6,
     },
     ...buildTicketPaymentLines(detail),
+    { text: TICKET_PDF_LEGAL_DISCLAIMER, size: 9, spaceBefore: 10 },
   ];
 
   return buildStandardDocumentPdf({

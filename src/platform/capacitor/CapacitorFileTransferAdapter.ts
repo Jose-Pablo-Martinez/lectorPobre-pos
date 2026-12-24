@@ -4,6 +4,7 @@
  * miniaturas cacheadas `<= 240×240 px` y compartición vía hoja nativa Share de Android.
  * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-03, RNF-10
  */
+import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppError } from '@/core/domain';
@@ -12,11 +13,12 @@ import {
   type SelectedBrowserFile,
   fetchBinaryBytes,
   pickBrowserFile,
-  resizeImageBytesToJpeg,
+  resizeImageBytes,
 } from '@/platform/browserMediaHelpers';
 import {
   MAX_THUMBNAIL_DIMENSION_PX,
   isShareCancelledError,
+  resolveImageMaxDimensionPx,
   sanitizePathSegment,
   uint8ArrayToBase64,
 } from '@/platform/platformBinaryHelpers';
@@ -34,6 +36,11 @@ export interface FileTransferFilesystemFacade {
   }): Promise<{ uri: string }>;
   getUri(options: { path: string; directory: Directory }): Promise<{ uri: string }>;
   stat(options: { path: string; directory: Directory }): Promise<{ size: number }>;
+  deleteFile?(options: { path: string; directory?: Directory }): Promise<void>;
+  readdir?(options: { path: string; directory: Directory }): Promise<{
+    files: readonly { name: string }[];
+  }>;
+  rmdir?(options: { path: string; directory: Directory; recursive?: boolean }): Promise<void>;
 }
 
 /** Fachada mínima inyectable de `@capacitor/share`. */
@@ -47,7 +54,12 @@ export interface CapacitorFileTransferAdapterDeps {
   readonly share?: ShareFacade;
   readonly pickFile?: (accept: string) => Promise<SelectedBrowserFile | null>;
   readonly fetchBytes?: (url: string) => Promise<Uint8Array | null>;
-  readonly resizeImageBytes?: (bytes: Uint8Array, maxDimensionPx: number) => Promise<Uint8Array>;
+  readonly resizeImageBytes?: (
+    bytes: Uint8Array,
+    maxDimensionPx: number,
+    format?: 'jpeg' | 'png',
+  ) => Promise<Uint8Array>;
+  readonly convertFileSrc?: (filePath: string) => string;
 }
 
 /** Implementación nativa Android de `IFileTransferAdapter` usando Filesystem + Share + SAF. */
@@ -59,14 +71,17 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
   private readonly resizeImageBytes: (
     bytes: Uint8Array,
     maxDimensionPx: number,
+    format?: 'jpeg' | 'png',
   ) => Promise<Uint8Array>;
+  private readonly convertFileSrc: (filePath: string) => string;
 
   constructor(deps: CapacitorFileTransferAdapterDeps = {}) {
     this.filesystem = deps.filesystem ?? Filesystem;
     this.share = deps.share ?? Share;
     this.pickFile = deps.pickFile ?? pickBrowserFile;
     this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
-    this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytesToJpeg;
+    this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytes;
+    this.convertFileSrc = deps.convertFileSrc ?? ((filePath) => Capacitor.convertFileSrc(filePath));
   }
 
   public async pickCsvFile(): Promise<PickedTextFile | null> {
@@ -102,9 +117,11 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
       return null;
     }
     const rawBytes = new Uint8Array(await file.arrayBuffer());
-    const resized = await this.resizeImageBytes(rawBytes, MAX_THUMBNAIL_DIMENSION_PX);
+    const maxDim = resolveImageMaxDimensionPx(targetCacheKey);
+    const isQr = targetCacheKey.includes('transfer_qr');
+    const resized = await this.resizeImageBytes(rawBytes, maxDim, isQr ? 'png' : 'jpeg');
     const safeKey = sanitizePathSegment(targetCacheKey, 'local-image');
-    const path = `images/${safeKey}.jpg`;
+    const path = `images/${safeKey}.${isQr ? 'png' : 'jpg'}`;
     await this.filesystem.writeFile({
       path,
       data: uint8ArrayToBase64(resized),
@@ -190,5 +207,53 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     });
     const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
     return uri;
+  }
+
+  public async deleteLocalFile(localPath: string): Promise<void> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0 || !this.filesystem.deleteFile) {
+      return;
+    }
+    try {
+      await this.filesystem.deleteFile({ path: cleanPath });
+    } catch {
+      // Higiene no bloqueante: el archivo puede haber sido eliminado previamente por el sistema.
+    }
+  }
+
+  public resolveDisplayUrl(localPath: string): string {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return '';
+    }
+    if (
+      cleanPath.startsWith('data:') ||
+      cleanPath.startsWith('blob:') ||
+      cleanPath.startsWith('https://') ||
+      cleanPath.startsWith('http://') ||
+      (cleanPath.startsWith('/') && !cleanPath.startsWith('/data/'))
+    ) {
+      return cleanPath;
+    }
+    return this.convertFileSrc(cleanPath);
+  }
+
+  public async clearTempFiles(): Promise<number> {
+    let removedCount = 0;
+    const folders = ['exports', 'imports'] as const;
+    for (const folder of folders) {
+      try {
+        if (this.filesystem.readdir) {
+          const listing = await this.filesystem.readdir({ path: folder, directory: Directory.Cache });
+          removedCount += listing.files.length;
+        }
+        if (this.filesystem.rmdir) {
+          await this.filesystem.rmdir({ path: folder, directory: Directory.Cache, recursive: true });
+        }
+      } catch {
+        // Las carpetas temporales pueden no existir si aún no se ha exportado o restaurado nada.
+      }
+    }
+    return removedCount;
   }
 }

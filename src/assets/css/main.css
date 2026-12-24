@@ -8,6 +8,7 @@
  * Contraste verificado >= 4.5:1 en texto y >= 3:1 en bordes bajo luz exterior de bazar.
  */
 :root {
+  color-scheme: light;
   --color-surface: 237 248 241;
   --color-surface-elevated: 255 255 255;
   --color-surface-input: 244 250 246;
@@ -23,9 +24,16 @@
   --color-status-ok: 21 128 61;
   --color-status-warn: 161 98 7;
   --color-status-danger: 185 28 28;
+  --color-status-danger-bg: 185 28 28;
+  --color-toast-ok: 236 253 245;
+  --color-toast-danger: 254 242 242;
+  --color-toast-warn: 254 249 195;
+  --color-toast-info: 224 242 254;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
-  --shadow-hard-sm: 2px 2px 0px rgb(24 24 27);
+  --color-neopop-outline: 24 24 27;
+  --shadow-hard-sm: 1.5px 1.5px 0px rgb(24 24 27 / 0.85);
+  --shadow-hard-danger: 1.5px 1.5px 0px rgb(185 28 28 / 0.6);
   --ease-pos: cubic-bezier(0.22, 1, 0.36, 1);
   /* Prioriza variables inyectadas por Capacitor 8 SystemBars con respaldo env() nativo */
   --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
@@ -35,6 +43,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --color-surface: 15 18 23;
   --color-surface-elevated: 24 30 38;
   --color-surface-input: 34 42 54;
@@ -42,17 +51,24 @@ html.dark {
   --color-ink-muted: 148 163 184;
   --color-border: 71 85 105;
   --color-scrim: 2 6 23;
-  --color-brand-primary: 56 189 248;
-  --color-brand-primary-ink: 15 23 42;
-  --color-brand-cta: 244 63 142;
+  --color-brand-primary: 34 167 224;
+  --color-brand-primary-ink: 2 6 23;
+  --color-brand-cta: 214 31 105;
   --color-brand-cta-ink: 255 255 255;
   --color-brand-accent: 244 114 182;
   --color-status-ok: 74 222 128;
   --color-status-warn: 250 204 21;
-  --color-status-danger: 248 113 113;
+  --color-status-danger: 252 165 165;
+  --color-status-danger-bg: 220 38 38;
+  --color-toast-ok: 20 46 34;
+  --color-toast-danger: 59 24 28;
+  --color-toast-warn: 56 44 16;
+  --color-toast-info: 18 40 58;
   --color-demo-bg: 255 208 0;
   --color-demo-ink: 24 24 27;
-  --shadow-hard-sm: 2px 2px 0px rgb(2 6 23);
+  --color-neopop-outline: 148 163 184;
+  --shadow-hard-sm: 1.5px 1.5px 0px rgb(226 232 240 / 0.5);
+  --shadow-hard-danger: 1.5px 1.5px 0px rgb(252 165 165 / 0.55);
 }
 
 /* Evita parpadeos/jank al cambiar de tema preservando la micro-rotación del icono Sol/Luna */
@@ -66,7 +82,7 @@ html.dark {
   html {
     background-color: rgb(var(--color-surface));
     color: rgb(var(--color-ink));
-    font-family: Inter, system-ui, sans-serif;
+    font-family: 'Inter Variable', Inter, system-ui, sans-serif;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -86,6 +102,30 @@ html.dark {
   :is(a, button, input, select, textarea, [tabindex]):focus-visible {
     outline: 3px solid rgb(var(--color-brand-primary));
     outline-offset: 2px;
+  }
+
+  /* Oculta la tacha nativa de Chromium/Android WebView para evitar doble botón junto a CloseButton */
+  input[type='search']::-webkit-search-decoration,
+  input[type='search']::-webkit-search-cancel-button,
+  input[type='search']::-webkit-search-results-button,
+  input[type='search']::-webkit-search-results-decoration {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
+
+  /* Evita el fondo blanco/azul claro quemado de autofill en Modo Oscuro y Android WebView */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus {
+    -webkit-box-shadow: 0 0 0 1000px rgb(var(--color-surface-input)) inset;
+    box-shadow: 0 0 0 1000px rgb(var(--color-surface-input)) inset;
+    -webkit-text-fill-color: rgb(var(--color-ink));
+    caret-color: rgb(var(--color-ink));
+    transition: background-color 9999s ease-out 0s;
   }
 }
 
@@ -128,51 +168,131 @@ html.dark {
   }
 }
 
-/* Micro-interacciones POS (100–220 ms, solo transform y opacity a 60 fps) */
-.pos-backdrop-enter-active,
-.pos-backdrop-leave-active {
+/* Micro-interacciones POS (100–220 ms, con cierre sincronizado de scrim y panel) */
+.pos-drawer-shell-enter-active,
+.pos-drawer-shell-leave-active,
+.pos-sheet-shell-enter-active,
+.pos-sheet-shell-leave-active,
+.pos-side-sheet-shell-enter-active,
+.pos-side-sheet-shell-leave-active,
+.pos-dialog-shell-enter-active,
+.pos-dialog-shell-leave-active {
+  transition: opacity 180ms var(--ease-pos);
+}
+
+.pos-drawer-shell-enter-active .pos-overlay-scrim,
+.pos-drawer-shell-leave-active .pos-overlay-scrim,
+.pos-sheet-shell-enter-active .pos-overlay-scrim,
+.pos-sheet-shell-leave-active .pos-overlay-scrim,
+.pos-side-sheet-shell-enter-active .pos-overlay-scrim,
+.pos-side-sheet-shell-leave-active .pos-overlay-scrim,
+.pos-dialog-shell-enter-active .pos-overlay-scrim,
+.pos-dialog-shell-leave-active .pos-overlay-scrim {
   transition: opacity 160ms var(--ease-pos);
 }
 
-.pos-backdrop-enter-from,
-.pos-backdrop-leave-to {
+.pos-drawer-shell-enter-from .pos-overlay-scrim,
+.pos-drawer-shell-leave-to .pos-overlay-scrim,
+.pos-sheet-shell-enter-from .pos-overlay-scrim,
+.pos-sheet-shell-leave-to .pos-overlay-scrim,
+.pos-side-sheet-shell-enter-from .pos-overlay-scrim,
+.pos-side-sheet-shell-leave-to .pos-overlay-scrim,
+.pos-dialog-shell-enter-from .pos-overlay-scrim,
+.pos-dialog-shell-leave-to .pos-overlay-scrim {
   opacity: 0;
 }
 
-.pos-sheet-enter-active {
-  transition:
-    transform 220ms var(--ease-pos),
-    opacity 180ms var(--ease-pos);
-}
-
-.pos-sheet-leave-active {
-  transition:
-    transform 160ms var(--ease-pos),
-    opacity 140ms var(--ease-pos);
-}
-
-.pos-sheet-enter-from,
-.pos-sheet-leave-to {
-  opacity: 0;
-  transform: translateY(24px);
-}
-
-.pos-drawer-enter-active {
+.pos-drawer-shell-enter-active .pos-drawer-panel {
   transition:
     transform 200ms var(--ease-pos),
     opacity 160ms var(--ease-pos);
 }
 
-.pos-drawer-leave-active {
+.pos-drawer-shell-leave-active .pos-drawer-panel {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
+}
+
+.pos-drawer-shell-enter-from .pos-drawer-panel,
+.pos-drawer-shell-leave-to .pos-drawer-panel {
+  opacity: 0;
+  transform: translateX(-100%);
+}
+
+.pos-sheet-shell-enter-active .pos-sheet-panel {
+  transition:
+    transform 220ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+}
+
+.pos-sheet-shell-leave-active .pos-sheet-panel {
   transition:
     transform 160ms var(--ease-pos),
     opacity 140ms var(--ease-pos);
 }
 
-.pos-drawer-enter-from,
-.pos-drawer-leave-to {
+.pos-sheet-shell-enter-from .pos-sheet-panel,
+.pos-sheet-shell-leave-to .pos-sheet-panel {
   opacity: 0;
-  transform: translateX(-100%);
+  transform: translateY(24px);
+}
+
+.pos-side-sheet-shell-enter-active .pos-sheet-panel {
+  transition:
+    transform 200ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-side-sheet-shell-leave-active .pos-sheet-panel {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
+}
+
+.pos-side-sheet-shell-enter-from .pos-sheet-panel,
+.pos-side-sheet-shell-leave-to .pos-sheet-panel {
+  opacity: 0;
+  transform: translateX(100%);
+}
+
+.pos-dialog-shell-enter-active .pos-sheet-panel {
+  transition:
+    transform 180ms var(--ease-pos),
+    opacity 160ms var(--ease-pos);
+}
+
+.pos-dialog-shell-leave-active .pos-sheet-panel {
+  transition:
+    transform 140ms var(--ease-pos),
+    opacity 120ms var(--ease-pos);
+}
+
+.pos-dialog-shell-enter-from .pos-sheet-panel,
+.pos-dialog-shell-leave-to .pos-sheet-panel {
+  opacity: 0;
+  transform: scale(0.96);
+}
+
+/* Anima margin-left negativo (-w-24) para evitar salto de 96 px al desmontar el riel */
+.pos-rail-enter-active {
+  transition:
+    margin-left 200ms var(--ease-pos),
+    opacity 180ms var(--ease-pos);
+  will-change: margin-left, opacity;
+}
+
+.pos-rail-leave-active {
+  transition:
+    margin-left 180ms var(--ease-pos),
+    opacity 150ms var(--ease-pos);
+  will-change: margin-left, opacity;
+}
+
+.pos-rail-enter-from,
+.pos-rail-leave-to {
+  margin-left: -6rem;
+  opacity: 0;
 }
 
 .pos-toast-enter-active,
@@ -186,7 +306,7 @@ html.dark {
 .pos-toast-enter-from,
 .pos-toast-leave-to {
   opacity: 0;
-  transform: translateY(8px);
+  transform: translateY(-8px);
 }
 
 .pos-route-enter-active,
@@ -214,6 +334,22 @@ html.dark {
 .pos-icon-swap-leave-to {
   opacity: 0;
   transform: rotate(25deg) scale(0.85);
+}
+
+@keyframes pos-badge-pulse {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.pos-badge-pulse {
+  animation: pos-badge-pulse 140ms var(--ease-pos);
 }
 
 @media (prefers-reduced-motion: reduce) {

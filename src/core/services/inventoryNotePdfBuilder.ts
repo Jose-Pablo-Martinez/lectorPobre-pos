@@ -27,7 +27,7 @@ const NOTE_TYPE_TITLES: Readonly<Record<InventoryNoteType, string>> = {
   entry: 'Nota de Entrada de Mercancía',
   partner_consignment_out: 'Nota de Remisión — Consignación',
   partner_consignment_return: 'Nota de Devolución desde Consignación',
-  partner_wholesale_out: 'Nota de Venta — Compra en Firme',
+  partner_wholesale_out: 'Nota de Venta — Confirmar Compra',
 };
 
 const WHOLESALE_STATUS_LABELS: Readonly<Record<InventoryNote['paymentStatus'], string>> = {
@@ -53,7 +53,7 @@ export interface PartnerSettlementPdfDetail {
 function buildNoteMetadataLines(detail: InventoryNotePdfDetail): readonly string[] {
   const { note, partner } = detail;
   const meta: string[] = [
-    `Origen: ${note.source === 'csv_delta' ? 'Importación CSV delta' : 'Captura manual'}`,
+    `Origen: ${note.source === 'csv_delta' ? 'Importado desde CSV' : 'Captura manual'}`,
   ];
   if (partner) {
     meta.push(`Aliado comercial: ${partner.name}`);

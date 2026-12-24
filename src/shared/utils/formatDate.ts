@@ -49,3 +49,77 @@ export function formatLocalDateTime(isoUtc: string | null | undefined): string {
   const timePart = `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`;
   return `${dayPart} ${timePart}`;
 }
+
+/**
+ * Convierte un rango de fechas `YYYY-MM-DD` (local) a límites ISO-8601 UTC inclusivos.
+ *
+ * @param startDate - Fecha inicial opcional (`YYYY-MM-DD`).
+ * @param endDate - Fecha final opcional (`YYYY-MM-DD`).
+ * @returns Objeto con `fromIso` y `toIso` listos para consultar repositorios SQLite.
+ * @satisfies RF-31
+ */
+export function buildUtcDayRangeFromLocalDates(
+  startDate: string,
+  endDate: string,
+): { readonly fromIso?: string; readonly toIso?: string } {
+  const result: { fromIso?: string; toIso?: string } = {};
+  const cleanStart = startDate.trim();
+  if (cleanStart.length > 0) {
+    const start = new Date(`${cleanStart}T00:00:00`);
+    if (!Number.isNaN(start.getTime())) {
+      result.fromIso = start.toISOString();
+    }
+  }
+  const cleanEnd = endDate.trim();
+  if (cleanEnd.length > 0) {
+    const end = new Date(`${cleanEnd}T23:59:59.999`);
+    if (!Number.isNaN(end.getTime())) {
+      result.toIso = end.toISOString();
+    }
+  }
+  return result;
+}
+
+function isSafeFilenameChar(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (
+    (code >= 97 && code <= 122) ||
+    (code >= 48 && code <= 57) ||
+    char === '-'
+  );
+}
+
+/**
+ * Construye un nombre de archivo PDF seguro en tiempo lineal (cero ReDoS `S5852`) a partir
+ * de un prefijo y un folio monotónico (`ENT-`, `REM-`, `LIQ-`).
+ *
+ * @param prefix - Prefijo del tipo de documento (ej. `entrada`, `remision`, `liquidacion`).
+ * @param folio - Folio original almacenado en SQLite.
+ * @param fallbackSlug - Texto de respaldo si el folio no contiene caracteres válidos.
+ * @returns Nombre de archivo `.pdf` en minúsculas listo para `saveAndShareBinary`.
+ * @satisfies RF-28, RF-29, RF-30, RNF-05
+ */
+export function buildSafeDocumentFilename(
+  prefix: string,
+  folio: string,
+  fallbackSlug = 'documento',
+): string {
+  const chars: string[] = [];
+  let prevDash = false;
+  for (const ch of folio.trim().toLowerCase()) {
+    if (isSafeFilenameChar(ch) && ch !== '-') {
+      chars.push(ch);
+      prevDash = false;
+      continue;
+    }
+    if (!prevDash && chars.length > 0) {
+      chars.push('-');
+      prevDash = true;
+    }
+  }
+  while (chars.at(-1) === '-') {
+    chars.pop();
+  }
+  const slug = chars.join('');
+  return `${prefix}-${slug || fallbackSlug}.pdf`;
+}

@@ -1,0 +1,185 @@
+<script setup lang="ts">
+/**
+ * @file InventoryNotesReportView.vue
+ * @description Reporte cronológico independiente de Notas de Entrada (`ENT-`), aislado de
+ * `work_sessions` y `session_cuts`, con filtro de fechas (`DateRangePicker`), origen
+ * (`manual` / `csv_delta`), vista de detalle y descarga/compartición PDF (`RF-28`, `RF-31`).
+ * @satisfies RF-28, RF-31, RC-01, RC-02
+ */
+import { FileDown, FileText } from '@lucide/vue';
+import { computed, ref, watch } from 'vue';
+import type { InventoryNote } from '@/core/domain';
+import type { InventoryNotePdfDetail } from '@/core/services/inventoryNotePdfBuilder';
+import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import InventoryNoteDetailModal from '@/shared/components/InventoryNoteDetailModal.vue';
+import PaginationBar from '@/shared/components/PaginationBar.vue';
+import TouchButton from '@/shared/components/TouchButton.vue';
+import TouchSelect from '@/shared/components/TouchSelect.vue';
+import { usePagination } from '@/shared/composables/usePagination';
+import { showToast } from '@/shared/composables/useToast';
+import { formatLocalDateTime } from '@/shared/utils/formatDate';
+import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
+import { NOTE_SOURCE_FILTER_OPTIONS } from '../utils/inventoryFormatters';
+
+type SourceFilterValue = 'all' | 'manual' | 'csv_delta';
+
+interface Props {
+  readonly notes: readonly InventoryNote[];
+  readonly startDate: string;
+  readonly endDate: string;
+  readonly loadDetail: (noteId: string) => Promise<InventoryNotePdfDetail | null>;
+  readonly sharePdf: (detail: InventoryNotePdfDetail) => Promise<boolean>;
+}
+
+const { notes, startDate, endDate, loadDetail, sharePdf } = defineProps<Props>();
+
+const emit = defineEmits<{
+  'update:dateRange': [range: DateRangeValue];
+}>();
+
+const NOTES_PAGE_SIZE = 6;
+
+const sourceFilter = ref<SourceFilterValue>('all');
+const activeDetail = ref<InventoryNotePdfDetail | null>(null);
+const loadingDetail = ref(false);
+
+const hasActiveFilters = computed(
+  () => startDate.length > 0 || endDate.length > 0 || sourceFilter.value !== 'all',
+);
+
+const filteredNotes = computed(() => {
+  if (sourceFilter.value === 'all') {
+    return notes;
+  }
+  return notes.filter((note) => note.source === sourceFilter.value);
+});
+
+const notesPager = usePagination(() => filteredNotes.value, NOTES_PAGE_SIZE);
+
+watch([sourceFilter, () => startDate, () => endDate], () => {
+  notesPager.resetPage();
+});
+
+const sourceLabel = (source: InventoryNote['source']): string =>
+  source === 'csv_delta' ? 'Importado desde CSV' : 'Captura manual';
+
+function clearEntryFilters(): void {
+  sourceFilter.value = 'all';
+  emit('update:dateRange', { startDate: '', endDate: '' });
+  showToast(TOAST_MESSAGES.filtersCleared, 'info', TOAST_DURATION_SHORT_MS);
+}
+
+async function openDetail(noteId: string): Promise<void> {
+  loadingDetail.value = true;
+  try {
+    activeDetail.value = await loadDetail(noteId);
+  } finally {
+    loadingDetail.value = false;
+  }
+}
+
+async function handleShareById(noteId: string): Promise<void> {
+  const detail = await loadDetail(noteId);
+  if (detail) {
+    await sharePdf(detail);
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-4">
+    <section
+      aria-label="Filtros de notas de entrada"
+      class="flex flex-col gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-3.5"
+    >
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <DateRangePicker
+          :start-date="startDate"
+          :end-date="endDate"
+          label="Periodo"
+          placeholder="Todas las fechas"
+          :disable-past="false"
+          @update:range="emit('update:dateRange', $event)"
+        />
+
+        <TouchSelect
+          :model-value="sourceFilter"
+          :options="NOTE_SOURCE_FILTER_OPTIONS"
+          label="Origen"
+          :searchable="false"
+          @update:model-value="sourceFilter = $event as SourceFilterValue"
+        />
+      </div>
+
+      <div v-if="hasActiveFilters" class="flex justify-end">
+        <TouchButton variant="ghost" @click="clearEntryFilters">Limpiar filtros</TouchButton>
+      </div>
+    </section>
+
+    <div
+      v-if="filteredNotes.length === 0"
+      class="flex flex-col items-center gap-2 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-8 text-center"
+    >
+      <FileText class="h-8 w-8 text-ink-muted" aria-hidden="true" />
+      <p class="text-sm font-semibold text-ink">Sin notas de entrada registradas</p>
+    </div>
+
+    <ul
+      v-else
+      class="grid grid-cols-1 gap-3 md:grid-cols-2"
+      aria-label="Historial de notas de entrada"
+    >
+      <li
+        v-for="note in notesPager.paginatedItems.value"
+        :key="note.id"
+        class="flex flex-col gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
+      >
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h3 class="truncate font-display text-base font-bold tabular-nums text-ink">
+              {{ note.folio }}
+            </h3>
+            <p class="text-xs tabular-nums text-ink-muted">
+              {{ formatLocalDateTime(note.createdAt) }}
+            </p>
+          </div>
+          <span
+            class="shrink-0 rounded-md border border-border-subtle/60 bg-surface-input px-2 py-0.5 text-[11px] font-semibold text-ink-muted"
+          >
+            {{ sourceLabel(note.source) }}
+          </span>
+        </div>
+
+        <p v-if="note.notes" class="text-xs leading-snug text-ink-muted">
+          {{ note.notes }}
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2 border-t border-border-subtle/35 pt-3">
+          <TouchButton
+            variant="secondary"
+            :loading="loadingDetail"
+            @click="openDetail(note.id)"
+          >
+            Ver detalle
+          </TouchButton>
+          <TouchButton variant="primary" @click="handleShareById(note.id)">
+            <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Compartir PDF</span>
+          </TouchButton>
+        </div>
+      </li>
+    </ul>
+
+    <PaginationBar
+      :current-page="notesPager.currentPage.value"
+      :total-pages="notesPager.totalPages.value"
+      @update:current-page="notesPager.currentPage.value = $event"
+    />
+
+    <InventoryNoteDetailModal
+      :detail="activeDetail"
+      @close="activeDetail = null"
+      @share-pdf="sharePdf"
+    />
+  </div>
+</template>

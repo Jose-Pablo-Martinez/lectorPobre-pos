@@ -20,22 +20,31 @@ export const DEFAULT_LOW_STOCK_THRESHOLD = 1;
 export const MIN_LOW_STOCK_THRESHOLD = 0;
 export const MAX_LOW_STOCK_THRESHOLD = 999;
 
-type RawEnvSource = Readonly<Partial<Record<string, string | undefined>>>;
+type RawEnvSource = Readonly<{
+  readonly VITE_APP_ENV?: string;
+  readonly VITE_FORCE_DEMO_MODE?: string;
+  readonly VITE_LOW_STOCK_DEFAULT?: string;
+  readonly PROD?: boolean;
+}>;
 
 const ENV_SET: ReadonlySet<string> = new Set(APP_ENVIRONMENTS);
 
 /**
  * Valida y normaliza el nombre del entorno de ejecución.
  * @param value Valor crudo recibido desde VITE_APP_ENV.
- * @returns Entorno reconocido o 'development' como respaldo seguro.
+ * @param fallback Entorno de respaldo cuando el valor está ausente o no es reconocido.
+ * @returns Entorno reconocido o el respaldo seguro (`'development'` por defecto).
  * @satisfies RNF-01
  */
-export function parseAppEnvironment(value?: string): AppEnvironment {
+export function parseAppEnvironment(
+  value?: string,
+  fallback: AppEnvironment = 'development',
+): AppEnvironment {
   const normalized = value?.trim().toLowerCase() ?? '';
   if (ENV_SET.has(normalized)) {
     return normalized as AppEnvironment;
   }
-  return 'development';
+  return fallback;
 }
 
 /**
@@ -80,8 +89,9 @@ export function parseLowStockDefault(value?: string): number {
  * @satisfies RC-07
  */
 export function readEnvConfig(rawEnv: RawEnvSource = import.meta.env): AppEnvConfig {
+  const fallbackEnv: AppEnvironment = rawEnv.PROD === true ? 'production' : 'development';
   return {
-    appEnv: parseAppEnvironment(rawEnv.VITE_APP_ENV),
+    appEnv: parseAppEnvironment(rawEnv.VITE_APP_ENV, fallbackEnv),
     forceDemoMode: parseBooleanFlag(rawEnv.VITE_FORCE_DEMO_MODE),
     lowStockDefault: parseLowStockDefault(rawEnv.VITE_LOW_STOCK_DEFAULT),
   } satisfies AppEnvConfig;

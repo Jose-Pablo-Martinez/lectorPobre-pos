@@ -11,6 +11,7 @@ import {
   Package,
   Settings,
   Store,
+  Tag,
 } from '@lucide/vue';
 import type { Component } from 'vue';
 
@@ -23,7 +24,7 @@ export interface NavDestination {
   readonly mobileVisible: boolean;
 }
 
-/** Los 6 destinos operativos completos (Navigation Rail y Drawer horizontal). */
+/** Los 7 destinos operativos completos (Navigation Rail y Drawer horizontal). */
 export const NAV_DESTINATIONS: readonly NavDestination[] = [
   {
     to: '/pos',
@@ -40,6 +41,13 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
     mobileVisible: true,
   },
   {
+    to: '/promotions',
+    label: 'Promociones',
+    shortLabel: 'Promos',
+    icon: Tag,
+    mobileVisible: true,
+  },
+  {
     to: '/partners',
     label: 'Aliados',
     shortLabel: 'Aliados',
@@ -48,22 +56,22 @@ export const NAV_DESTINATIONS: readonly NavDestination[] = [
   },
   {
     to: '/sessions',
-    label: 'Sesiones',
-    shortLabel: 'Sesiones',
+    label: 'Cortes',
+    shortLabel: 'Cortes',
     icon: CalendarClock,
     mobileVisible: true,
   },
   {
     to: '/csv-sync',
-    label: 'Importar y exportar',
+    label: 'Archivos',
     shortLabel: 'Archivos',
     icon: FileSpreadsheet,
-    mobileVisible: true,
+    mobileVisible: false,
   },
-  { to: '/settings', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, mobileVisible: true },
+  { to: '/settings', label: 'Ajustes', shortLabel: 'Ajustes', icon: Settings, mobileVisible: false },
 ];
 
-/** Subconjunto de 5 destinos mostrados en la *Bottom Tab Bar* de celular vertical. */
+/** Subconjunto de 4 destinos fijos en la *Bottom Tab Bar* (el 5.º espacio abre `Menú`). */
 export const MOBILE_NAV_DESTINATIONS: readonly NavDestination[] = NAV_DESTINATIONS.filter(
   (item) => item.mobileVisible,
 );

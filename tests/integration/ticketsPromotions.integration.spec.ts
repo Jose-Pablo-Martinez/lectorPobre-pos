@@ -109,6 +109,12 @@ describe('Tickets Multi-Borrador, Rollback ACID, Cancelación y Promos [IT-DB-04
       'EMPTY_TICKET',
     );
     await reopenedTickets.clearDraftTicket(ticketB.id);
+    await reopenedTickets.discardDraftTicket(ticketB.id);
+    expect(await reopenedTickets.getTicketDetail(ticketB.id)).toBeNull();
+    await expectAsyncAppError(
+      () => reopenedTickets.discardDraftTicket(ticketA.id),
+      'TICKET_NOT_EDITABLE',
+    );
     await reopenedDb.close();
     // Re-abre en context solo para que afterEach cierre/borre tempDir sin errores
     await activeCtx.db.open(activeCtx.dbPath);

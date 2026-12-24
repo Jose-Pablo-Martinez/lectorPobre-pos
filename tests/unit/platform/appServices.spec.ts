@@ -19,6 +19,8 @@ import {
   resolveActiveDbMode,
   resolveDbNameForMode,
   setAppServices,
+  subscribeAppServices,
+  switchPlatformDatabaseMode,
 } from '@/platform';
 import { NodeSqliteAdapter } from '@/platform/web/nodeSqliteAdapter';
 
@@ -47,6 +49,8 @@ function createBoundaryAdapters(preferences = createMemoryPreferences()): Platfo
     saveAndShareBinary: () => Promise.resolve(),
     shareExistingFile: () => Promise.resolve(),
     cacheThumbnail: () => Promise.resolve(null),
+    deleteLocalFile: () => Promise.resolve(),
+    resolveDisplayUrl: (localPath) => localPath,
   };
   const feedback: IDeviceFeedbackAdapter = {
     impact: () => Promise.resolve(),
@@ -178,7 +182,7 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
 
     expect(openedNames).toEqual([DEMO_DB_NAME]);
     expect(services.dbMode).toBe('demo');
-    expect(await services.db.getUserVersion()).toBe(1);
+    expect(await services.db.getUserVersion()).toBe(2);
     const counts = await services.repos.settings.getLocalDiagnosticsCounts();
     expect(counts.productsCount).toBe(0);
 
@@ -203,5 +207,46 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
     expect(defaultWeb.db).toBeDefined();
 
     await services.db.close();
+  });
+
+  it('siembra datos demo solo en Web cuando la URL incluye ?seed=demo y limpia el parámetro', async () => {
+    const originalUrl = window.location.href;
+    const adapters = createBoundaryAdapters();
+    const originalOpen = adapters.db.open.bind(adapters.db);
+    adapters.db.open = async () => {
+      await originalOpen(':memory:');
+    };
+
+    try {
+      window.history.replaceState({}, '', '/pos?seed=demo&keep=1');
+      const services = await bootstrapPlatformAppServices({
+        isNative: false,
+        loadWebAdapters: () => Promise.resolve(adapters),
+        envConfig: { forceDemoMode: false, appEnv: 'test', lowStockDefault: 1 },
+      });
+
+      const counts = await services.repos.settings.getLocalDiagnosticsCounts();
+      expect(counts.productsCount).toBe(8);
+      expect(window.location.search).toBe('?keep=1');
+
+      const seenModes: string[] = [];
+      const unsubscribe = subscribeAppServices((next) => {
+        if (next) seenModes.push(next.dbMode);
+      });
+      const switchedDemo = await switchPlatformDatabaseMode('demo');
+      expect(switchedDemo.dbMode).toBe('demo');
+      expect(await switchedDemo.preferences.get('demo_mode')).toBe('true');
+      const demoCounts = await switchedDemo.repos.settings.getLocalDiagnosticsCounts();
+      expect(demoCounts.productsCount).toBe(8);
+
+      const switchedProd = await switchPlatformDatabaseMode('prod');
+      expect(switchedProd.dbMode).toBe('prod');
+      expect(await switchedProd.preferences.get('demo_mode')).toBe('false');
+      expect(seenModes).toEqual(['demo', 'prod']);
+      unsubscribe();
+      await switchedProd.db.close();
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
   });
 });

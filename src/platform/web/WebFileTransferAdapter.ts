@@ -9,15 +9,17 @@ import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/c
 import {
   fetchBinaryBytes,
   pickBrowserFile,
+  resizeImageBytes,
   resizeImageBytesToJpeg,
 } from '@/platform/browserMediaHelpers';
 import {
   MAX_THUMBNAIL_DIMENSION_PX,
   isShareCancelledError,
+  resolveImageMaxDimensionPx,
   sanitizePathSegment,
   uint8ArrayToBase64,
 } from '@/platform/platformBinaryHelpers';
-import { readWebBlob, registerWebBlob } from './webBlobRegistry';
+import { clearWebBlobs, readWebBlob, registerWebBlob } from './webBlobRegistry';
 
 function triggerBlobDownload(fileName: string, blob: Blob): void {
   const objectUrl = URL.createObjectURL(blob);
@@ -59,8 +61,11 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
       return null;
     }
     const rawBytes = new Uint8Array(await file.arrayBuffer());
-    const resized = await resizeImageBytesToJpeg(rawBytes, MAX_THUMBNAIL_DIMENSION_PX);
-    const dataUrl = `data:image/jpeg;base64,${uint8ArrayToBase64(resized)}`;
+    const maxDim = resolveImageMaxDimensionPx(targetCacheKey);
+    const isQr = targetCacheKey.includes('transfer_qr');
+    const format = isQr ? 'png' : 'jpeg';
+    const resized = await resizeImageBytes(rawBytes, maxDim, format);
+    const dataUrl = `data:image/${format};base64,${uint8ArrayToBase64(resized)}`;
     this.thumbnailCache.set(sanitizePathSegment(targetCacheKey, 'local-image'), dataUrl);
     return dataUrl;
   }
@@ -108,6 +113,27 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
     const dataUrl = `data:image/jpeg;base64,${uint8ArrayToBase64(resized)}`;
     this.thumbnailCache.set(safeKey, dataUrl);
     return dataUrl;
+  }
+
+  public deleteLocalFile(localPath: string): Promise<void> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return Promise.resolve();
+    }
+    for (const [key, value] of this.thumbnailCache.entries()) {
+      if (value === cleanPath) {
+        this.thumbnailCache.delete(key);
+      }
+    }
+    return Promise.resolve();
+  }
+
+  public resolveDisplayUrl(localPath: string): string {
+    return localPath.trim();
+  }
+
+  public clearTempFiles(): Promise<number> {
+    return Promise.resolve(clearWebBlobs());
   }
 
   private async shareOrDownload(fileName: string, blob: Blob, title: string): Promise<void> {

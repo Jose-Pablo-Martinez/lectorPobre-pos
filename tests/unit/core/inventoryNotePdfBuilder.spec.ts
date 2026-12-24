@@ -43,7 +43,7 @@ describe('inventoryNotePdfBuilder — PDFs de entradas, terceros y liquidaciones
     const text = new TextDecoder('ascii').decode(bytes);
     expect(text.startsWith('%PDF-1.4\n')).toBe(true);
     expect(text).toContain('ENT-20261218-0003');
-    expect(text).toContain(encodeWinAnsiPdfText('Importación CSV delta'));
+    expect(text).toContain(encodeWinAnsiPdfText('Importado desde CSV'));
     expect(text).toContain('Total de piezas: 12');
     expect(text).toContain('$240.00');
     expect(text).toContain(encodeWinAnsiPdfText(PDF_LEGAL_FOOTER));
@@ -80,6 +80,9 @@ describe('inventoryNotePdfBuilder — PDFs de entradas, terceros y liquidaciones
     });
 
     expect(new TextDecoder('ascii').decode(consignmentBytes)).toContain('Casa Esmeralda');
+    expect(new TextDecoder('ascii').decode(wholesalePaidBytes)).toContain(
+      encodeWinAnsiPdfText('Nota de Venta — Confirmar Compra'),
+    );
     expect(new TextDecoder('ascii').decode(wholesalePaidBytes)).toContain(
       encodeWinAnsiPdfText('Pagada (Transferencia)'),
     );

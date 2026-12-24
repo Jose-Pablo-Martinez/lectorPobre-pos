@@ -98,6 +98,7 @@ export interface Ticket {
   readonly id: string;
   readonly folio: string;
   readonly sessionId: string;
+  readonly sessionNumber?: number;
   readonly customerLabel: string | null;
   readonly status: TicketStatus;
   readonly notes: string | null;

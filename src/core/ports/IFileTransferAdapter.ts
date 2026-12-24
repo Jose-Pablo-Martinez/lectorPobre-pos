@@ -33,4 +33,7 @@ export interface IFileTransferAdapter {
   ): Promise<void>;
   shareExistingFile(filePath: string, mimeType: string, title: string): Promise<void>;
   cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null>;
+  deleteLocalFile(localPath: string): Promise<void>;
+  resolveDisplayUrl(localPath: string): string;
+  clearTempFiles?(): Promise<number>;
 }

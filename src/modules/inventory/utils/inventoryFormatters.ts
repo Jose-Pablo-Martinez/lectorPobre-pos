@@ -1,0 +1,78 @@
+/**
+ * @file inventoryFormatters.ts
+ * @description Etiquetas legibles en español y opciones táctiles para el módulo de Inventario:
+ * los 10 tipos de movimiento Kardex, alcances (`Web` / `Solo POS`), filtros y nombres PDF.
+ * @satisfies RF-01, RF-02, RF-05, RF-28, RF-31, RF-39
+ */
+import type { MovementType, ProductScope } from '@/core/domain';
+import type { TouchSelectOption } from '@/shared/components/TouchSelect.vue';
+import { buildSafeDocumentFilename } from '@/shared/utils/formatDate';
+
+export { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
+
+/** Etiquetas descriptivas en español para los 10 tipos oficiales de `inventory_movements`. */
+export const MOVEMENT_TYPE_LABELS: Readonly<Record<MovementType, string>> = {
+  ticket_sale: 'Venta confirmada',
+  ticket_cancel_restore: 'Cancelación con devolución',
+  ticket_cancel_no_restore: 'Cancelación sin devolución',
+  restock: 'Reposición de existencias',
+  manual_adjust: 'Ajuste manual',
+  csv_import: 'Importación CSV',
+  initial_load: 'Carga inicial',
+  partner_consignment_out: 'Salida a consignación',
+  partner_consignment_return: 'Devolución de consignación',
+  partner_wholesale_out: 'Confirmar compra a aliado',
+};
+
+/** Etiquetas cortas de origen del producto padre para badges y reportes. */
+export const PRODUCT_SCOPE_LABELS: Readonly<Record<ProductScope, string>> = {
+  web_sync: 'Web',
+  pos_only: 'Solo POS',
+};
+
+/** Opciones del filtro de estado de existencias en `InventoryFiltersBar`. */
+export const STOCK_FILTER_OPTIONS: readonly TouchSelectOption[] = [
+  { value: 'all', label: 'Todos los estados' },
+  { value: 'available', label: 'Disponible' },
+  { value: 'low_stock', label: 'Pocas piezas' },
+  { value: 'out_of_stock', label: 'Agotado' },
+];
+
+/** Opciones del filtro de origen del catálogo en `InventoryFiltersBar`. */
+export const SCOPE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
+  { value: 'all', label: 'Todos los orígenes' },
+  { value: 'web_sync', label: 'Web (sincronizable)' },
+  { value: 'pos_only', label: 'Solo POS' },
+];
+
+/** Opciones del filtro de origen de notas de entrada en `InventoryNotesReportView`. */
+export const NOTE_SOURCE_FILTER_OPTIONS: readonly TouchSelectOption[] = [
+  { value: 'all', label: 'Todos los orígenes' },
+  { value: 'manual', label: 'Captura manual' },
+  { value: 'csv_delta', label: 'Importado desde CSV' },
+];
+
+/**
+ * Formatea una variación numérica de stock con signo explícito (`+5`, `-2`, `0`).
+ *
+ * @param delta - Variación entera de unidades.
+ * @returns Cadena con signo tabular lista para el Kardex.
+ * @satisfies RF-02
+ */
+export function formatSignedDelta(delta: number): string {
+  if (delta > 0) {
+    return `+${delta}`;
+  }
+  return String(delta);
+}
+
+/**
+ * Construye un nombre de archivo seguro para compartir el PDF de una nota `ENT-...`.
+ *
+ * @param folio - Folio monotónico de la nota (ej. `ENT-2026-0001`).
+ * @returns Nombre de archivo PDF en minúsculas sin caracteres peligrosos.
+ * @satisfies RF-28
+ */
+export function buildEntryNotePdfFilename(folio: string): string {
+  return buildSafeDocumentFilename('entrada', folio, 'nota');
+}

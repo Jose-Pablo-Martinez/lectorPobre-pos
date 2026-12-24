@@ -1,3 +1,5 @@
+import '@fontsource-variable/inter';
+import '@fontsource-variable/outfit';
 import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import { bootstrapPlatformAppServices } from '@/platform';

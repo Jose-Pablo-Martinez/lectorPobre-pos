@@ -19,6 +19,7 @@ import type {
 import type { IClock, IDatabaseAdapter } from '@/core/ports';
 import { assertNonNegativeInt } from '@/core/services/money';
 import { queryPaymentMethods, savePaymentMethodFees } from './paymentMethodOps';
+import { resolvePatchValue } from './patchHelper';
 import { generateEntityId } from './sequenceHelper';
 import { executeCloseSessionWithCut } from './sessionCutExecutor';
 import {
@@ -31,7 +32,16 @@ import {
 } from './sessionRowMappers';
 import { type TicketDbRow, mapTicketRow } from './ticketRowMappers';
 
+const MIN_SESSION_NAME_LENGTH = 2;
+
 export interface StartWorkSessionDefaults {
+  readonly name?: string;
+  readonly sessionType?: WorkSessionType;
+  readonly location?: string | null;
+  readonly openingCashFloatCents?: number;
+}
+
+export interface UpdateSessionMetadataInput {
   readonly name?: string;
   readonly sessionType?: WorkSessionType;
   readonly location?: string | null;
@@ -114,6 +124,53 @@ export function createSessionRepository(db: IDatabaseAdapter, clock: IClock) {
         'La sesión ya fue cerrada y no permite cambiar su fondo inicial.',
       );
     }
+    const rows = await db.query<WorkSessionDbRow>('SELECT * FROM work_sessions WHERE id = ?', [
+      sessionId,
+    ]);
+    return mapWorkSessionRow(rows[0]!);
+  }
+
+  async function updateActiveSessionMetadata(
+    sessionId: string,
+    patch: UpdateSessionMetadataInput,
+  ): Promise<WorkSession> {
+    if (patch.openingCashFloatCents !== undefined) {
+      assertNonNegativeInt(patch.openingCashFloatCents, 'El fondo inicial de caja');
+    }
+    if (patch.name !== undefined && patch.name.trim().length < MIN_SESSION_NAME_LENGTH) {
+      throw new AppError(
+        'INVALID_AMOUNT',
+        `El nombre de la sesión debe tener al menos ${MIN_SESSION_NAME_LENGTH} caracteres.`,
+      );
+    }
+
+    await db.runTransaction(async (tx) => {
+      const currentRows = await tx.query<WorkSessionDbRow>(
+        'SELECT * FROM work_sessions WHERE id = ?',
+        [sessionId],
+      );
+      const current = currentRows[0];
+      if (current?.status !== 'active') {
+        throw new AppError(
+          'SESSION_ALREADY_CLOSED',
+          'La sesión ya fue cerrada y no permite editar sus datos.',
+        );
+      }
+
+      await tx.execute(
+        `UPDATE work_sessions
+         SET name = ?, session_type = ?, location = ?, opening_cash_float_cents = ?
+         WHERE id = ? AND status = 'active'`,
+        [
+          patch.name !== undefined ? patch.name.trim() : current.name,
+          patch.sessionType ?? current.session_type,
+          resolvePatchValue(patch.location, current.location),
+          patch.openingCashFloatCents ?? current.opening_cash_float_cents,
+          sessionId,
+        ],
+      );
+    });
+
     const rows = await db.query<WorkSessionDbRow>('SELECT * FROM work_sessions WHERE id = ?', [
       sessionId,
     ]);
@@ -222,6 +279,7 @@ export function createSessionRepository(db: IDatabaseAdapter, clock: IClock) {
     getActiveSession,
     getOrCreateActiveSession,
     updateOpeningCashFloat,
+    updateActiveSessionMetadata,
     listPaymentMethods,
     updatePaymentMethodFees,
     closeSessionWithCut,

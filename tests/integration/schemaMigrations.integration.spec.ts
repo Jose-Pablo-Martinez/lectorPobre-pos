@@ -8,6 +8,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
+import { INITIAL_MIGRATIONS } from '@/database/migrations';
 import { runDatabaseMigrations, splitSqlStatements } from '@/database/migrationRunner';
 import { NodeSqliteAdapter } from '@/platform/web/nodeSqliteAdapter';
 import { expectAsyncAppError } from '../factories/assertAppError';
@@ -40,7 +41,7 @@ describe('SQLite 3FN — Migraciones, auto_vacuum, respaldo e integridad [IT-DB-
     expect(objects.filter((o) => o.type === 'table')).toHaveLength(25);
     expect(objects.filter((o) => o.type === 'view')).toHaveLength(3);
     expect(objects.filter((o) => o.type === 'trigger')).toHaveLength(3);
-    expect(await ctx.db.getUserVersion()).toBe(1);
+    expect(await ctx.db.getUserVersion()).toBe(2);
     expect(settings.every((row) => row.value === '0')).toBe(true);
     expect(methods.map((m) => [m.code, m.commissionBps, m.countsAsPhysicalCash])).toEqual([
       ['cash', 0, true],
@@ -72,16 +73,16 @@ describe('SQLite 3FN — Migraciones, auto_vacuum, respaldo e integridad [IT-DB-
     const backupPath = join(ctx.tempDir!, 'backup-valid.db');
     await ctx.db.exportDatabaseFile(backupPath);
 
-    // Simula migración forward-only v2 sobre base existente conservando historial
+    // Simula migración forward-only v3 sobre base existente conservando historial
     const nextVersion = await runDatabaseMigrations(ctx.db, [
       {
-        version: 2,
-        name: '002_test_add_note',
+        version: 3,
+        name: '003_test_add_note',
         sql: "-- comentario de prueba\nCREATE TABLE IF NOT EXISTS test_meta (id TEXT PRIMARY KEY, label TEXT DEFAULT 'a''b');",
       },
     ]);
-    expect(nextVersion).toBe(2);
-    expect(await ctx.db.getUserVersion()).toBe(2);
+    expect(nextVersion).toBe(3);
+    expect(await ctx.db.getUserVersion()).toBe(3);
     const ticketsAfter = await ctx.tickets.listTicketsBySession(session.id, 'confirmed');
     expect(ticketsAfter).toHaveLength(1);
 
@@ -89,11 +90,11 @@ describe('SQLite 3FN — Migraciones, auto_vacuum, respaldo e integridad [IT-DB-
     await expectAsyncAppError(
       () =>
         runDatabaseMigrations(ctx.db, [
-          { version: 3, name: '003_broken', sql: 'CREATE TABLE invalid syntax (' },
+          { version: 4, name: '004_broken', sql: 'CREATE TABLE invalid syntax (' },
         ]),
       'MIGRATION_FAILED',
     );
-    expect(await ctx.db.getUserVersion()).toBe(2);
+    expect(await ctx.db.getUserVersion()).toBe(3);
 
     // Rechaza respaldos corruptos o inexistentes con BACKUP_CORRUPTED
     const corruptPath = join(ctx.tempDir!, 'corrupt.db');
@@ -116,9 +117,9 @@ describe('SQLite 3FN — Migraciones, auto_vacuum, respaldo e integridad [IT-DB-
       'BACKUP_CORRUPTED',
     );
 
-    // Restaura el respaldo v1 íntegro y confirma recuperación exacta de stock y tickets
+    // Restaura el respaldo v2 íntegro y confirma recuperación exacta de stock y tickets
     await ctx.db.validateAndRestoreDatabase(backupPath);
-    expect(await ctx.db.getUserVersion()).toBe(1);
+    expect(await ctx.db.getUserVersion()).toBe(2);
     const restoredProduct = await ctx.products.getProductById(product.id);
     expect(restoredProduct?.variants[0]?.stock).toBe(3);
 
@@ -223,5 +224,47 @@ describe('SQLite 3FN — Migraciones, auto_vacuum, respaldo e integridad [IT-DB-
         [ticket.id],
       ),
     ).rejects.toThrow();
+  });
+
+  it('migra una base v1 real hacia v2 preservando workshop, tickets y aceptando tsunami/filey', async () => {
+    const adapter = new NodeSqliteAdapter();
+    try {
+      await adapter.open(':memory:');
+      await runDatabaseMigrations(adapter, INITIAL_MIGRATIONS.slice(0, 1));
+      expect(await adapter.getUserVersion()).toBe(1);
+
+      await adapter.execute(
+        `INSERT INTO work_sessions (id, name, session_type, status, started_at)
+         VALUES ('ws-old', 'Taller Anterior', 'workshop', 'active', '2026-12-01T10:00:00.000Z')`,
+      );
+      await adapter.execute(
+        `INSERT INTO tickets (id, folio, session_id, status, created_at, updated_at)
+         VALUES ('t-old', 'LP-20261201-0001', 'ws-old', 'confirmed', '2026-12-01T10:05:00.000Z', '2026-12-01T10:05:00.000Z')`,
+      );
+
+      expect(await runDatabaseMigrations(adapter, INITIAL_MIGRATIONS)).toBe(2);
+      expect(await adapter.query('PRAGMA foreign_key_check')).toEqual([]);
+
+      const sessionRows = await adapter.query<{ readonly session_type: string }>(
+        "SELECT session_type FROM work_sessions WHERE id = 'ws-old'",
+      );
+      expect(sessionRows[0]?.session_type).toBe('workshop');
+
+      const seqRows = await adapter.query<{ readonly value: string }>(
+        "SELECT value FROM app_settings WHERE key = 'current_session_ticket_seq'",
+      );
+      expect(seqRows[0]?.value).toBe('1');
+
+      await adapter.execute(
+        `INSERT INTO work_sessions (id, name, session_type, status, started_at)
+         VALUES ('ws-tsunami', 'Tsunami Mérida', 'tsunami', 'closed', '2026-12-02T10:00:00.000Z')`,
+      );
+      await adapter.execute(
+        `INSERT INTO work_sessions (id, name, session_type, status, started_at)
+         VALUES ('ws-filey', 'FILEY 2027', 'filey', 'closed', '2026-12-03T10:00:00.000Z')`,
+      );
+    } finally {
+      await adapter.close();
+    }
   });
 });

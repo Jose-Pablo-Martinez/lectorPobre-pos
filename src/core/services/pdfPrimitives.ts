@@ -17,8 +17,8 @@ export const PDF_TITLE_FONT_SIZE = 14;
 export const PDF_SUBTITLE_FONT_SIZE = 11;
 export const PDF_FOOTER_FONT_SIZE = 8;
 export const PDF_LINE_HEIGHT_FACTOR = 1.45;
-export const PDF_STUDIO_HEADER = 'Lector Pobre — Estudio de Arte y Manualidades';
-export const PDF_LEGAL_FOOTER = 'Comprobante informativo sin validez fiscal';
+export const PDF_STUDIO_HEADER = 'Lector Pobre - Taller de Arte';
+export const PDF_LEGAL_FOOTER = 'Comprobante informativo sin efectos fiscales';
 
 const FIRST_ASCII_PRINTABLE = 32;
 const LAST_ASCII_PRINTABLE = 126;
@@ -51,6 +51,12 @@ export interface PdfTextLine {
 export interface PdfDocumentSpec {
   readonly documentTitle: string;
   readonly lines: readonly PdfTextLine[];
+  /**
+   * Texto legal opcional del pie de página.
+   * - `undefined`: conserva `PDF_LEGAL_FOOTER` por defecto (tickets/notas).
+   * - `null` o cadena vacía: muestra únicamente la numeración de página.
+   */
+  readonly footerText?: string | null;
 }
 
 interface PositionedLine {
@@ -174,6 +180,7 @@ function renderPageContentStream(
   pageLines: readonly PositionedLine[],
   pageNumber: number,
   totalPages: number,
+  footerTextOverride?: string | null,
 ): string {
   const ops: string[] = ['BT'];
   for (const line of pageLines) {
@@ -184,7 +191,9 @@ function renderPageContentStream(
       `(${encodeWinAnsiPdfText(line.text)}) Tj`,
     );
   }
-  const footerText = `${PDF_LEGAL_FOOTER}   ·   Página ${pageNumber} de ${totalPages}`;
+  const resolvedFooter = footerTextOverride === undefined ? PDF_LEGAL_FOOTER : (footerTextOverride ?? '').trim();
+  const pageLabel = `Página ${pageNumber} de ${totalPages}`;
+  const footerText = resolvedFooter.length > 0 ? `${resolvedFooter}   ·   ${pageLabel}` : pageLabel;
   ops.push(
     `/F1 ${PDF_FOOTER_FONT_SIZE} Tf`,
     `1 0 0 1 ${PDF_MARGIN_X} ${PDF_FOOTER_Y} Tm`,
@@ -239,7 +248,7 @@ export function buildSimplePdf(spec: PdfDocumentSpec): Uint8Array {
   pages.forEach((pageLines, pageIndex) => {
     const contentObjId = firstPageObjId + pageIndex * 2;
     const pageObjId = contentObjId + 1;
-    const stream = renderPageContentStream(pageLines, pageIndex + 1, totalPages);
+    const stream = renderPageContentStream(pageLines, pageIndex + 1, totalPages, spec.footerText);
     const streamBytesLength = new TextEncoder().encode(stream).byteLength;
 
     pageRefs.push(`${pageObjId} 0 R`);

@@ -92,7 +92,7 @@ function chooseOption(index: number): void {
   <BottomSheet
     :open="open && product !== null"
     :title="product?.name ?? 'Seleccionar variante'"
-    description="Elige la variante que deseas agregar"
+    description="Variantes disponibles"
     @close="emit('close')"
   >
     <fieldset class="border-0 p-0">

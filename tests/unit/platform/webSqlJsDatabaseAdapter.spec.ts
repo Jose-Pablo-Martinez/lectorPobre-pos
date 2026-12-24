@@ -20,7 +20,7 @@ describe('WebSqlJsDatabaseAdapter — ejecución real offline con WASM local', (
     const prodDb = new WebSqlJsDatabaseAdapter({ blobStore, wasmBinary });
 
     await prodDb.open(PROD_DB_NAME);
-    expect(await runDatabaseMigrations(prodDb)).toBe(1);
+    expect(await runDatabaseMigrations(prodDb)).toBe(2);
     await prodDb.execute(`INSERT INTO app_settings (key, value, updated_at) VALUES (?, ?, ?)`, [
       'web_smoke_key',
       'prod-value',
@@ -46,7 +46,7 @@ describe('WebSqlJsDatabaseAdapter — ejecución real offline con WASM local', (
 
     const demoDb = new WebSqlJsDatabaseAdapter({ blobStore, wasmBinary });
     await demoDb.open(DEMO_DB_NAME);
-    expect(await runDatabaseMigrations(demoDb)).toBe(1);
+    expect(await runDatabaseMigrations(demoDb)).toBe(2);
     const leaked = await demoDb.query<{ value: string }>(
       'SELECT value FROM app_settings WHERE key = ?',
       ['web_smoke_key'],

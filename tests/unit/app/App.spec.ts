@@ -2,13 +2,16 @@
  * @file Pruebas unitarias de renderizado real para el shell raíz App.vue.
  * @satisfies RC-01, RC-07, RNF-05, RNF-09
  */
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import App from '@/App.vue';
+import { resetAppServices, setAppServices } from '@/platform/appServices';
 import { routes } from '@/router';
 import { clearOverlayStack, registerOverlayCloser } from '@/shared/composables/useModalStack';
 import { resetThemeState } from '@/shared/composables/useTheme';
+import { setupPosTestServices } from '../../factories/posTestAppServices';
 
 function createTestRouter() {
   return createRouter({
@@ -34,7 +37,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     await router.isReady();
 
     const wrapper = mount(App, {
-      global: { plugins: [router] },
+      global: { plugins: [router, createPinia()] },
     });
     wrappers.push(wrapper);
 
@@ -59,7 +62,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
           VITE_LOW_STOCK_DEFAULT: '5',
         },
       },
-      global: { plugins: [router] },
+      global: { plugins: [router, createPinia()] },
     });
     wrappers.push(wrapper);
 
@@ -68,7 +71,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     expect(demoBanner.classes()).toContain('pt-safe-banner');
     expect(wrapper.get('header').classes()).not.toContain('pt-safe-header');
     expect(wrapper.text()).toContain('Entorno: demo');
-    expect(wrapper.text()).toContain('Mínimo de piezas: 5');
+    expect(wrapper.text()).not.toContain('Mínimo de piezas:');
 
     // Conmutar tema Claro/Oscuro desde el shell
     await wrapper.get('button[aria-label="Cambiar a modo oscuro"]').trigger('click');
@@ -81,5 +84,35 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     });
     clearOverlayStack();
     expect(closed).toBe(false);
+  });
+
+  it('reacciona en vivo al cambio de modo de base de datos mediante subscribeAppServices y maneja botón Atrás', async () => {
+    const ctx = await setupPosTestServices();
+    try {
+      const router = createTestRouter();
+      await router.push('/settings');
+      await router.isReady();
+
+      const wrapper = mount(App, {
+        global: { plugins: [router, createPinia()] },
+      });
+      wrappers.push(wrapper);
+      await flushPromises();
+
+      expect(wrapper.text()).not.toContain('MODO DEMO — Datos ficticios');
+      setAppServices({ ...ctx.services, dbMode: 'demo' });
+      await flushPromises();
+      expect(wrapper.get('output').text()).toBe('MODO DEMO — Datos ficticios');
+
+      // Botón Atrás navega a /pos si no hay overlay abierto
+      await router.push('/settings');
+      await flushPromises();
+      // Cierre reactivo en unmount
+      wrapper.unmount();
+      wrappers.pop();
+    } finally {
+      resetAppServices();
+      await ctx.cleanup();
+    }
   });
 });

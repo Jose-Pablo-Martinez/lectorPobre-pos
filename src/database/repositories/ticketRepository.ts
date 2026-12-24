@@ -9,7 +9,12 @@ import type { ConfirmTicketInput, Ticket, TicketDetail, TicketStatus } from '@/c
 import type { IClock, IDatabaseAdapter } from '@/core/ports';
 import { assertPositiveInt } from '@/core/services/money';
 import { validateDraftReservation } from '@/core/services/stockRules';
-import { FOLIO_SETTING_KEYS, generateEntityId, nextMonotonicFolio } from './sequenceHelper';
+import {
+  FOLIO_SETTING_KEYS,
+  generateEntityId,
+  nextMonotonicFolio,
+  nextSessionTicketNumber,
+} from './sequenceHelper';
 import { executeTicketCancellation } from './ticketCancellation';
 import {
   executeTicketConfirmation,
@@ -93,14 +98,16 @@ export function createTicketRepository(db: IDatabaseAdapter, clock: IClock) {
         );
       }
       const folio = await nextMonotonicFolio(tx, FOLIO_SETTING_KEYS.ticket, 'LP', nowIso);
+      const sessionNumber = await nextSessionTicketNumber(tx, nowIso);
       await tx.execute(
         `INSERT INTO tickets (
-          id, folio, session_id, customer_label, status, notes, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, 'draft', ?, ?, ?)`,
+          id, folio, session_id, session_number, customer_label, status, notes, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, 'draft', ?, ?, ?)`,
         [
           ticketId,
           folio,
           input.sessionId,
+          sessionNumber,
           input.customerLabel ?? null,
           input.notes ?? null,
           nowIso,
@@ -202,6 +209,13 @@ export function createTicketRepository(db: IDatabaseAdapter, clock: IClock) {
     return detail!;
   }
 
+  async function discardDraftTicket(ticketId: string): Promise<void> {
+    await db.runTransaction(async (tx) => {
+      await requireDraftTicketRow(tx, ticketId);
+      await tx.execute("DELETE FROM tickets WHERE id = ? AND status = 'draft'", [ticketId]);
+    });
+  }
+
   async function confirmTicket(input: ConfirmTicketInput): Promise<TicketDetail> {
     const nowIso = clock.nowIso();
     await db.runTransaction((tx) => executeTicketConfirmation(tx, input, nowIso));
@@ -223,6 +237,7 @@ export function createTicketRepository(db: IDatabaseAdapter, clock: IClock) {
     upsertTicketItem,
     removeTicketItem,
     clearDraftTicket,
+    discardDraftTicket,
     ...discountOps,
     confirmTicket,
     cancelConfirmedTicket,

@@ -15,6 +15,9 @@ export const FOLIO_SETTING_KEYS = {
   settlement: 'last_settlement_seq',
 } as const;
 
+/** Clave en `app_settings` para el consecutivo visible de tickets por sesión activa. */
+export const SESSION_TICKET_SEQ_KEY = 'current_session_ticket_seq';
+
 export type FolioSettingKey = (typeof FOLIO_SETTING_KEYS)[keyof typeof FOLIO_SETTING_KEYS];
 export type FolioPrefix = 'LP' | 'ENT' | 'REM' | 'LIQ';
 
@@ -129,4 +132,54 @@ export async function nextMonotonicFolio(
   const datePart = nowIso.slice(0, ISO_DATE_PREFIX_LENGTH).replaceAll('-', '');
   const paddedSeq = seqValue.padStart(FOLIO_PAD_LENGTH, '0');
   return `${prefix}-${datePart}-${paddedSeq}`;
+}
+
+/**
+ * Incrementa atómicamente el consecutivo visible de tickets dentro de la sesión activa
+ * (`Ticket #1`, `Ticket #2`, ...), independiente del folio contable global `LP-YYYYMMDD-XXXX`.
+ *
+ * @param tx - Transacción SQLite activa.
+ * @param nowIso - Fecha/hora UTC proveniente de `IClock`.
+ * @returns Número consecutivo positivo asignado dentro de la jornada actual.
+ * @satisfies RF-08, RF-18
+ */
+export async function nextSessionTicketNumber(
+  tx: IDatabaseTransaction,
+  nowIso: string,
+): Promise<number> {
+  await tx.execute(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES (?, '1', ?)
+     ON CONFLICT(key) DO UPDATE SET
+       value = CAST(CAST(value AS INTEGER) + 1 AS TEXT),
+       updated_at = excluded.updated_at`,
+    [SESSION_TICKET_SEQ_KEY, nowIso],
+  );
+  const rows = await tx.query<{ readonly value: string }>(
+    'SELECT value FROM app_settings WHERE key = ?',
+    [SESSION_TICKET_SEQ_KEY],
+  );
+  return Number(rows[0]!.value);
+}
+
+/**
+ * Reinicia a `0` el contador visible de tickets por sesión al cerrar la jornada y abrir la
+ * siguiente, para que la nueva sesión arranque en `Ticket #1` sin reutilizar folios globales.
+ *
+ * @param tx - Transacción SQLite activa.
+ * @param nowIso - Fecha/hora UTC proveniente de `IClock`.
+ * @satisfies RF-08, RF-18
+ */
+export async function resetSessionTicketNumber(
+  tx: IDatabaseTransaction,
+  nowIso: string,
+): Promise<void> {
+  await tx.execute(
+    `INSERT INTO app_settings (key, value, updated_at)
+     VALUES (?, '0', ?)
+     ON CONFLICT(key) DO UPDATE SET
+       value = '0',
+       updated_at = excluded.updated_at`,
+    [SESSION_TICKET_SEQ_KEY, nowIso],
+  );
 }

@@ -5,10 +5,18 @@
  * @satisfies RF-02, RNF-05, RNF-06, RNF-07
  */
 import { AppError } from '@/core/domain';
-import type { InventoryMovement, StockAdjustInput } from '@/core/domain';
+import type { InventoryMovement, MovementType, StockAdjustInput } from '@/core/domain';
 import type { IClock, IDatabaseAdapter } from '@/core/ports';
 import { type InventoryMovementDbRow, mapInventoryMovementRow } from './catalogRowMappers';
 import { appendInventoryMovement, assertStockWithinMax } from './sequenceHelper';
+
+/** Filtros y paginación parametrizados para consultar el Kardex de una variante. */
+export interface ListMovementsOptions {
+  readonly limit?: number;
+  readonly offset?: number;
+  readonly movementTypes?: readonly MovementType[];
+  readonly fromIso?: string;
+}
 
 function validateStockAdjustInput(input: StockAdjustInput): string {
   const cleanReason = input.reason.trim();
@@ -87,12 +95,31 @@ export function createInventoryRepository(db: IDatabaseAdapter, clock: IClock) {
 
   async function listMovementsByVariant(
     variantId: string,
-    limit = 100,
+    optionsOrLimit: number | ListMovementsOptions = 100,
   ): Promise<readonly InventoryMovement[]> {
-    const rows = await db.query<InventoryMovementDbRow>(
-      'SELECT * FROM inventory_movements WHERE variant_id = ? ORDER BY created_at DESC LIMIT ?',
-      [variantId, limit],
-    );
+    const opts: ListMovementsOptions =
+      typeof optionsOrLimit === 'number' ? { limit: optionsOrLimit } : optionsOrLimit;
+    const limit = opts.limit ?? 100;
+    const offset = opts.offset ?? 0;
+
+    const clauses: string[] = ['variant_id = ?'];
+    const params: unknown[] = [variantId];
+
+    if (opts.movementTypes && opts.movementTypes.length > 0) {
+      const placeholders = opts.movementTypes.map(() => '?').join(', ');
+      clauses.push(`movement_type IN (${placeholders})`);
+      params.push(...opts.movementTypes);
+    }
+
+    const fromIso = opts.fromIso?.trim() ?? '';
+    if (fromIso.length > 0) {
+      clauses.push('created_at >= ?');
+      params.push(fromIso);
+    }
+
+    params.push(limit, offset);
+    const sql = `SELECT * FROM inventory_movements WHERE ${clauses.join(' AND ')} ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?`;
+    const rows = await db.query<InventoryMovementDbRow>(sql, params);
     return rows.map(mapInventoryMovementRow);
   }
 

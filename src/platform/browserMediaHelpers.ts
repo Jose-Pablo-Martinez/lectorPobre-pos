@@ -79,7 +79,11 @@ export function pickBrowserFile(accept: string): Promise<SelectedBrowserFile | n
  */
 export async function fetchBinaryBytes(url: string): Promise<Uint8Array | null> {
   try {
-    const response = await fetch(url);
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') {
+      return null;
+    }
+    const response = await fetch(parsed.href);
     if (!response.ok) {
       return null;
     }
@@ -90,34 +94,57 @@ export async function fetchBinaryBytes(url: string): Promise<Uint8Array | null> 
 }
 
 /**
- * Redimensiona una imagen en memoria a JPEG `<= maxDimensionPx` (calidad `0.82`) usando
- * `createImageBitmap` + `<canvas>`. Si el runtime no dispone de esas APIs, conserva los bytes.
+ * Redimensiona una imagen en memoria encajándola en `maxDimensionPx` usando `createImageBitmap`
+ * + `<canvas>`. Permite salida PNG sin compresión agresiva para códigos QR (`RF-36`).
+ *
+ * @param bytes - Bytes originales de la imagen.
+ * @param maxDimensionPx - Dimensión máxima permitida (`240` px por defecto).
+ * @param format - Formato de codificación (`'jpeg'` o `'png'`).
+ * @returns Bytes redimensionados o los bytes originales como respaldo seguro.
+ * @satisfies RF-36, RNF-03
+ */
+export async function resizeImageBytes(
+  bytes: Uint8Array,
+  maxDimensionPx: number = MAX_THUMBNAIL_DIMENSION_PX,
+  format: 'jpeg' | 'png' = 'jpeg',
+): Promise<Uint8Array> {
+  if (typeof globalThis.createImageBitmap !== 'function' || globalThis.document === undefined) {
+    return bytes;
+  }
+  try {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const bitmap = await createImageBitmap(new Blob([copy.buffer]));
+    const { width, height } = computeScaledDimensions(bitmap.width, bitmap.height, maxDimensionPx);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      bitmap.close();
+      return bytes;
+    }
+    context.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+    const dataUrl =
+      format === 'png' ? canvas.toDataURL('image/png') : canvas.toDataURL('image/jpeg', 0.82);
+    return base64ToUint8Array(dataUrl);
+  } catch {
+    return bytes;
+  }
+}
+
+/**
+ * Redimensiona una imagen en memoria a JPEG `<= maxDimensionPx` (calidad `0.82`).
  *
  * @param bytes - Bytes originales de la imagen.
  * @param maxDimensionPx - Dimensión máxima permitida (`240` px por defecto).
  * @returns Bytes JPEG redimensionados o los bytes originales como respaldo seguro.
  * @satisfies RNF-03
  */
-export async function resizeImageBytesToJpeg(
+export function resizeImageBytesToJpeg(
   bytes: Uint8Array,
   maxDimensionPx: number = MAX_THUMBNAIL_DIMENSION_PX,
 ): Promise<Uint8Array> {
-  if (typeof globalThis.createImageBitmap !== 'function' || globalThis.document === undefined) {
-    return bytes;
-  }
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const bitmap = await createImageBitmap(new Blob([copy.buffer]));
-  const { width, height } = computeScaledDimensions(bitmap.width, bitmap.height, maxDimensionPx);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext('2d');
-  if (!context) {
-    bitmap.close();
-    return bytes;
-  }
-  context.drawImage(bitmap, 0, 0, width, height);
-  bitmap.close();
-  return base64ToUint8Array(canvas.toDataURL('image/jpeg', 0.82));
+  return resizeImageBytes(bytes, maxDimensionPx, 'jpeg');
 }
