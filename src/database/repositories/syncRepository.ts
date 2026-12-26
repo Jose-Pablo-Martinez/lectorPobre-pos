@@ -288,23 +288,18 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     }));
   }
 
-  async function recordExportSyncLog(input: {
-    readonly fileName: string;
-    readonly exportedRowsCount: number;
-    readonly fileSha256?: string | null;
-  }): Promise<SyncLogRecord> {
+  async function insertStandaloneSyncLog(
+    entry: Omit<
+      Parameters<typeof insertSyncLogInTx>[1],
+      'id' | 'createdAt' | 'rowsSkipped' | 'rowsFailed' | 'status'
+    >,
+  ): Promise<SyncLogRecord> {
     const syncLogId = generateEntityId();
     const nowIso = clock.nowIso();
     await db.runTransaction((tx) =>
       insertSyncLogInTx(tx, {
         id: syncLogId,
-        direction: 'export',
-        mode: 'set',
-        fileName: input.fileName,
-        fileSha256: input.fileSha256 ?? null,
-        rowsTotal: input.exportedRowsCount,
-        rowsCreated: 0,
-        rowsUpdated: input.exportedRowsCount,
+        ...entry,
         rowsSkipped: 0,
         rowsFailed: 0,
         status: 'success',
@@ -312,6 +307,39 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
       }),
     );
     return getSyncLogById(syncLogId);
+  }
+
+  function recordExportSyncLog(input: {
+    readonly fileName: string;
+    readonly exportedRowsCount: number;
+    readonly fileSha256?: string | null;
+  }): Promise<SyncLogRecord> {
+    return insertStandaloneSyncLog({
+      direction: 'export',
+      mode: 'set',
+      fileName: input.fileName,
+      fileSha256: input.fileSha256 ?? null,
+      rowsTotal: input.exportedRowsCount,
+      rowsCreated: 0,
+      rowsUpdated: input.exportedRowsCount,
+    });
+  }
+
+  function recordDemoImportSyncLog(input: {
+    readonly fileName: string;
+    readonly rowsTotal: number;
+    readonly rowsCreated: number;
+    readonly rowsUpdated: number;
+  }): Promise<SyncLogRecord> {
+    return insertStandaloneSyncLog({
+      direction: 'import',
+      mode: 'set',
+      fileName: input.fileName,
+      fileSha256: null,
+      rowsTotal: input.rowsTotal,
+      rowsCreated: input.rowsCreated,
+      rowsUpdated: input.rowsUpdated,
+    });
   }
 
   async function listSyncLogs(limit = 50): Promise<readonly SyncLogRecord[]> {
@@ -328,6 +356,7 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     applyCsvDeltaPlan,
     findWebExportableVariants,
     recordExportSyncLog,
+    recordDemoImportSyncLog,
     listSyncLogs,
     listPendingThumbnailTargets: (): Promise<readonly PendingThumbnailTarget[]> =>
       listPendingThumbnailTargets(db),

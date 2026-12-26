@@ -7,6 +7,11 @@
  */
 import type { AppRepositories } from '@/platform/appServices';
 import { seedDemoPartners } from './demoPartnerSeed';
+import { type DemoSessionSeedSummary, seedDemoSessions } from './demoSessionSeed';
+import { DEMO_PRODUCT_THUMBNAILS } from './seeds/demoThumbnails';
+
+/** Perfil de datos de demostración (`base` preserva E2E `ST-01..ST-09`; `portfolio` puebla los 7 módulos). */
+export type DemoSeedProfile = 'base' | 'portfolio';
 
 /** Resumen numérico retornado al completar o omitir la siembra de demostración. */
 export interface DemoSeedSummary {
@@ -17,12 +22,16 @@ export interface DemoSeedSummary {
   readonly partnersCount: number;
   readonly inventoryNotesCount: number;
   readonly settlementsCount: number;
+  readonly sessionsCount?: number;
+  readonly syncLogsCount?: number;
 }
 
 /** Opciones de ejecución de `seedDemoDatabase`. */
 export interface DemoSeedOptions {
   /** Si es `true`, omite la guarda de catálogo existente (útil solo en BD nueva o test). */
   readonly force?: boolean;
+  /** Perfil de datos (`'base'` por defecto para preservar compatibilidad E2E). */
+  readonly profile?: DemoSeedProfile;
 }
 
 /** Imagen SVG ficticia de código QR para previsualizar el recuadro blanco en Modo Demo. */
@@ -46,9 +55,19 @@ const DEMO_TRANSFER_QR_DATA_URI =
 type DemoSeedRepos = Pick<
   AppRepositories,
   'products' | 'promotions' | 'settings' | 'partners' | 'inventoryNotes'
->;
+> &
+  Partial<Pick<AppRepositories, 'sessions' | 'tickets' | 'sync'>>;
 
-async function seedCatalog(repos: DemoSeedRepos) {
+function webScopeFields(
+  isPortfolio: boolean,
+  sanityId: string,
+  slug: string,
+): { readonly productScope?: 'web_sync'; readonly sanityId?: string; readonly slug?: string } {
+  return isPortfolio ? { productScope: 'web_sync', sanityId, slug } : {};
+}
+
+async function seedCatalog(repos: DemoSeedRepos, profile: DemoSeedProfile) {
+  const isPortfolio = profile === 'portfolio';
   const stickers = await repos.products.createCategory({
     name: 'Stickers',
     slug: 'stickers',
@@ -106,6 +125,7 @@ async function seedCatalog(repos: DemoSeedRepos) {
       priceCents: 2500,
       costCents: 600,
       sku: 'STK-PERI-01',
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.stickerPeriquito,
     },
     {
       name: 'Sticker Gato Café',
@@ -116,6 +136,8 @@ async function seedCatalog(repos: DemoSeedRepos) {
       priceCents: 2500,
       costCents: 600,
       sku: 'STK-GATO-02',
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.stickerGato,
+      ...webScopeFields(isPortfolio, 'demo-san-01', 'sticker-gato-cafe'),
     },
     {
       name: 'Sticker Ajolote Nocturno',
@@ -125,16 +147,21 @@ async function seedCatalog(repos: DemoSeedRepos) {
       priceCents: 3000,
       costCents: 750,
       sku: 'STK-AJOL-03',
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.stickerAjolote,
+      ...webScopeFields(isPortfolio, 'demo-san-02', 'sticker-ajolote-nocturno'),
     },
     {
       name: 'Llavero Dragón Acrílico',
       categoryId: keychains.id,
       subcategoryIds: [acrylicSub.id],
       keywords: ['dragon', 'acrilico', 'llavero'],
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.llaveroDragon,
+      ...webScopeFields(isPortfolio, 'demo-san-03', 'llavero-dragon-acrilico'),
       variants: [
         {
           label: 'Azul Maya',
           isDefault: true,
+          sanityVariantKey: isPortfolio ? 'azul-maya' : null,
           sku: 'LLA-DRG-AZ',
           stock: 6,
           priceCents: 9500,
@@ -145,6 +172,7 @@ async function seedCatalog(repos: DemoSeedRepos) {
         {
           label: 'Rosa Mexicano',
           isDefault: false,
+          sanityVariantKey: isPortfolio ? 'rosa-mexicano' : null,
           sku: 'LLA-DRG-RS',
           stock: 4,
           priceCents: 11000,
@@ -163,16 +191,20 @@ async function seedCatalog(repos: DemoSeedRepos) {
       priceCents: 8500,
       costCents: 2800,
       sku: 'LLA-FAN-01',
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.llaveroFantasma,
     },
     {
       name: 'Pin Zorro Astral',
       categoryId: pins.id,
       subcategoryIds: [enamelSub.id],
       keywords: ['zorro', 'pin', 'esmalte'],
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.pinZorro,
+      ...webScopeFields(isPortfolio, 'demo-san-04', 'pin-zorro-astral'),
       variants: [
         {
           label: 'Dorado',
           isDefault: true,
+          sanityVariantKey: isPortfolio ? 'dorado' : null,
           sku: 'PIN-ZOR-DR',
           stock: 5,
           priceCents: 14000,
@@ -183,6 +215,7 @@ async function seedCatalog(repos: DemoSeedRepos) {
         {
           label: 'Níquel',
           isDefault: false,
+          sanityVariantKey: isPortfolio ? 'niquel' : null,
           sku: 'PIN-ZOR-NQ',
           stock: 3,
           priceCents: 13000,
@@ -201,16 +234,20 @@ async function seedCatalog(repos: DemoSeedRepos) {
       priceCents: 12000,
       costCents: 4100,
       sku: 'PIN-LUN-01',
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.pinLuna,
     },
     {
       name: 'Print Jardín Nocturno',
       categoryId: prints.id,
       subcategoryIds: [artPrintsSub.id],
       keywords: ['print', 'postal', 'jardin'],
+      localImagePath: DEMO_PRODUCT_THUMBNAILS.printJardin,
+      ...webScopeFields(isPortfolio, 'demo-san-05', 'print-jardin-nocturno'),
       variants: [
         {
           label: 'A6 Postal',
           isDefault: true,
+          sanityVariantKey: isPortfolio ? 'a6-postal' : null,
           sku: 'PRT-JAR-A6',
           stock: 9,
           priceCents: 6000,
@@ -221,6 +258,7 @@ async function seedCatalog(repos: DemoSeedRepos) {
         {
           label: 'A5 Arte',
           isDefault: false,
+          sanityVariantKey: isPortfolio ? 'a5-arte' : null,
           sku: 'PRT-JAR-A5',
           stock: 4,
           priceCents: 11000,
@@ -240,12 +278,46 @@ async function seedCatalog(repos: DemoSeedRepos) {
   return { stickers, keychains, pins, products };
 }
 
+async function maybeSeedPortfolioSessions(
+  repos: DemoSeedRepos,
+  profile: DemoSeedProfile,
+  products: Awaited<ReturnType<typeof repos.products.listProductsWithVariants>>,
+) {
+  if (profile !== 'portfolio' || !repos.sessions || !repos.tickets || !repos.sync) {
+    return null;
+  }
+  return seedDemoSessions(
+    {
+      sessions: repos.sessions,
+      tickets: repos.tickets,
+      promotions: repos.promotions,
+      sync: repos.sync,
+    },
+    products,
+  );
+}
+
+function withSessionStats(
+  base: DemoSeedSummary,
+  sessionStats: DemoSessionSeedSummary | null,
+): DemoSeedSummary {
+  if (!sessionStats) {
+    return base;
+  }
+  return {
+    ...base,
+    sessionsCount: sessionStats.sessionsCount,
+    syncLogsCount: sessionStats.syncLogsCount,
+  };
+}
+
 /**
  * Siembra un catálogo ficticio realista, 3 promociones locales y datos ficticios de
- * transferencia cuando la base de datos aún no tiene productos.
+ * transferencia cuando la base de datos aún no tiene productos. Con `profile: 'portfolio'`
+ * agrega además productos `web_sync`, sesiones, cortes, borrador abierto y `sync_logs`.
  *
- * @param repos - Repositorios reales de productos, promociones y configuración.
- * @param options - Opciones para omitir la comprobación de idempotencia.
+ * @param repos - Repositorios reales de la aplicación.
+ * @param options - Opciones de idempotencia y perfil (`'base'` o `'portfolio'`).
  * @returns Resumen con los totales creados o `seeded: false` si ya existían datos.
  * @satisfies RF-01, RF-02, RF-32, RF-36, RC-07
  */
@@ -253,31 +325,42 @@ export async function seedDemoDatabase(
   repos: DemoSeedRepos,
   options: DemoSeedOptions = {},
 ): Promise<DemoSeedSummary> {
+  const profile: DemoSeedProfile = options.profile ?? 'base';
   const existing = await repos.products.listProductsWithVariants(true);
   const existingPartners = await repos.partners.listPartners(true);
   if (existing.length > 0 && existingPartners.length > 0 && !options.force) {
-    return {
-      seeded: false,
-      categoriesCount: 0,
-      productsCount: existing.length,
-      promotionsCount: 0,
-      partnersCount: existingPartners.length,
-      inventoryNotesCount: 0,
-      settlementsCount: 0,
-    };
+    const sessionStats = await maybeSeedPortfolioSessions(repos, profile, existing);
+    const hasNewSessionData =
+      sessionStats !== null && (sessionStats.sessionsCount > 0 || sessionStats.syncLogsCount > 0);
+    return withSessionStats(
+      {
+        seeded: hasNewSessionData,
+        categoriesCount: 0,
+        productsCount: existing.length,
+        promotionsCount: 0,
+        partnersCount: existingPartners.length,
+        inventoryNotesCount: 0,
+        settlementsCount: 0,
+      },
+      sessionStats,
+    );
   }
   if (existing.length > 0 && existingPartners.length === 0 && !options.force) {
     const partnerStats = await seedDemoPartners(repos, existing);
-    return {
-      seeded: true,
-      categoriesCount: 0,
-      productsCount: existing.length,
-      promotionsCount: 0,
-      ...partnerStats,
-    };
+    const sessionStats = await maybeSeedPortfolioSessions(repos, profile, existing);
+    return withSessionStats(
+      {
+        seeded: true,
+        categoriesCount: 0,
+        productsCount: existing.length,
+        promotionsCount: 0,
+        ...partnerStats,
+      },
+      sessionStats,
+    );
   }
 
-  const { stickers, keychains, pins, products } = await seedCatalog(repos);
+  const { stickers, keychains, pins, products } = await seedCatalog(repos, profile);
 
   await repos.promotions.createPromotion({
     name: '3 Stickers por $60',
@@ -330,12 +413,16 @@ export async function seedDemoDatabase(
   });
 
   const partnerStats = await seedDemoPartners(repos, products);
+  const sessionStats = await maybeSeedPortfolioSessions(repos, profile, products);
 
-  return {
-    seeded: true,
-    categoriesCount: 4,
-    productsCount: products.length,
-    promotionsCount: 3,
-    ...partnerStats,
-  };
+  return withSessionStats(
+    {
+      seeded: true,
+      categoriesCount: 4,
+      productsCount: products.length,
+      promotionsCount: 3,
+      ...partnerStats,
+    },
+    sessionStats,
+  );
 }
