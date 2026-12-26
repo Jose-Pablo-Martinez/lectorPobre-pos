@@ -30,6 +30,7 @@ import VisualCatalogPicker from '@/shared/components/VisualCatalogPicker.vue';
 import { usePagination } from '@/shared/composables/usePagination';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import {
   PARTNER_PAYMENT_METHOD_OPTIONS,
@@ -112,6 +113,12 @@ const sheetTitle = computed(() => {
   }
   return isWholesaleMode.value ? 'Confirmar compra' : 'Enviar en consignación';
 });
+
+function isLinePriceInvalid(line: DispatchDraftLine): boolean {
+  return isWholesaleMode.value && !parseOptionalWholesalePriceCents(line.priceOverrideRaw).ok;
+}
+
+const hasInvalidWholesalePrice = computed(() => lines.value.some(isLinePriceInvalid));
 
 const wholesalePreview = computed(() => {
   if (!isWholesaleMode.value || lines.value.length === 0) {
@@ -350,9 +357,23 @@ async function handleShare(): Promise<void> {
                   v-model="line.priceOverrideRaw"
                   type="text"
                   inputmode="decimal"
+                  :maxlength="MXN_INPUT_MAX_LENGTH"
                   :placeholder="(line.unitPriceCents / 100).toFixed(2)"
-                  class="min-h-touch w-full rounded-lg border border-border-subtle/70 bg-surface-input px-3 text-sm tabular-nums text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+                  :aria-invalid="isLinePriceInvalid(line) ? 'true' : undefined"
+                  class="min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm tabular-nums text-ink placeholder:text-ink-muted focus:outline-none"
+                  :class="
+                    isLinePriceInvalid(line)
+                      ? 'border-2 border-status-danger focus:border-status-danger'
+                      : 'border border-border-subtle/70 focus:border-brand-primary'
+                  "
                 />
+                <p
+                  v-if="isLinePriceInvalid(line)"
+                  role="alert"
+                  class="text-[11px] font-medium text-status-danger"
+                >
+                  {{ UI_VALIDATION_MESSAGES.invalidAmount('precio') }}
+                </p>
               </div>
 
               <div class="flex flex-wrap items-center justify-between gap-2.5">
@@ -380,8 +401,15 @@ async function handleShare(): Promise<void> {
             @update:current-page="linesPager.currentPage.value = $event"
           />
 
+          <p
+            v-if="isWholesaleMode && hasInvalidWholesalePrice"
+            role="alert"
+            class="rounded-xl border border-status-danger/45 bg-status-danger/10 px-3 py-2 text-xs font-medium text-status-danger"
+          >
+            Revisar los precios de mayoreo marcados para calcular el total estimado.
+          </p>
           <div
-            v-if="isWholesaleMode && wholesalePreview"
+            v-else-if="isWholesaleMode && wholesalePreview"
             class="flex items-center justify-between rounded-xl border border-brand-primary/35 bg-brand-primary/10 px-3 py-2 text-xs font-bold"
           >
             <span class="text-ink">Total estimado</span>

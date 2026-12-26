@@ -6,6 +6,7 @@
  */
 import { AppError } from '../domain';
 import type { Product, ProductVariant, StockStatus } from '../domain';
+import { areRemoteImageUrlsEquivalent } from './imageUrl';
 import { assertNonNegativeInt, assertPositiveInt } from './money';
 
 /** Umbral global predeterminado para considerar stock bajo (`RF-05` / `app_settings`). */
@@ -162,5 +163,9 @@ export function shouldReuseParentImage(
     return true;
   }
   const trimmedParent = parentRemoteUrl?.trim() ?? '';
-  return trimmedParent.length > 0 && trimmedParent === trimmedVariant;
+  return (
+    trimmedParent.length > 0 &&
+    (trimmedParent === trimmedVariant ||
+      areRemoteImageUrlsEquivalent(trimmedParent, trimmedVariant))
+  );
 }

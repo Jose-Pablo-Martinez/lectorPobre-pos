@@ -7,6 +7,7 @@
  */
 import { Plus, Trash2 } from '@lucide/vue';
 import { ref } from 'vue';
+import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
@@ -103,36 +104,48 @@ function confirmRemoveAttribute(attrIndex: number): void {
 
     <div class="flex flex-col gap-2 rounded-lg border border-dashed border-border-subtle/70 bg-surface-elevated/50 p-2.5">
       <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <input
-          v-model="draftName"
-          type="text"
-          :maxlength="ATTR_NAME_MAX_LENGTH"
-          placeholder="Nombre (ej. Color)"
-          aria-label="Nombre del nuevo atributo"
-          :aria-invalid="draftError ? 'true' : undefined"
-          :class="[
-            BASE_INPUT_CLASS,
-            draftError
-              ? 'border-2 border-status-danger focus:border-status-danger'
-              : 'border border-border-subtle/70 focus:border-brand-primary',
-          ]"
-          @input="draftError = null"
-        />
-        <input
-          v-model="draftValue"
-          type="text"
-          :maxlength="ATTR_VALUE_MAX_LENGTH"
-          placeholder="Valor (ej. Tornasol)"
-          aria-label="Valor del nuevo atributo"
-          :aria-invalid="draftError ? 'true' : undefined"
-          :class="[
-            BASE_INPUT_CLASS,
-            draftError
-              ? 'border-2 border-status-danger focus:border-status-danger'
-              : 'border border-border-subtle/70 focus:border-brand-primary',
-          ]"
-          @input="draftError = null"
-        />
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-ink">Nombre</span>
+            <CharCounter :current="draftName.length" :max="ATTR_NAME_MAX_LENGTH" />
+          </div>
+          <input
+            v-model="draftName"
+            type="text"
+            :maxlength="ATTR_NAME_MAX_LENGTH"
+            placeholder="Ej. Color"
+            aria-label="Nombre del nuevo atributo"
+            :aria-invalid="draftError ? 'true' : undefined"
+            :class="[
+              BASE_INPUT_CLASS,
+              draftError
+                ? 'border-2 border-status-danger focus:border-status-danger'
+                : 'border border-border-subtle/70 focus:border-brand-primary',
+            ]"
+            @input="draftError = null"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-ink">Valor</span>
+            <CharCounter :current="draftValue.length" :max="ATTR_VALUE_MAX_LENGTH" />
+          </div>
+          <input
+            v-model="draftValue"
+            type="text"
+            :maxlength="ATTR_VALUE_MAX_LENGTH"
+            placeholder="Ej. Tornasol"
+            aria-label="Valor del nuevo atributo"
+            :aria-invalid="draftError ? 'true' : undefined"
+            :class="[
+              BASE_INPUT_CLASS,
+              draftError
+                ? 'border-2 border-status-danger focus:border-status-danger'
+                : 'border border-border-subtle/70 focus:border-brand-primary',
+            ]"
+            @input="draftError = null"
+          />
+        </div>
       </div>
       <p v-if="draftError" role="alert" class="text-xs font-medium text-status-danger">
         {{ draftError }}

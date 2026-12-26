@@ -168,9 +168,14 @@ function confirmRemoveQr(): void {
           :maxlength="TRANSFER_BANK_MAX_LENGTH"
           placeholder="Ej. BBVA"
           :data-unsaved-field="isUnsavedField('bankName') ? 'true' : undefined"
+          :aria-invalid="invalidFields.has('bankName') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('bankName')]"
+          @input="clearError"
         />
-        <p v-if="isUnsavedField('bankName')" class="text-xs font-semibold text-status-warn">
+        <p v-if="fieldErrors.bankName" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.bankName }}
+        </p>
+        <p v-else-if="isUnsavedField('bankName')" class="text-xs font-semibold text-status-warn">
           Cambio sin guardar
         </p>
       </div>
@@ -188,9 +193,18 @@ function confirmRemoveQr(): void {
           :maxlength="TRANSFER_BENEFICIARY_MAX_LENGTH"
           placeholder="Ej. Lector Pobre Estudio"
           :data-unsaved-field="isUnsavedField('beneficiary') ? 'true' : undefined"
+          :aria-invalid="invalidFields.has('beneficiary') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('beneficiary')]"
+          @input="clearError"
         />
-        <p v-if="isUnsavedField('beneficiary')" class="text-xs font-semibold text-status-warn">
+        <p
+          v-if="fieldErrors.beneficiary"
+          role="alert"
+          class="text-xs font-medium text-status-danger"
+        >
+          {{ fieldErrors.beneficiary }}
+        </p>
+        <p v-else-if="isUnsavedField('beneficiary')" class="text-xs font-semibold text-status-warn">
           Cambio sin guardar
         </p>
       </div>
@@ -274,7 +288,7 @@ function confirmRemoveQr(): void {
     <ConfirmModal
       :open="pendingRemoveQr"
       title="¿Quitar imagen QR?"
-      message="Dejará de mostrarse en la pantalla de cobro por transferencia hasta que selecciones otra imagen."
+      message="Dejará de mostrarse en la pantalla de cobro por transferencia hasta seleccionar otra imagen."
       confirm-label="Quitar imagen"
       cancel-label="Cancelar"
       variant="danger"

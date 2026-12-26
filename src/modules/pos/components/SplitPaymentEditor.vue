@@ -11,6 +11,7 @@ import { PAYMENT_METHOD_CODES, type PaymentMethodCode } from '@/core/domain';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { PAYMENT_METHOD_LABELS } from '../utils/checkoutHelpers';
 
@@ -72,6 +73,7 @@ function handleAmountInput(code: PaymentMethodCode, event: Event): void {
           :value="splitRaw[code]"
           type="text"
           inputmode="decimal"
+          :maxlength="MXN_INPUT_MAX_LENGTH"
           :aria-label="`Monto en ${PAYMENT_METHOD_LABELS[code]}`"
           :aria-invalid="invalidMethods.includes(code) ? 'true' : undefined"
           placeholder="0.00"

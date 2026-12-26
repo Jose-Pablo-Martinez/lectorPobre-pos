@@ -102,7 +102,7 @@ describe('PromotionsAdminView — CRUD táctil de promociones locales', () => {
     await pickTouchSelectOption(wrapper, `#${initialTargetBtn}`, 'Pines');
 
     await wrapper.get('input[placeholder="Ej. 3 stickers por $50"]').setValue('3 Pines por $150');
-    expect(wrapper.get('[data-testid="promo-name-counter"]').text()).toBe('16 / 60');
+    expect(wrapper.get('[data-testid="promo-name-counter"]').text()).toBe('16 / 40');
     await wrapper.get('input[placeholder="3"]').setValue('4');
     await wrapper.get('input[placeholder="50.00"]').setValue('150');
     await wrapper.get('form').trigger('submit');

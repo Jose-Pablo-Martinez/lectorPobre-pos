@@ -12,6 +12,7 @@ import type { ProductVariant, ProductWithVariants, StockAdjustInput } from '@/co
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import { STOCK_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { showToast } from '@/shared/composables/useToast';
 import {
   STOCK_REASON_MAX_LENGTH,
@@ -175,6 +176,7 @@ function fieldBorderClass(key: string): string {
           v-model="quantityRaw"
           type="text"
           inputmode="numeric"
+          :maxlength="STOCK_INPUT_MAX_LENGTH"
           placeholder="1"
           :aria-invalid="invalidFields.has('quantity') ? 'true' : undefined"
           class="min-h-touch w-full rounded-lg bg-surface-input px-3 text-base font-bold tabular-nums text-ink focus:outline-none"

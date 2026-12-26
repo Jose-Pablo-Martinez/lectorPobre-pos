@@ -21,8 +21,17 @@ import {
 } from './syncDeltaExecutor';
 import { type SyncLogDbRow, type SyncLogRecord, mapSyncLogRow } from './syncRowMappers';
 import { executeCsvSetImportInTx } from './syncSetExecutor';
+import {
+  type PendingThumbnailTarget,
+  type ThumbnailEntityScope,
+  clearOrphanThumbnailPath,
+  countPendingThumbnails,
+  listPendingThumbnailTargets,
+  updateEntityLocalImagePath,
+} from './thumbnailSyncOps';
 
 export type { SyncLogRecord } from './syncRowMappers';
+export type { PendingThumbnailTarget, ThumbnailEntityScope } from './thumbnailSyncOps';
 
 interface CatalogVariantQueryRow {
   readonly variant_id: string;
@@ -86,6 +95,7 @@ export interface ApplyCsvSetOptions {
   readonly fileName: string;
   readonly adoptCsvStock?: boolean;
   readonly fileSha256?: string | null;
+  readonly onObsoleteThumbnails?: (paths: readonly string[]) => void;
 }
 
 export interface ApplyCsvDeltaOptions {
@@ -175,6 +185,7 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     }
     const syncLogId = generateEntityId();
     const nowIso = clock.nowIso();
+    let obsoleteThumbnailPaths: readonly string[] = [];
 
     try {
       await db.runTransaction(async (tx) => {
@@ -185,6 +196,7 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
           { adoptCsvStock: options.adoptCsvStock ?? true, syncLogId },
           nowIso,
         );
+        obsoleteThumbnailPaths = stats.obsoleteThumbnailPaths;
         await tx.execute(
           'UPDATE sync_logs SET rows_created = ?, rows_updated = ?, rows_skipped = ? WHERE id = ?',
           [stats.createdVariants, stats.updatedVariants, stats.skippedRows, syncLogId],
@@ -194,6 +206,9 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
       rethrowMappedSqliteError(error);
     }
 
+    if (obsoleteThumbnailPaths.length > 0) {
+      options.onObsoleteThumbnails?.(obsoleteThumbnailPaths);
+    }
     return getSyncLogById(syncLogId);
   }
 
@@ -308,5 +323,17 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     findWebExportableVariants,
     recordExportSyncLog,
     listSyncLogs,
+    listPendingThumbnailTargets: (): Promise<readonly PendingThumbnailTarget[]> =>
+      listPendingThumbnailTargets(db),
+    countPendingThumbnails: (): Promise<number> => countPendingThumbnails(db),
+    updateEntityLocalImagePath: (input: {
+      readonly scope: ThumbnailEntityScope;
+      readonly entityId: string;
+      readonly localPath: string | null;
+    }): Promise<void> => updateEntityLocalImagePath(db, clock, input),
+    clearOrphanThumbnailPath: (target: {
+      readonly scope: ThumbnailEntityScope;
+      readonly entityId: string;
+    }): Promise<void> => clearOrphanThumbnailPath(db, clock, target),
   };
 }

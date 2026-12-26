@@ -189,8 +189,8 @@ describe('ProductFormSheet.vue — Alta, variantes, atributos, categorías y val
       ?.trigger('click');
     expect(wrapper.text()).toContain('Cada atributo debe incluir nombre y valor');
 
-    await wrapper.find('input[placeholder="Nombre (ej. Color)"]').setValue('Acabado');
-    await wrapper.find('input[placeholder="Valor (ej. Tornasol)"]').setValue('Brillante');
+    await wrapper.find('input[placeholder="Ej. Color"]').setValue('Acabado');
+    await wrapper.find('input[placeholder="Ej. Tornasol"]').setValue('Brillante');
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Agregar atributo'))

@@ -8,9 +8,11 @@
  */
 import { Monitor, Moon, Sun } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import type { ThemePreference } from '@/shared/composables/useTheme';
+import { LOW_STOCK_THRESHOLD_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { validateLowStockInput } from '../utils/settingsValidation';
 import SettingsAccordionCard from './SettingsAccordionCard.vue';
@@ -127,9 +129,15 @@ function handleSave(): void {
       class="flex flex-col gap-2 border-t border-border-subtle/35 pt-3"
       @submit.prevent="handleSave"
     >
-      <label :for="inputId" class="text-xs font-semibold text-ink">
-        Umbral global de existencias bajas (piezas)
-      </label>
+      <div class="flex items-center gap-1.5">
+        <label :for="inputId" class="text-xs font-semibold text-ink">
+          Umbral global de existencias bajas (piezas)
+        </label>
+        <HelpTipButton
+          title="Umbral global de existencias bajas"
+          description="Aplica a todas las variantes que no tengan un mínimo personalizado en Inventario."
+        />
+      </div>
       <div class="flex flex-col gap-2 sm:flex-row">
         <input
           :id="inputId"
@@ -137,6 +145,7 @@ function handleSave(): void {
           type="text"
           inputmode="numeric"
           autocomplete="off"
+          :maxlength="LOW_STOCK_THRESHOLD_MAX_LENGTH"
           placeholder="3"
           :data-unsaved-field="showUnsavedThreshold ? 'true' : undefined"
           :aria-invalid="errorText ? 'true' : undefined"

@@ -120,12 +120,27 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
     expect(cached).toContain('thumbnails/llavero-gato.jpg');
     expect(fetchSpy).not.toHaveBeenCalled();
 
+    // Rechaza URLs no-HTTPS antes de tocar filesystem o red
+    expect(
+      await adapter.cacheThumbnail('insegura', 'http://cdn.sanity.io/images/d/p/cat.jpg'),
+    ).toBeNull();
+
+    // Normaliza Sanity CDN a 240 px JPEG y respeta invalidación por clave con hash distinto
     const downloaded = await adapter.cacheThumbnail(
-      'print-zorro',
-      'https://example.invalid/fox.jpg',
+      'parent_1_aaaa1111',
+      'https://cdn.sanity.io/images/demo/prod/fox.png?w=1200',
     );
-    expect(downloaded).toContain('thumbnails/print-zorro.jpg');
-    expect(fetchSpy).toHaveBeenCalledOnce();
+    expect(downloaded).toContain('thumbnails/parent_1_aaaa1111.jpg');
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://cdn.sanity.io/images/demo/prod/fox.png?w=240&h=240&fit=max&fm=jpg&q=82',
+    );
+
+    const refreshed = await adapter.cacheThumbnail(
+      'parent_1_bbbb2222',
+      'https://cdn.sanity.io/images/demo/prod/fox-v2.png?w=1200',
+    );
+    expect(refreshed).toContain('thumbnails/parent_1_bbbb2222.jpg');
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     fetchSpy.mockResolvedValueOnce(null);
     expect(
@@ -140,9 +155,14 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
 
     await adapter.deleteLocalFile('   ');
     await adapter.deleteLocalFile('file:///data/images/old.jpg');
+    await adapter.deleteLocalFile('thumbnails/old_thumb.jpg');
     await adapter.deleteLocalFile('fail://missing');
 
-    expect(deleted).toEqual(['file:///data/images/old.jpg']);
+    expect(deleted).toEqual(['file:///data/images/old.jpg', 'thumbnails/old_thumb.jpg']);
+    expect(filesystem.deleteFile).toHaveBeenCalledWith({
+      path: 'thumbnails/old_thumb.jpg',
+      directory: 'DATA',
+    });
   });
 
   it('convierte URIs file:// y content:// con convertFileSrc sin alterar data/https', () => {

@@ -37,16 +37,26 @@ const emit = defineEmits<{
   'view-kardex': [product: ProductWithVariants, variant: ProductVariant];
 }>();
 
-const primaryImagePath = computed(() => {
+const primaryLocalImagePath = computed(() => {
   if (product.localImagePath) {
     return product.localImagePath;
   }
+  return product.variants.find((variant) => variant.localImagePath)?.localImagePath ?? null;
+});
+
+const primaryRemoteImagePath = computed(() => {
   if (product.remoteImageUrl) {
     return product.remoteImageUrl;
   }
-  const withImage = product.variants.find((variant) => variant.localImagePath || variant.remoteImageUrl);
-  return withImage?.localImagePath ?? withImage?.remoteImageUrl ?? null;
+  return product.variants.find((variant) => variant.remoteImageUrl)?.remoteImageUrl ?? null;
 });
+
+const primaryImagePath = computed(
+  () => primaryLocalImagePath.value ?? primaryRemoteImagePath.value,
+);
+const fallbackImagePath = computed(() =>
+  primaryLocalImagePath.value ? primaryRemoteImagePath.value : null,
+);
 
 const scopeBadgeClass = computed(() =>
   product.productScope === 'web_sync'
@@ -78,7 +88,12 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
       class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between lg:flex-col xl:flex-row"
     >
       <div class="flex min-w-0 flex-1 items-start gap-3">
-        <CachedThumbnail :src="primaryImagePath" :alt="product.name" size="sm" />
+        <CachedThumbnail
+          :src="primaryImagePath"
+          :fallback-src="fallbackImagePath"
+          :alt="product.name"
+          size="sm"
+        />
 
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">

@@ -17,6 +17,7 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { usePagination } from '@/shared/composables/usePagination';
+import { OPERATIONAL_NOTE_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import {
   CSV_ACTION_BADGE_CLASSES,
   CSV_ACTION_LABELS,
@@ -27,7 +28,6 @@ import {
 type PreviewFilter = 'all' | 'changes' | 'errors';
 
 const PREVIEW_PAGE_SIZE = 8;
-const NOTE_MAX_LENGTH = 200;
 
 interface Props {
   readonly selectedFile: PickedTextFile | null;
@@ -113,8 +113,8 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
         />
       </div>
       <p class="text-xs text-ink-muted">
-        Carga productos desde tu catálogo web o ajusta existencias por archivo. Podrás revisar los
-        cambios antes de guardar.
+        Carga productos desde el catálogo web o ajusta existencias por archivo. Los cambios se
+        muestran antes de guardar.
       </p>
     </div>
 
@@ -206,13 +206,13 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       <div v-if="createEntryNote" class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="entryNoteId" class="font-semibold text-ink">Nota opcional de entrada</label>
-          <CharCounter :current="entryNoteNotes.length" :max="NOTE_MAX_LENGTH" />
+          <CharCounter :current="entryNoteNotes.length" :max="OPERATIONAL_NOTE_MAX_LENGTH" />
         </div>
         <input
           :id="entryNoteId"
           :value="entryNoteNotes"
           type="text"
-          :maxlength="NOTE_MAX_LENGTH"
+          :maxlength="OPERATIONAL_NOTE_MAX_LENGTH"
           placeholder="Ej. Reposición quincenal desde CSV"
           class="min-h-touch w-full rounded-lg border border-border-subtle/70 bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
           @input="emit('update:entryNoteNotes', ($event.target as HTMLInputElement).value)"
