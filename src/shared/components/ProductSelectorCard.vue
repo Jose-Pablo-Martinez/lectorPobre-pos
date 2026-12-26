@@ -68,12 +68,17 @@ const isDisabled = computed(
     (!allowOutOfStockSelection && stockStatus.value === 'out_of_stock'),
 );
 
-const thumbnailSrc = computed(
-  () =>
-    product.localImagePath ??
-    product.remoteImageUrl ??
-    activeVariants.value[0]?.localImagePath ??
-    null,
+const localThumbnailSrc = computed(
+  () => product.localImagePath ?? activeVariants.value[0]?.localImagePath ?? null,
+);
+
+const remoteThumbnailSrc = computed(
+  () => product.remoteImageUrl ?? activeVariants.value[0]?.remoteImageUrl ?? null,
+);
+
+const thumbnailSrc = computed(() => localThumbnailSrc.value ?? remoteThumbnailSrc.value);
+const thumbnailFallbackSrc = computed(() =>
+  localThumbnailSrc.value ? remoteThumbnailSrc.value : null,
 );
 
 const cardStateClass = computed(() => {
@@ -110,7 +115,12 @@ function handlePress(): void {
     @click="handlePress"
   >
     <div class="flex w-full items-start gap-3">
-      <CachedThumbnail :src="thumbnailSrc" :alt="product.name" size="sm" />
+      <CachedThumbnail
+        :src="thumbnailSrc"
+        :fallback-src="thumbnailFallbackSrc"
+        :alt="product.name"
+        size="sm"
+      />
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-1.5">
           <p v-if="categoryName" class="truncate text-xs font-medium text-ink-muted">

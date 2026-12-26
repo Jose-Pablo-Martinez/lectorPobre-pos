@@ -56,16 +56,16 @@ const variantOptions = computed(() => {
       const attrsSummary = (variant.attributes ?? [])
         .map((attr) => `${attr.attrName}: ${attr.attrValue}`)
         .join(' · ');
+      const localSrc = resolveVariantImagePath(product, variant);
+      const remoteSrc = variant.remoteImageUrl ?? product.remoteImageUrl;
       return {
         variant,
         available,
         status,
         disabled,
         attrsSummary,
-        imageSrc:
-          resolveVariantImagePath(product, variant) ??
-          variant.remoteImageUrl ??
-          product.remoteImageUrl,
+        imageSrc: localSrc ?? remoteSrc,
+        fallbackImageSrc: localSrc ? remoteSrc : null,
       };
     });
 });
@@ -118,7 +118,12 @@ function chooseOption(index: number): void {
             class="sr-only"
             @change="chooseOption(index)"
           />
-          <CachedThumbnail :src="option.imageSrc" :alt="option.variant.label" size="sm" />
+          <CachedThumbnail
+            :src="option.imageSrc"
+            :fallback-src="option.fallbackImageSrc"
+            :alt="option.variant.label"
+            size="sm"
+          />
           <div class="min-w-0 flex-1">
             <p class="truncate font-display text-sm font-semibold text-ink">
               {{ option.variant.label }}
