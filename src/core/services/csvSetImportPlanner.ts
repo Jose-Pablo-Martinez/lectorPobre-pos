@@ -5,7 +5,7 @@
  * @satisfies RF-03, RNF-03, RNF-08
  */
 import { AppError } from '../domain';
-import type { CsvImportPlan, CsvPreviewRow, CsvStockRow } from '../domain';
+import type { CsvImportPlan, CsvPreviewRow, CsvSetColumnFlags, CsvStockRow } from '../domain';
 import {
   type CatalogLookupMaps,
   type ExistingCatalogVariantRef,
@@ -19,8 +19,14 @@ import {
   parsePipeList,
   parseStockCell,
 } from './csvRowParsers';
+import {
+  computeExistingVariantChanges,
+  detectParentConsistencyErrors,
+  extractSetColumnFlags,
+  formatChangedFieldsMessage,
+} from './csvSetDiff';
+import { areRemoteImageUrlsEquivalent, normalizeRemoteImageUrl } from './imageUrl';
 import { parseMxnInputToCents } from './money';
-import { shouldReuseParentImage } from './stockRules';
 
 const MIN_PRODUCT_NAME_LENGTH = 2;
 const MAX_PRODUCT_NAME_LENGTH = 120;
@@ -46,20 +52,18 @@ interface ParsedSetFields {
   readonly reuseParentImage: boolean;
 }
 
-function hasExistingVariantChanged(
-  existing: ExistingCatalogVariantRef,
-  row: CsvStockRow,
-  adoptCsvStock: boolean,
-): boolean {
-  const stockChanged = adoptCsvStock && row.stock !== existing.stock;
-  const priceChanged = row.priceCents !== existing.priceCents;
-  const nameChanged = row.name.length > 0 && row.name !== existing.name;
-  const labelChanged =
-    row.variantLabel !== null &&
-    row.variantLabel.length > 0 &&
-    row.variantLabel !== existing.variantLabel;
-  const activeChanged = row.isActive !== existing.isActive;
-  return stockChanged || priceChanged || nameChanged || labelChanged || activeChanged;
+function buildCsvParentImagesMap(
+  rows: readonly Readonly<Record<string, string>>[],
+): ReadonlyMap<string, string> {
+  const map = new Map<string, string>();
+  for (const row of rows) {
+    const sanityId = row.sanity_id?.trim() ?? '';
+    const imageUrl = normalizeRemoteImageUrl(row.imagen_url);
+    if (sanityId.length > 0 && imageUrl) {
+      map.set(sanityId, imageUrl);
+    }
+  }
+  return map;
 }
 
 function resolveSetPriceCents(
@@ -159,6 +163,7 @@ function buildSetUpdateResult(
   fields: ParsedSetFields,
   existing: ExistingCatalogVariantRef,
   adoptCsvStock: boolean,
+  flags: CsvSetColumnFlags,
 ): { readonly preview: CsvPreviewRow; readonly stockRow: CsvStockRow } {
   const nextStock = adoptCsvStock ? fields.stock : existing.stock;
   const stockRow = buildStockRow(
@@ -168,7 +173,8 @@ function buildSetUpdateResult(
     nextStock,
     parseBooleanCell(fields.rawRow.activo, existing.isActive),
   );
-  const changed = hasExistingVariantChanged(existing, stockRow, adoptCsvStock);
+  const changedFields = computeExistingVariantChanges(existing, stockRow, { adoptCsvStock, flags });
+  const changed = changedFields.length > 0;
   const label = formatExistingVariantLabel(existing);
 
   return {
@@ -184,18 +190,53 @@ function buildSetUpdateResult(
       currentStock: existing.stock,
       nextStock: stockRow.stock,
       reuseParentImage: fields.reuseParentImage,
-      message: changed
-        ? 'Se actualizarán metadatos/stock.'
-        : 'Sin cambios respecto a SQLite local.',
+      message: formatChangedFieldsMessage(changedFields),
+      changedFields,
     },
   };
+}
+
+interface EvaluateRowContext {
+  readonly maps: CatalogLookupMaps;
+  readonly csvParentImages: ReadonlyMap<string, string>;
+  readonly flags: CsvSetColumnFlags;
+  readonly adoptCsvStock: boolean;
+}
+
+function resolveRowImageUrls(
+  rawRow: Readonly<Record<string, string>>,
+  sanityId: string | null,
+  existing: ExistingCatalogVariantRef | null,
+  ctx: EvaluateRowContext,
+): {
+  readonly parentRemoteUrl: string | null;
+  readonly variantRemoteUrl: string | null;
+  readonly reuseParentImage: boolean;
+} {
+  let parentRemoteUrl: string | null;
+  if (ctx.flags.hasParentImage) {
+    const csvImg = sanityId ? (ctx.csvParentImages.get(sanityId) ?? null) : null;
+    parentRemoteUrl = normalizeRemoteImageUrl(rawRow.imagen_url) ?? csvImg;
+  } else {
+    parentRemoteUrl =
+      existing?.remoteImageUrl ??
+      (sanityId ? (ctx.maps.parentImagesBySanityId.get(sanityId) ?? null) : null);
+  }
+
+  const variantRemoteUrl = ctx.flags.hasVariantImage
+    ? normalizeRemoteImageUrl(rawRow.imagen_variante_url)
+    : (existing?.variantRemoteImageUrl ?? null);
+
+  const reuseParentImage =
+    variantRemoteUrl === null || areRemoteImageUrlsEquivalent(parentRemoteUrl, variantRemoteUrl);
+
+  return { parentRemoteUrl, variantRemoteUrl, reuseParentImage };
 }
 
 function evaluateSetRow(
   rawRow: Readonly<Record<string, string>>,
   rowNumber: number,
-  maps: CatalogLookupMaps,
-  adoptCsvStock: boolean,
+  ctx: EvaluateRowContext,
 ): { readonly preview: CsvPreviewRow; readonly stockRow?: CsvStockRow } {
   const sanityId = rawRow.sanity_id?.trim() || null;
   const variantKey = rawRow.variant_key?.trim() || null;
@@ -219,17 +260,13 @@ function evaluateSetRow(
     return failSetPreview(rowNumber, rowRefs, 'Stock inválido: debe ser entero entre 0 y 99999.');
   }
 
-  const existing = matchExistingVariant(sanityId, variantKey, sku, maps);
+  const existing = matchExistingVariant(sanityId, variantKey, sku, ctx.maps);
   const priceCents = resolveSetPriceCents(rawRow.precio, existing?.priceCents ?? 0);
   if (priceCents === null) {
     return failSetPreview(rowNumber, rowRefs, `Precio MXN inválido: "${rawRow.precio ?? ''}".`);
   }
 
-  const parentRemoteUrl =
-    (sanityId ? maps.parentImagesBySanityId.get(sanityId) : null) ??
-    rawRow.imagen_url?.trim() ??
-    null;
-  const variantRemoteUrl = rawRow.imagen_variante_url?.trim() || null;
+  const images = resolveRowImageUrls(rawRow, sanityId, existing, ctx);
   const fields: ParsedSetFields = {
     rowNumber,
     rawRow,
@@ -241,13 +278,11 @@ function evaluateSetRow(
     displayName,
     stock,
     priceCents,
-    parentRemoteUrl,
-    variantRemoteUrl,
-    reuseParentImage: shouldReuseParentImage(parentRemoteUrl, variantRemoteUrl),
+    ...images,
   };
 
   return existing
-    ? buildSetUpdateResult(fields, existing, adoptCsvStock)
+    ? buildSetUpdateResult(fields, existing, ctx.adoptCsvStock, ctx.flags)
     : buildSetCreateResult(fields);
 }
 
@@ -271,46 +306,58 @@ function registerNewRowDuplicateError(
   return null;
 }
 
-function evaluateSetRowWithDuplicates(
+function evaluateSetRowWithGuards(
   rawRow: Readonly<Record<string, string>>,
   rowNumber: number,
-  maps: CatalogLookupMaps,
-  adoptCsvStock: boolean,
+  ctx: EvaluateRowContext,
+  consistencyErrors: ReadonlyMap<number, string>,
   seenNewSanityKeys: Set<string>,
   seenNewSkus: Set<string>,
 ): { readonly preview: CsvPreviewRow; readonly stockRow?: CsvStockRow } {
-  const result = evaluateSetRow(rawRow, rowNumber, maps, adoptCsvStock);
-  if (result.preview.action !== 'create_web_sync' || !result.stockRow) {
-    return result;
+  const result = evaluateSetRow(rawRow, rowNumber, ctx);
+  if (result.preview.action === 'create_web_sync' && result.stockRow) {
+    const duplicateReason = registerNewRowDuplicateError(
+      result.stockRow,
+      seenNewSanityKeys,
+      seenNewSkus,
+    );
+    if (duplicateReason) {
+      return failSetPreview(
+        result.preview.rowNumber,
+        {
+          sanityId: result.preview.sanityId,
+          variantKey: result.preview.variantKey,
+          sku: result.preview.sku,
+          label: result.preview.displayName,
+        },
+        duplicateReason,
+      );
+    }
   }
-  const duplicateReason = registerNewRowDuplicateError(
-    result.stockRow,
-    seenNewSanityKeys,
-    seenNewSkus,
-  );
-  if (!duplicateReason) {
-    return result;
+  const consistencyReason = consistencyErrors.get(rowNumber);
+  if (consistencyReason && result.preview.action !== 'error') {
+    return failSetPreview(
+      rowNumber,
+      {
+        sanityId: result.preview.sanityId,
+        variantKey: result.preview.variantKey,
+        sku: result.preview.sku,
+        label: result.preview.displayName,
+      },
+      consistencyReason,
+    );
   }
-  return failSetPreview(
-    result.preview.rowNumber,
-    {
-      sanityId: result.preview.sanityId,
-      variantKey: result.preview.variantKey,
-      sku: result.preview.sku,
-      label: result.preview.displayName,
-    },
-    duplicateReason,
-  );
+  return result;
 }
 
 /**
  * Construye el plan Dry-Run de importación en modo `set` agrupando altas `web_sync` por
- * `sanity_id`, detectando actualizaciones y herencia de miniaturas sin escribir en SQLite (`RF-03`).
+ * `sanity_id`, detectando actualizaciones de precios, stock, imágenes y taxonomía sin tocar SQLite (`RF-03`).
  *
  * @param parsed - Tabla CSV validada desde `parseIncomingCsv`.
  * @param existingCatalog - Catálogo local proyectado para emparejamiento.
  * @param options - Permite conservar stock local (`adoptCsvStock: false`).
- * @returns Plan Dry-Run completo con conteos y filas clasificadas.
+ * @returns Plan Dry-Run completo con conteos, filas clasificadas y banderas de columnas.
  * @throws {AppError} `INVALID_CSV_HEADER` si faltan cabeceras esenciales (`stock` y clave).
  * @satisfies RF-03, RNF-03, RNF-08
  */
@@ -327,8 +374,14 @@ export function buildCsvSetImportPlan(
     );
   }
 
-  const adoptCsvStock = options?.adoptCsvStock ?? true;
-  const maps = buildLookupMaps(existingCatalog, parsed.rows);
+  const flags = extractSetColumnFlags(parsed.headers);
+  const ctx: EvaluateRowContext = {
+    maps: buildLookupMaps(existingCatalog, parsed.rows),
+    csvParentImages: buildCsvParentImagesMap(parsed.rows),
+    flags,
+    adoptCsvStock: options?.adoptCsvStock ?? true,
+  };
+  const consistencyErrors = detectParentConsistencyErrors(parsed.rows, flags);
   const previewRows: CsvPreviewRow[] = [];
   const setRows: CsvStockRow[] = [];
   const seenNewSanityKeys = new Set<string>();
@@ -339,11 +392,11 @@ export function buildCsvSetImportPlan(
   let errorCount = 0;
 
   parsed.rows.forEach((rawRow, index) => {
-    const result = evaluateSetRowWithDuplicates(
+    const result = evaluateSetRowWithGuards(
       rawRow,
       index + 2,
-      maps,
-      adoptCsvStock,
+      ctx,
+      consistencyErrors,
       seenNewSanityKeys,
       seenNewSkus,
     );
@@ -357,6 +410,10 @@ export function buildCsvSetImportPlan(
     else errorCount += 1;
   });
 
+  const hasCategoryChanges = previewRows.some(
+    (row) => row.action === 'update' && (row.changedFields?.includes('categoría') ?? false),
+  );
+
   return {
     mode: 'set',
     totalRows: parsed.rows.length,
@@ -368,5 +425,7 @@ export function buildCsvSetImportPlan(
     previewRows,
     setRows,
     deltaRows: [],
+    setColumnFlags: flags,
+    hasCategoryChanges,
   };
 }
