@@ -180,13 +180,13 @@ function handleSave(): void {
       <div>
         <h4 class="text-xs font-semibold text-ink">Guía rápida</h4>
         <p class="mt-0.5 text-xs text-ink-muted">
-          Recorrido paso a paso por los módulos del punto de venta.
+          Recorrido Por los módulos de la app.
         </p>
       </div>
       <TouchSwitch
         :model-value="autoShowGuide"
         label="Mostrar guía al instalar o actualizar"
-        description="Si se desactiva, no se abrirá de forma automática tras futuras actualizaciones."
+        description="Si se desactiva, no se abrirá sola en futuras actualizaciones."
         @update:model-value="emit('toggle-auto-show-guide', $event)"
       />
       <TouchButton

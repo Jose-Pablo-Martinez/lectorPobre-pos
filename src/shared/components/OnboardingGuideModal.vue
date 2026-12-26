@@ -6,8 +6,8 @@
  * omisión y opción persistente para desactivar la apertura automática.
  * @satisfies RC-01, RC-02
  */
-import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Info } from '@lucide/vue';
-import { computed, nextTick } from 'vue';
+import { ArrowUpRight, Check, ChevronLeft, ChevronRight } from '@lucide/vue';
+import { nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useOnboardingGuide } from '@/shared/composables/useOnboardingGuide';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
@@ -35,10 +35,6 @@ const {
   setGuideDisabled,
 } = useOnboardingGuide();
 
-const stepCounterText = computed(
-  () => `Paso ${activeStepIndex.value + 1} de ${totalSteps} · Recorrido por módulos`,
-);
-
 async function handleDismiss(): Promise<void> {
   await completeOrSkipGuide();
 }
@@ -64,7 +60,7 @@ async function handleNavigateToModule(): Promise<void> {
   <BottomSheet
     :open="isGuideOpen"
     title="Guía rápida"
-    :description="stepCounterText"
+    description="Recorrido breve por cada sección"
     close-label="Cerrar guía rápida"
     placement="center"
     max-width="xl"
@@ -111,13 +107,6 @@ async function handleNavigateToModule(): Promise<void> {
             <span>{{ item }}</span>
           </li>
         </ul>
-
-        <div
-          class="flex items-start gap-2 rounded-lg border border-border-subtle/50 bg-surface-elevated px-3 py-2.5 text-xs leading-relaxed text-ink-muted"
-        >
-          <Info class="mt-0.5 h-4 w-4 shrink-0 text-brand-primary" aria-hidden="true" />
-          <span>{{ activeStep.tip }}</span>
-        </div>
 
         <TouchButton
           v-if="activeStep.route !== null && activeStep.routeLabel !== null"
