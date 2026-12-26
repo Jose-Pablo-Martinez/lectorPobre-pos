@@ -111,6 +111,45 @@ describe('HelpTipButton.vue — hover mouse en PC y diálogo táctil accesible',
     await wrapper.vm.$nextTick();
     expect(btn.attributes('data-help-highlight')).toBeUndefined();
 
+    // Verifica diseño Azul Maya tonal, objetivo táctil 48×48 px y foco accesible
+    expect(btn.classes()).toContain('h-6');
+    expect(btn.classes()).toContain('w-6');
+    expect(btn.classes()).toContain('text-brand-primary');
+    expect(btn.classes()).not.toContain('bg-brand-cta');
+    expect(btn.classes()).not.toContain('focus-visible:outline-none');
+
+    wrapper.unmount();
+  });
+
+  it('cierra el popover hover al hacer scroll o redimensionar la ventana', async () => {
+    const wrapper = mount(HelpTipButton, {
+      props: {
+        title: 'Ayuda contextual',
+        description: 'Se cierra al desplazarse para no quedar flotando.',
+      },
+      attachTo: document.body,
+    });
+
+    const btn = wrapper.get('button');
+    const openHover = async () => {
+      const mouseEnter = new Event('pointerenter');
+      Object.defineProperty(mouseEnter, 'pointerType', { value: 'mouse' });
+      btn.element.dispatchEvent(mouseEnter);
+      await wrapper.vm.$nextTick();
+    };
+
+    await openHover();
+    expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+    window.dispatchEvent(new Event('scroll'));
+    await wrapper.vm.$nextTick();
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
+    await openHover();
+    expect(document.body.querySelector('[role="tooltip"]')).not.toBeNull();
+    window.dispatchEvent(new Event('resize'));
+    await wrapper.vm.$nextTick();
+    expect(document.body.querySelector('[role="tooltip"]')).toBeNull();
+
     wrapper.unmount();
   });
 });

@@ -254,4 +254,99 @@ describe('csvImportPlanner — vista previa Dry-Run en modos set y delta [UT-CSV
     expect(plan.previewRows[2]?.action).toBe('error');
     expect(plan.previewRows[2]?.message).toContain('SKU duplicado');
   });
+
+  it('detecta cambio solo de imagen, evita falsos positivos por query Sanity y permite limpiar imagen de variante', () => {
+    const existing = makeExistingCatalogRef({
+      remoteImageUrl: 'https://cdn.sanity.io/images/demo/prod/gato-old.jpg?w=400',
+      variantRemoteImageUrl: 'https://cdn.sanity.io/images/demo/prod/gato-var.jpg?w=400',
+      categoryName: 'Stickers',
+      subcategoryNames: ['Vinil'],
+      keywords: ['gato'],
+    });
+
+    // Mismo asset con distintos query params y distinto orden de tags -> unchanged
+    const sameAssetCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,variante,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+        'san-stk-01,vk-stk-1,LP-STK-GAT,Sticker Gato Cósmico,Holográfico,stickers,vinil,20,25.00,true,https://cdn.sanity.io/images/demo/prod/gato-old.jpg?w=240&fm=jpg,https://cdn.sanity.io/images/demo/prod/gato-var.jpg?w=240,Gato',
+      ].join('\n'),
+    );
+    const samePlan = buildCsvSetImportPlan(sameAssetCsv, [existing]);
+    expect(samePlan.unchangedCount).toBe(1);
+    expect(samePlan.updateCount).toBe(0);
+    expect(samePlan.hasCategoryChanges).toBe(false);
+
+    // Solo cambia la imagen del padre y se limpia imagen de variante para heredar
+    const imgChangedCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,variante,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+        'san-stk-01,vk-stk-1,LP-STK-GAT,Sticker Gato Cósmico,Holográfico,Stickers,Vinil,20,25.00,true,https://cdn.sanity.io/images/demo/prod/gato-new.jpg?w=240,,gato',
+      ].join('\n'),
+    );
+    const imgPlan = buildCsvSetImportPlan(imgChangedCsv, [existing]);
+    expect(imgPlan.updateCount).toBe(1);
+    expect(imgPlan.previewRows[0]?.changedFields).toEqual(['imagen', 'imagen de variante']);
+    expect(imgPlan.previewRows[0]?.message).toBe('Se actualizará: imagen, imagen de variante.');
+    expect(imgPlan.previewRows[0]?.reuseParentImage).toBe(true);
+    expect(imgPlan.setRows[0]?.variantRemoteImageUrl).toBeNull();
+  });
+
+  it('detecta cambios de taxonomía, preserva categoría vacía y reporta conflictos entre filas del mismo sanity_id', () => {
+    const existing = makeExistingCatalogRef({
+      categoryName: 'Stickers',
+      subcategoryNames: ['Vinil', 'Kawaii'],
+      keywords: ['gato'],
+    });
+
+    // Cambio de categoría, subcategorías y palabras clave
+    const taxCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,variante,categoria,subcategorias,stock,precio,activo,palabras_clave',
+        'san-stk-01,vk-stk-1,LP-STK-GAT,Sticker Gato Cósmico,Holográfico,Prints,Postales,20,25.00,true,gato|postal',
+      ].join('\n'),
+    );
+    const taxPlan = buildCsvSetImportPlan(taxCsv, [existing]);
+    expect(taxPlan.updateCount).toBe(1);
+    expect(taxPlan.hasCategoryChanges).toBe(true);
+    expect(taxPlan.previewRows[0]?.changedFields).toEqual([
+      'categoría',
+      'subcategorías',
+      'palabras clave',
+    ]);
+
+    // Categoría vacía en UPDATE no marca cambio ni mueve a General
+    const emptyCatCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,variante,categoria,stock,precio',
+        'san-stk-01,vk-stk-1,LP-STK-GAT,Sticker Gato Cósmico,Holográfico,,20,25.00',
+      ].join('\n'),
+    );
+    const emptyCatPlan = buildCsvSetImportPlan(emptyCatCsv, [existing]);
+    expect(emptyCatPlan.unchangedCount).toBe(1);
+    expect(emptyCatPlan.hasCategoryChanges).toBe(false);
+
+    // Divergencia de metadatos padre entre variantes del mismo sanity_id
+    const conflictCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,variante,categoria,subcategorias,stock,precio,imagen_url',
+        'san-c1,vk-1,C-1,Producto Uno,V1,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c1,vk-2,C-2,Producto Dos,V2,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c2,vk-1,C-3,Prod B,V1,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c2,vk-2,C-4,Prod B,V2,Stickers,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c3,vk-1,C-5,Prod C,V1,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c3,vk-2,C-6,Prod C,V2,Llaveros,Metal,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c4,vk-1,C-7,Prod D,V1,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/a.jpg',
+        'san-c4,vk-2,C-8,Prod D,V2,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/b.jpg',
+        'san-c5,vk-1,C-9,Prod E,V1,,Acrílico,2,50.00,',
+        'san-c5,vk-2,C-10,Prod E,V2,Llaveros,Acrílico,2,50.00,https://cdn.sanity.io/e.jpg',
+      ].join('\n'),
+    );
+    const conflictPlan = buildCsvSetImportPlan(conflictCsv, []);
+    expect(conflictPlan.errorCount).toBe(4);
+    expect(conflictPlan.createCount).toBe(6);
+    expect(conflictPlan.previewRows[1]?.message).toContain('(nombre)');
+    expect(conflictPlan.previewRows[3]?.message).toContain('(categoría)');
+    expect(conflictPlan.previewRows[5]?.message).toContain('(subcategorías)');
+    expect(conflictPlan.previewRows[7]?.message).toContain('(imagen_url)');
+  });
 });
