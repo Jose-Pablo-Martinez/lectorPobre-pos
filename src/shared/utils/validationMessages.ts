@@ -60,4 +60,8 @@ export const UI_VALIDATION_MESSAGES = {
   invalidTaxPercent: 'El IVA de comisión debe estar entre 0 % y 100 %',
   noCsvChangesToApply: 'Sin filas válidas con cambios para aplicar',
   noExportableWebVariants: 'Sin variantes sincronizables con Web para exportar',
+  textTooLong: (label: string, max: number): string =>
+    `El campo ${label} no puede superar ${max} caracteres`,
+  invalidPhoneFormat: 'El teléfono solo admite dígitos, espacios y símbolos + - ( )',
+  invalidPromotionRuleFallback: 'La regla de la promoción contiene valores no válidos',
 } as const;
