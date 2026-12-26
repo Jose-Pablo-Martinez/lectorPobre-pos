@@ -3,14 +3,16 @@
  * @file CsvSyncView.vue
  * @description Vista principal del módulo Archivos CSV (`/csv-sync`): alterna entre
  * **Importar CSV** (*Dry-Run* `set` / `delta`) y **Exportar P6.5-C** en móvil/tableta vertical,
- * y muestra ambas columnas en `>= 1024 px`.
- * @satisfies RF-03, RF-04, RNF-05, RNF-08, RC-01, RC-02
+ * y muestra ambas columnas en `>= 1024 px`. Incluye `ThumbnailCacheCard` para sincronización
+ * manual y monitoreo de miniaturas offline (`RNF-03`).
+ * @satisfies RF-03, RF-04, RNF-03, RNF-05, RNF-08, RC-01, RC-02
  */
 import { onMounted, ref } from 'vue';
 import { hasAppServices } from '@/platform/appServices';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import CsvExportPanel from '../components/CsvExportPanel.vue';
 import CsvImportDryRunPanel from '../components/CsvImportDryRunPanel.vue';
+import ThumbnailCacheCard from '../components/ThumbnailCacheCard.vue';
 import { useSyncStore } from '../store/syncStore';
 
 type CsvTab = 'import' | 'export';
@@ -73,7 +75,10 @@ onMounted(async () => {
     </div>
 
     <div :class="usesSplitView ? 'grid grid-cols-12 items-start gap-4' : 'flex flex-col gap-4'">
-      <div v-if="usesSplitView || activeTab === 'import'" :class="usesSplitView ? 'col-span-7 min-w-0' : 'min-w-0'">
+      <div
+        v-if="usesSplitView || activeTab === 'import'"
+        :class="usesSplitView ? 'col-span-7 flex min-w-0 flex-col gap-4' : 'flex min-w-0 flex-col gap-4'"
+      >
         <CsvImportDryRunPanel
           :selected-file="syncStore.selectedFile"
           :import-mode="syncStore.importMode"
@@ -93,14 +98,35 @@ onMounted(async () => {
           @discard="syncStore.clearSelectedImport"
           @apply="syncStore.applyDryRunPlan"
         />
+
+        <ThumbnailCacheCard
+          v-if="!usesSplitView"
+          :pending-count="syncStore.pendingThumbnailsCount"
+          :syncing="syncStore.syncingThumbnails"
+          :progress="syncStore.thumbnailProgress"
+          :last-summary="syncStore.lastThumbnailSummary"
+          @sync="syncStore.syncPendingThumbnails()"
+        />
       </div>
 
-      <div v-if="usesSplitView || activeTab === 'export'" :class="usesSplitView ? 'col-span-5 min-w-0' : 'min-w-0'">
+      <div
+        v-if="usesSplitView || activeTab === 'export'"
+        :class="usesSplitView ? 'col-span-5 flex min-w-0 flex-col gap-4' : 'flex min-w-0 flex-col gap-4'"
+      >
         <CsvExportPanel
           :exportable-count="syncStore.exportableCount"
           :recent-logs="syncStore.recentLogs"
           :exporting="syncStore.exporting"
           @export="syncStore.exportWebCatalogCsv"
+        />
+
+        <ThumbnailCacheCard
+          v-if="usesSplitView"
+          :pending-count="syncStore.pendingThumbnailsCount"
+          :syncing="syncStore.syncingThumbnails"
+          :progress="syncStore.thumbnailProgress"
+          :last-summary="syncStore.lastThumbnailSummary"
+          @sync="syncStore.syncPendingThumbnails()"
         />
       </div>
     </div>

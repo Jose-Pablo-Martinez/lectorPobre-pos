@@ -1,16 +1,13 @@
 /**
  * @file syncStore.ts
  * @description Setup Store Pinia para importación CSV v2 Dry-Run (`set` / `delta` con Nota de
- * Entrada `ENT-` opcional), exportación `P6.5-C` exclusiva de `web_sync` y bitácora `sync_logs`.
+ * Entrada `ENT-` opcional), exportación `P6.5-C` exclusiva de `web_sync`, cola post-commit no
+ * bloqueante de miniaturas offline (`RNF-03`) y bitácora `sync_logs`.
  * @satisfies RF-03, RF-04, RF-28, RNF-03, RNF-05, RNF-08
  */
 import { defineStore } from 'pinia';
 import { computed, ref, shallowRef } from 'vue';
-import {
-  type CsvImportMode,
-  type CsvImportPlan,
-  isAppError,
-} from '@/core/domain';
+import { type CsvImportMode, type CsvImportPlan, isAppError } from '@/core/domain';
 import type { PickedTextFile } from '@/core/ports';
 import {
   buildCsvDeltaImportPlan,
@@ -18,13 +15,26 @@ import {
   parseIncomingCsv,
   serializeP65cExportCsv,
 } from '@/core/services/csvCodec';
-import type { SyncLogRecord } from '@/database/repositories/syncRepository';
-import { getAppServices } from '@/platform/appServices';
+import type {
+  PendingThumbnailTarget,
+  SyncLogRecord,
+} from '@/database/repositories/syncRepository';
+import { getAppServices, hasAppServices } from '@/platform/appServices';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { buildP65cExportFilename, detectCsvModeFromHeaders } from '../utils/csvSyncFormatters';
+import {
+  type ThumbnailSyncProgress,
+  cleanupObsoleteThumbnails,
+  runThumbnailCacheQueue,
+} from '../utils/thumbnailCacheRunner';
+
+export interface SyncThumbnailsOptions {
+  readonly silent?: boolean;
+  readonly obsoletePaths?: readonly string[];
+}
 
 async function computeImportDryRun(
   file: PickedTextFile,
@@ -45,6 +55,10 @@ function hasApplicableChanges(plan: CsvImportPlan | null): boolean {
   return plan !== null && (plan.createCount > 0 || plan.updateCount > 0);
 }
 
+function isSameActiveDb(expectedDbName: string): boolean {
+  return hasAppServices() && getAppServices().dbName === expectedDbName;
+}
+
 export const useSyncStore = defineStore('csv-sync', () => {
   const exportableCount = ref(0);
   const recentLogs = shallowRef<readonly SyncLogRecord[]>([]);
@@ -59,6 +73,12 @@ export const useSyncStore = defineStore('csv-sync', () => {
   const exporting = ref(false);
   const errorMessage = ref<string | null>(null);
 
+  const pendingThumbnailsCount = ref(0);
+  const syncingThumbnails = ref(false);
+  const thumbnailProgress = shallowRef<ThumbnailSyncProgress | null>(null);
+  const lastThumbnailSummary = ref<string | null>(null);
+  let activeThumbnailAbortController: AbortController | null = null;
+
   const canApplyDryRun = computed(() => hasApplicableChanges(dryRunPlan.value));
 
   async function loadSyncOverview(): Promise<void> {
@@ -66,12 +86,14 @@ export const useSyncStore = defineStore('csv-sync', () => {
     errorMessage.value = null;
     try {
       const { repos } = getAppServices();
-      const [exportable, logs] = await Promise.all([
+      const [exportable, logs, pendingCount] = await Promise.all([
         repos.sync.findWebExportableVariants(),
         repos.sync.listSyncLogs(50),
+        repos.sync.countPendingThumbnails(),
       ]);
       exportableCount.value = exportable.length;
       recentLogs.value = logs;
+      pendingThumbnailsCount.value = pendingCount;
     } catch (error) {
       const message = getUserErrorMessage(error);
       errorMessage.value = message;
@@ -144,6 +166,77 @@ export const useSyncStore = defineStore('csv-sync', () => {
     errorMessage.value = null;
   }
 
+  function cancelThumbnailSync(): void {
+    activeThumbnailAbortController?.abort();
+    activeThumbnailAbortController = null;
+  }
+
+  async function syncPendingThumbnails(
+    options: SyncThumbnailsOptions = {},
+  ): Promise<ThumbnailSyncProgress> {
+    if (syncingThumbnails.value) {
+      return thumbnailProgress.value ?? { total: 0, completed: 0, downloaded: 0, failed: 0 };
+    }
+    const services = getAppServices();
+    const startedDbName = services.dbName;
+    const controller = new AbortController();
+    activeThumbnailAbortController = controller;
+    syncingThumbnails.value = true;
+    lastThumbnailSummary.value = null;
+
+    try {
+      if (options.obsoletePaths && options.obsoletePaths.length > 0) {
+        await cleanupObsoleteThumbnails(options.obsoletePaths, services.fileTransfer);
+      }
+      const targets = await services.repos.sync.listPendingThumbnailTargets();
+      if (targets.length === 0) {
+        pendingThumbnailsCount.value = 0;
+        const empty: ThumbnailSyncProgress = { total: 0, completed: 0, downloaded: 0, failed: 0 };
+        thumbnailProgress.value = empty;
+        if (!options.silent) {
+          showToast(TOAST_MESSAGES.thumbnailsUpToDate, 'info', TOAST_DURATION_SHORT_MS);
+        }
+        return empty;
+      }
+
+      const result = await runThumbnailCacheQueue({
+        targets,
+        fileTransfer: services.fileTransfer,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          thumbnailProgress.value = progress;
+        },
+        persistLocalPath: async (target: PendingThumbnailTarget, localPath: string) => {
+          // Protege aislamiento prod/demo si el operador cambió de base durante la descarga.
+          if (!isSameActiveDb(startedDbName)) {
+            return;
+          }
+          await services.repos.sync.updateEntityLocalImagePath({
+            scope: target.scope,
+            entityId: target.entityId,
+            localPath,
+          });
+        },
+      });
+
+      if (isSameActiveDb(startedDbName)) {
+        pendingThumbnailsCount.value = await services.repos.sync.countPendingThumbnails();
+      }
+      const summary = TOAST_MESSAGES.thumbnailsSyncResult(result.downloaded, result.failed);
+      lastThumbnailSummary.value = summary;
+      if (!options.silent) {
+        const tone = result.downloaded > 0 ? (result.failed > 0 ? 'warning' : 'success') : 'info';
+        showToast(summary, tone);
+      }
+      return result;
+    } finally {
+      if (activeThumbnailAbortController === controller) {
+        activeThumbnailAbortController = null;
+      }
+      syncingThumbnails.value = false;
+    }
+  }
+
   async function applyDryRunPlan(): Promise<SyncLogRecord | null> {
     const plan = dryRunPlan.value;
     const file = selectedFile.value;
@@ -154,6 +247,7 @@ export const useSyncStore = defineStore('csv-sync', () => {
     }
     applying.value = true;
     errorMessage.value = null;
+    let obsoletePaths: readonly string[] = [];
     try {
       const { repos } = getAppServices();
       const log =
@@ -168,10 +262,17 @@ export const useSyncStore = defineStore('csv-sync', () => {
           : await repos.sync.applyCsvSetPlan(plan, {
               fileName: file.name,
               adoptCsvStock: adoptCsvStock.value,
+              onObsoleteThumbnails: (paths) => {
+                obsoletePaths = paths;
+              },
             });
       clearSelectedImport();
       await loadSyncOverview();
       showToast(TOAST_MESSAGES.csvImportApplied, 'success', TOAST_DURATION_SHORT_MS);
+      if (plan.mode === 'set' && (pendingThumbnailsCount.value > 0 || obsoletePaths.length > 0)) {
+        // Post-commit no bloqueante: nunca retrasa la transacción ACID ni el rendimiento PT-01.
+        void syncPendingThumbnails({ silent: true, obsoletePaths });
+      }
       return log;
     } catch (error) {
       const message = getUserErrorMessage(error);
@@ -230,6 +331,10 @@ export const useSyncStore = defineStore('csv-sync', () => {
     exporting,
     errorMessage,
     canApplyDryRun,
+    pendingThumbnailsCount,
+    syncingThumbnails,
+    thumbnailProgress,
+    lastThumbnailSummary,
     loadSyncOverview,
     pickAndAnalyzeCsv,
     analyzeSelectedFile,
@@ -238,5 +343,7 @@ export const useSyncStore = defineStore('csv-sync', () => {
     clearSelectedImport,
     applyDryRunPlan,
     exportWebCatalogCsv,
+    syncPendingThumbnails,
+    cancelThumbnailSync,
   };
 });
