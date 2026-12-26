@@ -79,6 +79,16 @@ const containerPaddingClass = computed(() => {
   return isPhonePortrait.value ? 'pb-24' : 'pb-20';
 });
 
+const catalogPageSize = computed(() => {
+  if (isPhonePortrait.value) {
+    return 8;
+  }
+  if (usesSplitView.value) {
+    return 12;
+  }
+  return 10;
+});
+
 const ticketPaneProps = computed(() => ({
   availableStockByVariantId: catalogStore.availabilityMap,
   canDiscard: ticketsStore.draftTickets.length > 1,
@@ -232,6 +242,8 @@ function openCreateFromList(): void {
           :available-stock-by-variant-id="catalogStore.availabilityMap"
           :selected-quantity-by-variant-id="activeTicketQtyByVariantId"
           :default-low-stock-threshold="catalogStore.lowStockThreshold"
+          :pagination-mode="'pages'"
+          :page-size="catalogPageSize"
           @select-variant="handleSelectVariant"
         />
       </div>

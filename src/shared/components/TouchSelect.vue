@@ -108,7 +108,7 @@ function selectOption(value: string): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-1.5">
+  <div class="flex min-w-0 flex-col gap-1.5">
     <label v-if="!hideLabel" :for="triggerId" class="text-xs font-semibold text-ink">
       {{ label }}
     </label>
