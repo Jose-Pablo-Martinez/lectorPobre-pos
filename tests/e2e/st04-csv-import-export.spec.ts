@@ -9,6 +9,10 @@ import { AppShellPage } from './pages/AppShellPage';
 import { CsvSyncPage } from './pages/CsvSyncPage';
 
 const XSS_TITLE = 'Print E2E <img src=x onerror=alert(1)>';
+const TINY_PNG_BUFFER = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
 
 test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-C en 1024×768', () => {
   test('importa CSV set y delta en memoria sin ejecutar XSS y exporta solo variantes web_sync', async ({
@@ -52,5 +56,87 @@ test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-
     expect(exported.text).toContain('E2E-B');
     expect(exported.text).not.toContain('STK-PERI-01');
     expect(exported.text).not.toContain('PIN-LUN-01');
+  });
+
+  test('actualiza solo imagen, cambia categoría/subcategoría, preserva columnas ausentes/vacías y descarga miniaturas', async ({
+    page,
+  }) => {
+    const shell = new AppShellPage(page);
+    const csvSync = new CsvSyncPage(page);
+
+    // 1. Sin red hacia cdn.sanity.io: la miniatura queda pendiente tras importar
+    await page.route('https://cdn.sanity.io/**', (route) => route.abort());
+
+    await shell.gotoSeededApp();
+    await shell.navigateTo('Archivos');
+    await expect(page.getByText('Importar archivo CSV')).toBeVisible();
+
+    const initialCsv = [
+      'sanity_id,variant_key,sku,nombre,categoria,subcategorias,stock,precio,activo,imagen_url',
+      'san-v120-1,vk-1,E2E-IMG-1,Print Nocturno E2E,Prints,Nocturno,4,90.00,true,https://cdn.sanity.io/images/demo/prod/old.png?w=600',
+    ].join('\n');
+
+    await csvSync.uploadInMemoryCsv('v120-inicial.csv', initialCsv);
+    await csvSync.applyDryRunChanges();
+    await expect(csvSync.thumbnailSection().getByText('1 miniatura pendiente de descarga')).toBeVisible();
+    await expect(
+      csvSync.thumbnailSection().getByRole('button', { name: 'Descargar miniaturas' }),
+    ).toBeEnabled();
+
+    // 2. Cambio exclusivo de imagen_url (mismo stock, precio, nombre y taxonomía)
+    const imageOnlyCsv = [
+      'sanity_id,variant_key,sku,nombre,categoria,subcategorias,stock,precio,activo,imagen_url',
+      'san-v120-1,vk-1,E2E-IMG-1,Print Nocturno E2E,Prints,Nocturno,4,90.00,true,https://cdn.sanity.io/images/demo/prod/new.png',
+    ].join('\n');
+
+    await csvSync.uploadInMemoryCsv('v120-imagen.csv', imageOnlyCsv);
+    await expect(page.locator('dl').filter({ hasText: 'Actualizar' }).getByText('1', { exact: true }).first()).toBeVisible();
+    await expect(
+      page.getByRole('list', { name: 'Vista previa de filas CSV' }).getByText(/imagen/i),
+    ).toBeVisible();
+    await csvSync.applyDryRunChanges();
+
+    // 3. Cambio de categoría y subcategoría omitiendo la columna imagen_url
+    const taxonomyCsv = [
+      'sanity_id,variant_key,sku,nombre,categoria,subcategorias,stock,precio,activo',
+      'san-v120-1,vk-1,E2E-IMG-1,Print Nocturno E2E,Stickers,Holográficos,4,90.00,true',
+    ].join('\n');
+
+    await csvSync.uploadInMemoryCsv('v120-taxonomia.csv', taxonomyCsv);
+    await expect(page.getByText(/Hay cambios de categoría en este archivo/)).toBeVisible();
+    await csvSync.applyDryRunChanges();
+
+    // 4. Columna categoria vacía y sin subcategorias/imagen_url: preserva valores actuales (Sin cambios)
+    const emptyCategoryCsv = [
+      'sanity_id,variant_key,sku,nombre,categoria,stock,precio,activo',
+      'san-v120-1,vk-1,E2E-IMG-1,Print Nocturno E2E,,4,90.00,true',
+    ].join('\n');
+
+    await csvSync.uploadInMemoryCsv('v120-preservar.csv', emptyCategoryCsv);
+    await expect(
+      page.locator('dl div').filter({ hasText: 'Sin cambios' }).getByText('1', { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.locator('dl div').filter({ hasText: 'Actualizar' }).getByText('0', { exact: true }),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Descartar', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Descartar', exact: true })).toHaveCount(0);
+
+    // 5. Restablecer red simulada con PNG 1x1 válido y descargar miniaturas manualmente
+    await page.unroute('https://cdn.sanity.io/**');
+    await page.route('https://cdn.sanity.io/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: TINY_PNG_BUFFER }),
+    );
+    await csvSync.clickDownloadThumbnails();
+    await expect(
+      csvSync.thumbnailSection().getByText('Miniaturas listas para uso sin conexión'),
+    ).toBeVisible();
+
+    // 6. Confirmar en Catálogo que el producto conserva la nueva categoría Stickers
+    await shell.navigateTo('Catálogo');
+    await expect(page.getByText('Print Nocturno E2E')).toBeVisible();
+    await expect(
+      page.locator('article').filter({ hasText: 'Print Nocturno E2E' }).getByText('Stickers'),
+    ).toBeVisible();
   });
 });
