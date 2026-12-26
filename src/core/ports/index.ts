@@ -9,6 +9,8 @@ export type {
   IFileTransferAdapter,
   PickedBinaryFile,
   PickedTextFile,
+  ThumbnailCacheResult,
+  ThumbnailFailureReason,
 } from './IFileTransferAdapter';
 export type { HapticImpact, IDeviceFeedbackAdapter } from './IDeviceFeedbackAdapter';
 export type { IPreferencesAdapter } from './IPreferencesAdapter';

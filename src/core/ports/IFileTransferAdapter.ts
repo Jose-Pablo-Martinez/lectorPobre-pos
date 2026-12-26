@@ -19,6 +19,29 @@ export interface PickedBinaryFile {
   readonly sizeBytes: number;
 }
 
+/** Motivo clasificado de fallo al descargar, validar o persistir una miniatura local. */
+export type ThumbnailFailureReason =
+  | 'offline'
+  | 'timeout'
+  | 'http_error'
+  | 'invalid_url'
+  | 'invalid_content'
+  | 'storage_error';
+
+/** Resultado detallado de descarga y cacheo local de una miniatura (`RF-03`, `RNF-03`). */
+export type ThumbnailCacheResult =
+  | {
+      readonly ok: true;
+      readonly localPath: string;
+    }
+  | {
+      readonly ok: false;
+      readonly reason: ThumbnailFailureReason;
+      readonly retryable: boolean;
+      readonly httpStatus?: number;
+      readonly detail: string;
+    };
+
 /** Contrato del adaptador de archivos, miniaturas cacheadas y hoja Share del sistema. */
 export interface IFileTransferAdapter {
   pickCsvFile(): Promise<PickedTextFile | null>;
@@ -33,6 +56,8 @@ export interface IFileTransferAdapter {
   ): Promise<void>;
   shareExistingFile(filePath: string, mimeType: string, title: string): Promise<void>;
   cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null>;
+  cacheThumbnailDetailed?(cacheKey: string, remoteUrl: string): Promise<ThumbnailCacheResult>;
+  localFileExists?(localPath: string): Promise<boolean>;
   deleteLocalFile(localPath: string): Promise<void>;
   resolveDisplayUrl(localPath: string): string;
   resolveDisplayUrlAsync?(localPath: string): Promise<string | null>;

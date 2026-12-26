@@ -126,6 +126,51 @@ export function isExportableToWeb(product: Pick<Product, 'productScope' | 'sanit
   );
 }
 
+/** Fuentes efectivas de miniatura (local + respaldo remoto) para una variante. */
+export interface ResolvedThumbnailSources {
+  readonly localPath: string | null;
+  readonly fallbackSrc: string | null;
+}
+
+/**
+ * Resuelve la ruta local y el respaldo remoto de una variante evitando que la miniatura
+ * del producto padre enmascare una imagen propia de la variante (`RF-07`, `RNF-03`).
+ *
+ * @param product - Producto padre con posibles rutas local y remota.
+ * @param variant - Variante con posibles rutas local y remota propias.
+ * @returns Par `{ localPath, fallbackSrc }` listo para `<CachedThumbnail>`.
+ * @satisfies RF-07, RNF-03
+ */
+export function resolveVariantThumbnailSources(
+  product: Pick<Product, 'localImagePath' | 'remoteImageUrl'>,
+  variant: Pick<ProductVariant, 'localImagePath' | 'remoteImageUrl'>,
+): ResolvedThumbnailSources {
+  const variantLocal = variant.localImagePath?.trim() ?? '';
+  const variantRemote = variant.remoteImageUrl?.trim() ?? '';
+  const parentLocal = product.localImagePath?.trim() ?? '';
+  const parentRemote = product.remoteImageUrl?.trim() ?? '';
+
+  if (variantLocal.length > 0) {
+    return {
+      localPath: variantLocal,
+      fallbackSrc: variantRemote || parentRemote || null,
+    };
+  }
+
+  // Si la variante declara una imagen remota propia distinta a la del padre, no se oculta con la foto del padre.
+  if (!shouldReuseParentImage(parentRemote || null, variantRemote || null)) {
+    return {
+      localPath: null,
+      fallbackSrc: variantRemote,
+    };
+  }
+
+  return {
+    localPath: parentLocal || null,
+    fallbackSrc: parentRemote || null,
+  };
+}
+
 /**
  * Resuelve la ruta local efectiva de miniatura aplicando herencia desde el padre (`RNF-03`).
  *
