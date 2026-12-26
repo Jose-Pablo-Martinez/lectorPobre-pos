@@ -167,10 +167,13 @@ describe('Modales y lista de tickets de Sesiones y Cortes', () => {
 
     await wrapper.setProps({ countedCashRaw: '300.00' });
     await wrapper.find('input[type="text"]').setValue('x');
+    await wrapper.find('input[inputmode="decimal"]').setValue('abc');
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.find('[role="alert"]').exists()).toBe(true);
+    expect(wrapper.find('input[inputmode="decimal"]').attributes('aria-invalid')).toBe('true');
 
     await wrapper.find('input[type="text"]').setValue('Nueva Jornada');
+    await wrapper.find('input[inputmode="decimal"]').setValue('200.00');
     wrapper.findComponent({ name: 'TouchSelect' }).vm.$emit('update:modelValue', 'other');
     await wrapper.find('form').trigger('submit.prevent');
     expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({

@@ -440,5 +440,82 @@ describe('productFormValidation', () => {
       movementType: 'restock',
       cleanReason: 'Taller',
     });
+
+    // Longitudes máximas en TS y agrupación de obligatorios faltantes
+    const groupedMissing = validateProductFormDraft(
+      { ...createEmptyProductDraft(''), productScope: 'web_sync', sanityId: '' },
+      false,
+    );
+    expect(groupedMissing.valid).toBe(false);
+    if (!groupedMissing.valid) {
+      expect(groupedMissing.invalidFields.has('name')).toBe(true);
+      expect(groupedMissing.invalidFields.has('categoryId')).toBe(true);
+      expect(groupedMissing.invalidFields.has('sanityId')).toBe(true);
+    }
+
+    const tooLongProduct = validateProductFormDraft(
+      {
+        ...createEmptyProductDraft('cat-1'),
+        name: 'A'.repeat(81),
+        description: 'D'.repeat(161),
+        keywordsRaw: 'K'.repeat(121),
+        sanityId: 'S'.repeat(81),
+        variants: [createEmptyVariantDraft({ priceRaw: '10', costRaw: '2', stockRaw: '1' })],
+      },
+      false,
+    );
+    expect(tooLongProduct.valid).toBe(false);
+    if (!tooLongProduct.valid) {
+      expect(tooLongProduct.invalidFields.has('name')).toBe(true);
+      expect(tooLongProduct.invalidFields.has('description')).toBe(true);
+      expect(tooLongProduct.invalidFields.has('keywords')).toBe(true);
+      expect(tooLongProduct.invalidFields.has('sanityId')).toBe(true);
+    }
+
+    const tooLongVariant = validateProductFormDraft(
+      {
+        ...createEmptyProductDraft('cat-1'),
+        name: 'Pin',
+        multiVariant: true,
+        variants: [
+          createEmptyVariantDraft({
+            label: 'L'.repeat(33),
+            sku: 'X'.repeat(25),
+            priceRaw: '10',
+            costRaw: '2',
+            stockRaw: '1',
+          }),
+        ],
+      },
+      false,
+    );
+    expect(tooLongVariant.valid).toBe(false);
+
+    const tooLongSku = validateProductFormDraft(
+      {
+        ...createEmptyProductDraft('cat-1'),
+        name: 'Pin',
+        variants: [
+          createEmptyVariantDraft({
+            label: 'Única',
+            sku: 'X'.repeat(25),
+            priceRaw: '10',
+            costRaw: '2',
+            stockRaw: '1',
+          }),
+        ],
+      },
+      false,
+    );
+    expect(tooLongSku.valid).toBe(false);
+
+    expect(
+      validateStockAdjustForm({
+        direction: 'add',
+        quantityRaw: '1',
+        reason: 'R'.repeat(81),
+        currentStock: 5,
+      }).valid,
+    ).toBe(false);
   });
 });

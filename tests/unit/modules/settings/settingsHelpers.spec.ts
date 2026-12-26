@@ -88,5 +88,16 @@ describe('settingsValidation', () => {
       beneficiary: 'Lector Pobre',
       clabe: '012180012345678901',
     });
+
+    const tooLongTransfer = validateTransferFormDraft({
+      bankName: 'B'.repeat(33),
+      beneficiary: 'N'.repeat(61),
+      clabe: '012180012345678901',
+    });
+    expect(tooLongTransfer.valid).toBe(false);
+    if (!tooLongTransfer.valid) {
+      expect(tooLongTransfer.invalidFields.has('bankName')).toBe(true);
+      expect(tooLongTransfer.invalidFields.has('beneficiary')).toBe(true);
+    }
   });
 });

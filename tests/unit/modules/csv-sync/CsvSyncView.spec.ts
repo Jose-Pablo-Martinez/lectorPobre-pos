@@ -78,7 +78,7 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
       ?.trigger('click');
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Carga productos desde tu catálogo web');
+    expect(wrapper.text()).toContain('Carga productos desde el catálogo web');
     expect(wrapper.text()).not.toContain('UTF-8 sin BOM');
     expect(wrapper.findAllComponents({ name: 'HelpTipButton' }).length).toBeGreaterThanOrEqual(3);
     expect(wrapper.text()).toContain('xss-batch.csv');
