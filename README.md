@@ -8,6 +8,7 @@
 [![SQLite](https://img.shields.io/badge/SQLite-3-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org)
 [![Vitest](https://img.shields.io/badge/Vitest-Testing-6E9F18?logo=vitest&logoColor=white)](https://vitest.dev)
 [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FCD-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-GitHub_Pages-0F766E?logo=githubpages&logoColor=white)](https://jose-pablo-martinez.github.io/lectorPobre-pos/)
 
 ---
 
@@ -17,6 +18,7 @@ While the online catalog remains the commercial source of truth for published pr
 
 ### Table of Contents
 
+- [Live Web Demo](#live-web-demo)
 - [Technology Stack](#technology-stack)
 - [Architecture Overview](#architecture-overview)
 - [Quick Start](#quick-start)
@@ -24,6 +26,25 @@ While the online catalog remains the commercial source of truth for published pr
 - [Running Tests](#running-tests)
 - [Documentation](#documentation)
 - [Contributing](#contributing)
+
+---
+
+### Live Web Demo
+
+Try **`lectorpobre-pos`** directly in your browser (no installation required):
+
+- **URL:** [https://jose-pablo-martinez.github.io/lectorPobre-pos/](https://jose-pablo-martinez.github.io/lectorPobre-pos/)
+
+> **100% Local & Fictitious Data:** Every product, SVG thumbnail, sale, partner record, and cash cut in the Web Demo is synthetic and stored locally in your browser via `sql.js` (SQLite WASM) + IndexedDB. There is no remote backend, no authentication, and no personal or studio production data.
+
+#### 2-Minute Guided Walkthrough
+1. **Point of Sale (`/#/pos`):** Browse the pre-seeded catalog with offline SVG thumbnails, open the ready-to-checkout draft ticket **`Mesa 2 · Demo`**, try quick discounts, split payment, or offline checkout assistants.
+2. **Catalog (`/#/inventory`):** Review the hybrid `web_sync` / `pos_only` catalog, variants, low-stock traffic lights, and Kardex movement history.
+3. **Promotions (`/#/promotions`):** Inspect local bundle rules such as **`3 Stickers por $60`**.
+4. **Partners (`/#/partners`):** Explore consignment and wholesale tracking isolated from cash cuts.
+5. **Cash Cuts (`/#/sessions`):** Check the active **`FILEY · Stand Demo`** session and switch to *Historial archivado* to inspect **`Bazar Tsunami Mérida · Demo`** with its exact `$675.00` reconciliation.
+6. **Files (`/#/csv-sync`):** Export the `P6.5-C` CSV (only `web_sync` variants), review `catalogo_sanity_demo.csv` in sync logs, or download **`catalogo_prueba_demo.csv`** to test the Dry-Run importer.
+7. **Settings (`/#/settings`):** Notice the forced **Demo Mode** banner/switch and click **Reiniciar datos demo** inside *Modo Demo y diagnóstico* at any time to restore the initial dataset cleanly.
 
 ---
 
@@ -296,6 +317,7 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 
 ### Tabla de Contenidos
 
+- [Demo Web Interactiva](#demo-web-interactiva)
 - [Stack Tecnológico](#stack-tecnológico)
 - [Visión General de la Arquitectura](#visión-general-de-la-arquitectura)
 - [Instalación Rápida](#instalación-rápida)
@@ -303,6 +325,25 @@ Manteniendo al catálogo web como fuente de verdad comercial de precios y produc
 - [Ejecución de Tests](#ejecución-de-tests)
 - [Documentación](#documentación)
 - [Contribución](#contribución)
+
+---
+
+### Demo Web Interactiva
+
+Prueba **`lectorpobre-pos`** directamente en el navegador (sin instalación):
+
+- **URL:** [https://jose-pablo-martinez.github.io/lectorPobre-pos/](https://jose-pablo-martinez.github.io/lectorPobre-pos/)
+
+> **Datos 100 % ficticios y locales:** Todos los productos, miniaturas SVG, ventas, aliados y cortes mostrados en la Demo Web son sintéticos y viven localmente en el navegador mediante `sql.js` (SQLite WASM) e IndexedDB. No existe backend remoto, inicio de sesión ni datos reales del estudio.
+
+#### Recorrido Guiado de 2 Minutos
+1. **Punto de venta (`/#/pos`):** Explora el catálogo precargado con miniaturas SVG offline, abre el borrador **`Mesa 2 · Demo`**, aplica descuentos o prueba pago mixto y asistentes offline en caja.
+2. **Catálogo (`/#/inventory`):** Revisa el catálogo híbrido (`web_sync` / `pos_only`), variantes, semáforo de stock e historial Kardex.
+3. **Promociones (`/#/promotions`):** Consulta las reglas locales de descuento, como **`3 Stickers por $60`**.
+4. **Aliados (`/#/partners`):** Revisa envíos, consignación y liquidaciones aisladas del corte de caja.
+5. **Cortes (`/#/sessions`):** Inspecciona la sesión activa **`FILEY · Stand Demo`** y cambia a *Historial archivado* para ver **`Bazar Tsunami Mérida · Demo`** con arqueo exacto de **`$675.00`**.
+6. **Archivos (`/#/csv-sync`):** Exporta el CSV `P6.5-C` (solo variantes `web_sync`), revisa `catalogo_sanity_demo.csv` en el historial o descarga **`catalogo_prueba_demo.csv`** para probar la vista previa *Dry-Run*.
+7. **Ajustes (`/#/settings`):** Confirma el switch **Activar Modo Demo** forzado por entorno y usa **Reiniciar datos demo** en *Modo Demo y diagnóstico* para restaurar el estado inicial cuando quieras.
 
 ---
 
