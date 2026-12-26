@@ -32,13 +32,6 @@ const statusLabel = computed(() => {
   }
   return `${pendingCount} miniaturas pendientes de descarga`;
 });
-
-const progressPercent = computed(() => {
-  if (!progress || progress.total === 0) {
-    return 0;
-  }
-  return Math.min(100, Math.round((progress.completed / progress.total) * 100));
-});
 </script>
 
 <template>
@@ -68,19 +61,12 @@ const progressPercent = computed(() => {
       <output class="text-xs font-medium tabular-nums text-ink">
         Descargando {{ progress.completed }} de {{ progress.total }}...
       </output>
-      <div
-        role="progressbar"
+      <progress
         aria-label="Progreso de descarga de miniaturas"
-        aria-valuemin="0"
-        :aria-valuemax="Math.max(1, progress.total)"
-        :aria-valuenow="progress.completed"
-        class="h-2 w-full overflow-hidden rounded-full bg-surface-input"
-      >
-        <div
-          class="h-full rounded-full bg-brand-primary transition-[width] duration-150 ease-pos"
-          :style="{ width: `${progressPercent}%` }"
-        />
-      </div>
+        :value="progress.completed"
+        :max="Math.max(1, progress.total)"
+        class="h-2 w-full appearance-none overflow-hidden rounded-full bg-surface-input accent-brand-primary [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-brand-primary [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-surface-input [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand-primary"
+      />
     </div>
 
     <output

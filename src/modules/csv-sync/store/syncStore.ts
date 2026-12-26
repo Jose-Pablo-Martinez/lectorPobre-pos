@@ -59,6 +59,16 @@ function isSameActiveDb(expectedDbName: string): boolean {
   return hasAppServices() && getAppServices().dbName === expectedDbName;
 }
 
+function resolveThumbnailToastTone(
+  downloaded: number,
+  failed: number,
+): 'success' | 'warning' | 'info' {
+  if (downloaded === 0) {
+    return 'info';
+  }
+  return failed > 0 ? 'warning' : 'success';
+}
+
 export const useSyncStore = defineStore('csv-sync', () => {
   const exportableCount = ref(0);
   const recentLogs = shallowRef<readonly SyncLogRecord[]>([]);
@@ -225,8 +235,7 @@ export const useSyncStore = defineStore('csv-sync', () => {
       const summary = TOAST_MESSAGES.thumbnailsSyncResult(result.downloaded, result.failed);
       lastThumbnailSummary.value = summary;
       if (!options.silent) {
-        const tone = result.downloaded > 0 ? (result.failed > 0 ? 'warning' : 'success') : 'info';
-        showToast(summary, tone);
+        showToast(summary, resolveThumbnailToastTone(result.downloaded, result.failed));
       }
       return result;
     } finally {
