@@ -177,7 +177,7 @@ test.describe('ST-10 — Demo Web de portafolio en GitHub Pages (/lectorPobre-po
     );
     expect(sampleCsv.suggestedFilename).toBe('catalogo_prueba_demo.csv');
     const sampleHeader = sampleCsv.text.trim().split(/\r?\n/)[0] ?? '';
-    expect(sampleHeader.split(',').length).toBe(15);
+    expect(sampleHeader.split(',')).toHaveLength(15);
 
     if (shell.isMobileViewport()) {
       await page.getByRole('tab', { name: 'Exportar P6.5-C', exact: true }).click();
@@ -186,7 +186,7 @@ test.describe('ST-10 — Demo Web de portafolio en GitHub Pages (/lectorPobre-po
 
     const exported = await csvSync.exportP65cCsv();
     const exportedLines = exported.text.trim().split(/\r?\n/);
-    expect(exportedLines.length).toBe(9);
+    expect(exportedLines).toHaveLength(9);
     for (const posOnlySku of ['STK-PERI-01', 'PIN-LUN-01', 'LLA-FAN-01']) {
       expect(exported.text).not.toContain(posOnlySku);
     }
