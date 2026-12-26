@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  classifyHttpFailure,
   computeScaledDimensions,
+  downloadThumbnailWithFallback,
+  executeThumbnailCachePipeline,
   fetchBinaryBytes,
+  fetchImageBinaryOnce,
+  fetchImageBinaryWithDiagnostics,
   pickBrowserFile,
   resizeImageBytesToJpeg,
+  validateAndResizeThumbnailBytes,
 } from '@/platform/browserMediaHelpers';
 
 describe('browserMediaHelpers — utilidades compartidas de archivos, red y miniaturas', () => {
@@ -117,5 +123,136 @@ describe('browserMediaHelpers — utilidades compartidas de archivos, red y mini
 
     vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('unsupported codec')));
     expect(await resizeImageBytesToJpeg(raw, 240)).toEqual(raw);
+    expect(await validateAndResizeThumbnailBytes(raw, 240)).toEqual({
+      ok: false,
+      detail: 'El archivo descargado está dañado o no es una imagen válida.',
+    });
+  });
+
+  it('clasifica errores HTTP, detecta offline/MIME inválido/archivo vacío y aplica retry + fallback Sanity', async () => {
+    expect(classifyHttpFailure(404).retryable).toBe(false);
+    expect(classifyHttpFailure(403).retryable).toBe(false);
+    expect(classifyHttpFailure(400).retryable).toBe(false);
+    expect(classifyHttpFailure(415).retryable).toBe(false);
+    expect(classifyHttpFailure(429).retryable).toBe(true);
+    expect(classifyHttpFailure(503).retryable).toBe(true);
+    expect(classifyHttpFailure(418).retryable).toBe(false);
+
+    // Offline inmediato sin llamar fetch
+    vi.stubGlobal('navigator', { onLine: false });
+    const offlineFetch = vi.fn();
+    vi.stubGlobal('fetch', offlineFetch);
+    const offlineRes = await fetchImageBinaryOnce('https://cdn.sanity.io/a.jpg');
+    expect(offlineRes.ok).toBe(false);
+    if (!offlineRes.ok) {
+      expect(offlineRes.reason).toBe('offline');
+      expect(offlineRes.retryable).toBe(true);
+    }
+    expect(offlineFetch).not.toHaveBeenCalled();
+
+    // MIME no imagen y cuerpo vacío
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+          arrayBuffer: () => Promise.resolve(new Uint8Array([1, 2]).buffer),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          headers: new Headers({ 'content-type': 'image/jpeg' }),
+          arrayBuffer: () => Promise.resolve(new Uint8Array(0).buffer),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 500,
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          headers: new Headers({ 'content-type': 'image/jpeg' }),
+          arrayBuffer: () => Promise.resolve(new Uint8Array([9, 9]).buffer),
+        }),
+    );
+
+    const htmlRes = await fetchImageBinaryOnce('https://cdn.sanity.io/html.jpg');
+    expect(htmlRes.ok).toBe(false);
+    if (!htmlRes.ok) {
+      expect(htmlRes.reason).toBe('invalid_content');
+      expect(htmlRes.retryable).toBe(false);
+    }
+
+    const emptyRes = await fetchImageBinaryOnce('https://cdn.sanity.io/empty.jpg');
+    expect(emptyRes.ok).toBe(false);
+    if (!emptyRes.ok) {
+      expect(emptyRes.reason).toBe('invalid_content');
+    }
+
+    // Retry automático ante HTTP 500
+    const retried = await fetchImageBinaryWithDiagnostics('https://cdn.sanity.io/flaky.jpg', {
+      retryDelayMs: 0,
+    });
+    expect(retried.ok).toBe(true);
+
+    // Fallback Sanity ante HTTP 400 en parámetros de transformación
+    const fallbackFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 400 })
+      .mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-type': 'image/png' }),
+        arrayBuffer: () => Promise.resolve(new Uint8Array([5, 6]).buffer),
+      });
+    vi.stubGlobal('fetch', fallbackFetch);
+    const sanityRes = await downloadThumbnailWithFallback(
+      'https://cdn.sanity.io/images/d/p/orig.png?w=1200',
+      { retryDelayMs: 0 },
+    );
+    expect(sanityRes.ok).toBe(true);
+    expect(fallbackFetch).toHaveBeenNthCalledWith(
+      2,
+      'https://cdn.sanity.io/images/d/p/orig.png?w=1200',
+      expect.anything(),
+    );
+
+    // URL inválida en downloadThumbnailWithFallback
+    const badUrl = await downloadThumbnailWithFallback('http://insecure/a.png');
+    expect(badUrl.ok).toBe(false);
+    if (!badUrl.ok) {
+      expect(badUrl.reason).toBe('invalid_url');
+    }
+
+    // Pipeline reporta storage_error si persistBytes falla y invalid_content si está corrupta
+    vi.stubGlobal('createImageBitmap', vi.fn().mockRejectedValue(new Error('corrupt')));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ 'content-type': 'image/jpeg' }),
+        arrayBuffer: () => Promise.resolve(new Uint8Array([1, 2]).buffer),
+      }),
+    );
+    const corruptPipe = await executeThumbnailCachePipeline({
+      cacheKey: 'k-corrupt',
+      remoteUrl: 'https://cdn.sanity.io/images/d/p/corrupt.jpg',
+      checkExisting: async () => null,
+      persistBytes: async () => 'thumbnails/k-corrupt.jpg',
+      retryDelayMs: 0,
+    });
+    expect(corruptPipe).toMatchObject({ ok: false, reason: 'invalid_content', retryable: false });
+
+    vi.stubGlobal('createImageBitmap', undefined);
+    const storagePipe = await executeThumbnailCachePipeline({
+      cacheKey: 'k-storage',
+      remoteUrl: 'https://cdn.sanity.io/images/d/p/ok.jpg',
+      checkExisting: async () => null,
+      persistBytes: async () => {
+        throw new Error('ENOSPC');
+      },
+      retryDelayMs: 0,
+    });
+    expect(storagePipe).toMatchObject({ ok: false, reason: 'storage_error', retryable: true });
   });
 });

@@ -146,6 +146,18 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
     expect(
       await adapter.cacheThumbnail('pin-offline', 'https://example.invalid/pin.jpg'),
     ).toBeNull();
+
+    // Adaptador sin custom resizeImageBytes ejercita validateAndResizeThumbnailBytes por defecto
+    const defaultResizeAdapter = new CapacitorFileTransferAdapter({
+      filesystem,
+      share,
+      fetchBytes: vi.fn().mockResolvedValue(new Uint8Array([4, 5, 6])),
+    });
+    const defaultRes = await defaultResizeAdapter.cacheThumbnailDetailed(
+      'default_resize_key',
+      'https://example.invalid/default.jpg',
+    );
+    expect(defaultRes).toMatchObject({ ok: false, reason: 'invalid_content', retryable: false });
     expect(new CapacitorFileTransferAdapter()).toBeInstanceOf(CapacitorFileTransferAdapter);
   });
 
@@ -198,5 +210,19 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
     const removed = await adapter.clearTempFiles();
     expect(removed).toBe(2);
     expect(filesystem.rmdir).toHaveBeenCalledTimes(1);
+  });
+
+  it('verifica existencia física con localFileExists solo sobre rutas thumbnails/', async () => {
+    const { filesystem, share } = createFakeFsAndShare(['DATA/thumbnails/present.jpg']);
+    const adapter = new CapacitorFileTransferAdapter({ filesystem, share });
+
+    expect(await adapter.localFileExists('   ')).toBe(false);
+    expect(await adapter.localFileExists('file:///data/images/manual.jpg')).toBe(true);
+    expect(
+      await adapter.localFileExists('file:///data/user/0/app/files/thumbnails/present.jpg'),
+    ).toBe(true);
+    expect(
+      await adapter.localFileExists('file:///data/user/0/app/files/thumbnails/missing.jpg'),
+    ).toBe(false);
   });
 });

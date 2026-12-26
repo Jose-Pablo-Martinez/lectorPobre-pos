@@ -10,6 +10,7 @@ import type { PendingThumbnailTarget } from '@/database/repositories/syncReposit
 import {
   THUMBNAIL_DOWNLOAD_CONCURRENCY,
   cleanupObsoleteThumbnails,
+  formatThumbnailFailuresReport,
   runThumbnailCacheQueue,
 } from '@/modules/csv-sync/utils/thumbnailCacheRunner';
 
@@ -19,6 +20,8 @@ function makeTarget(index: number, previousLocalPath: string | null = null): Pen
     entityId: `id-${index}`,
     remoteUrl: `https://cdn.sanity.io/images/demo/prod/item-${index}.png`,
     previousLocalPath,
+    displayName: index % 2 === 0 ? `Producto ${index}` : `Producto ${index} · Variante`,
+    sku: index % 2 === 0 ? null : `SKU-${index}`,
   };
 }
 
@@ -31,7 +34,7 @@ describe('thumbnailCacheRunner — cola post-commit acotada y limpieza obsoleta'
       persistLocalPath: vi.fn(),
       onProgress,
     });
-    expect(res).toEqual({ total: 0, completed: 0, downloaded: 0, failed: 0 });
+    expect(res).toEqual({ total: 0, completed: 0, downloaded: 0, failed: 0, failures: [] });
     expect(onProgress).toHaveBeenCalledWith(res);
   });
 
@@ -80,10 +83,57 @@ describe('thumbnailCacheRunner — cola post-commit acotada y limpieza obsoleta'
     });
 
     expect(maxActive).toBeLessThanOrEqual(THUMBNAIL_DOWNLOAD_CONCURRENCY);
-    expect(result).toEqual({ total: 6, completed: 6, downloaded: 4, failed: 2 });
+    expect(result.total).toBe(6);
+    expect(result.completed).toBe(6);
+    expect(result.downloaded).toBe(4);
+    expect(result.failed).toBe(2);
+    expect(result.failures).toHaveLength(2);
     expect(persisted).toHaveLength(4);
     expect(deleted).toEqual(['thumbnails/old_0.jpg']);
     expect(progressSnapshots.at(-1)).toBe(6);
+  });
+
+  it('utiliza cacheThumbnailDetailed y formatea el reporte de fallos copiable', async () => {
+    const result = await runThumbnailCacheQueue({
+      targets: [makeTarget(0), makeTarget(1)],
+      concurrency: 1,
+      fileTransfer: {
+        cacheThumbnail: vi.fn(),
+        cacheThumbnailDetailed: vi
+          .fn()
+          .mockResolvedValueOnce({
+            ok: false,
+            reason: 'http_error',
+            retryable: false,
+            httpStatus: 404,
+            detail: 'La imagen no existe en el servidor (HTTP 404). Revisar la URL en el CSV.',
+          })
+          .mockResolvedValueOnce({
+            ok: false,
+            reason: 'offline',
+            retryable: true,
+            detail: 'Sin conexión a internet para descargar la miniatura.',
+          }),
+        deleteLocalFile: vi.fn(),
+      },
+      persistLocalPath: vi.fn(),
+    });
+
+    expect(result.failed).toBe(2);
+    expect(result.failures[0]).toMatchObject({
+      scope: 'parent',
+      retryable: false,
+      httpStatus: 404,
+    });
+    expect(result.failures[1]).toMatchObject({
+      scope: 'variant',
+      retryable: true,
+      reason: 'offline',
+    });
+
+    const report = formatThumbnailFailuresReport(result.failures);
+    expect(report).toContain('Principal: Producto 0 | Revisar CSV/imagen');
+    expect(report).toContain('Variante: Producto 1 · Variante [SKU: SKU-1] | Red/Temporal');
   });
 
   it('detiene el consumo de nuevos objetivos al abortar signal y protege fotos manuales en cleanup', async () => {

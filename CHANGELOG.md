@@ -10,6 +10,28 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
+## [1.2.1] - 2026-12-26
+
+### Agregado
+
+- **Diagnóstico individual y reintento inteligente de miniaturas (`RF-03`, `RNF-03`):**
+  - Resultado tipado `ThumbnailCacheResult` y `ThumbnailFailureReason` en `IFileTransferAdapter` (`offline`, `timeout`, `http_error`, `invalid_url`, `invalid_content`, `storage_error`) junto con `localFileExists()` para detectar rutas huérfanas en Android e IndexedDB.
+  - Nuevo componente paginado `ThumbnailFailureList.vue` (`5` por página) con insignia `Principal`/`Variante`, etiqueta `Error de red` vs. `Revisar CSV / imagen`, botón individual `Reintentar` únicamente en errores temporales y acción `Copiar detalle`.
+  - Desglose de pendientes (*principales / variantes*) en `ThumbnailCacheCard.vue` y validación temprana de URLs `https://` en el Dry-Run CSV `set` (`csvSetImportPlanner.ts`).
+
+### Cambiado
+
+- **Pipeline compartido y robusto de descarga (`browserMediaHelpers.ts`):** timeout ampliado a `12 s`, `1` reintento automático tras `500 ms` en fallos temporales con red activa, fallback a URL original ante HTTP `400`/`415` de Sanity CDN, validación estricta de MIME/tamaño/decodificación de imagen y reutilización de `executeThumbnailCachePipeline()` en Capacitor y Web (`0 %` de duplicación).
+- **Mensajes precisos en toasts (`toastMessages.ts`):** el texto `(sin red)` / `Sin conexión` aparece únicamente cuando todos los fallos corresponden a falta de conectividad real.
+- **Versionado Android y paquete (`package.json`, `android/app/build.gradle`):** sincronizados `version` / `versionName` en **`1.2.1`** y elevado `versionCode` a **`4`**.
+
+### Corregido
+
+- **Detección y visualización de miniaturas propias de variantes (`stockRules.ts`, `VariantQuickPickerModal.vue`, `InventoryProductCard.vue`, `ProductSelectorCard.vue`):** `resolveVariantThumbnailSources()` impide que la foto local del padre oculte la URL remota propia de una variante; las tarjetas multi-variante muestran miniatura por renglón y `CollapsibleVariantItem.vue` / `ProductMetadataFields.vue` pasan `:fallback-src`.
+- **Completado de `products.remote_image_url` y preservación en celdas vacías (`syncSetExecutor.ts`, `csvSetImportPlanner.ts`):** evita borrar por accidente la imagen remota padre ante celdas vacías en updates y completa la URL padre si se añaden variantes a un producto existente sin foto.
+
+---
+
 ## [1.2.0] - 2026-12-26
 
 ### Agregado
@@ -114,7 +136,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
-[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v0.1.0-alpha.1...v1.0.0
