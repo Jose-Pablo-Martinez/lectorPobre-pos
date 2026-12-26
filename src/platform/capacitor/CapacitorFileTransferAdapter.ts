@@ -8,16 +8,19 @@ import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppError } from '@/core/domain';
-import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/core/ports';
-import { buildSanityThumbnailDownloadUrl } from '@/core/services/imageUrl';
+import type {
+  IFileTransferAdapter,
+  PickedBinaryFile,
+  PickedTextFile,
+  ThumbnailCacheResult,
+} from '@/core/ports';
 import {
   type SelectedBrowserFile,
-  fetchBinaryBytes,
+  executeThumbnailCachePipeline,
   pickBrowserFile,
   resizeImageBytes,
 } from '@/platform/browserMediaHelpers';
 import {
-  MAX_THUMBNAIL_DIMENSION_PX,
   isShareCancelledError,
   resolveImageMaxDimensionPx,
   sanitizePathSegment,
@@ -68,7 +71,12 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
   private readonly filesystem: FileTransferFilesystemFacade;
   private readonly share: ShareFacade;
   private readonly pickFile: (accept: string) => Promise<SelectedBrowserFile | null>;
-  private readonly fetchBytes: (url: string) => Promise<Uint8Array | null>;
+  private readonly customFetchBytes?: (url: string) => Promise<Uint8Array | null>;
+  private readonly customResizeImageBytes?: (
+    bytes: Uint8Array,
+    maxDimensionPx: number,
+    format?: 'jpeg' | 'png',
+  ) => Promise<Uint8Array>;
   private readonly resizeImageBytes: (
     bytes: Uint8Array,
     maxDimensionPx: number,
@@ -80,7 +88,8 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     this.filesystem = deps.filesystem ?? Filesystem;
     this.share = deps.share ?? Share;
     this.pickFile = deps.pickFile ?? pickBrowserFile;
-    this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
+    this.customFetchBytes = deps.fetchBytes;
+    this.customResizeImageBytes = deps.resizeImageBytes;
     this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytes;
     this.convertFileSrc = deps.convertFileSrc ?? ((filePath) => Capacitor.convertFileSrc(filePath));
   }
@@ -185,33 +194,60 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
   }
 
   public async cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null> {
-    const downloadUrl = buildSanityThumbnailDownloadUrl(remoteUrl);
-    if (!downloadUrl) {
-      return null;
-    }
-    const safeKey = sanitizePathSegment(cacheKey, 'thumb');
-    const path = `thumbnails/${safeKey}.jpg`;
-    try {
-      // Reutiliza caché existente cuando varias variantes heredan o mantienen la misma URL hash.
-      await this.filesystem.stat({ path, directory: Directory.Data });
-      const existing = await this.filesystem.getUri({ path, directory: Directory.Data });
-      return existing.uri;
-    } catch {
-      // Aún no existe en caché local; se intenta descargar si hay conectividad.
-    }
-    const downloaded = await this.fetchBytes(downloadUrl);
-    if (!downloaded) {
-      return null;
-    }
-    const resized = await this.resizeImageBytes(downloaded, MAX_THUMBNAIL_DIMENSION_PX);
-    await this.filesystem.writeFile({
-      path,
-      data: uint8ArrayToBase64(resized),
-      directory: Directory.Data,
-      recursive: true,
+    const result = await this.cacheThumbnailDetailed(cacheKey, remoteUrl);
+    return result.ok ? result.localPath : null;
+  }
+
+  public cacheThumbnailDetailed(
+    cacheKey: string,
+    remoteUrl: string,
+  ): Promise<ThumbnailCacheResult> {
+    return executeThumbnailCachePipeline({
+      cacheKey,
+      remoteUrl,
+      customFetchBytes: this.customFetchBytes,
+      customResizeBytes: this.customResizeImageBytes
+        ? (bytes, maxDim) => this.customResizeImageBytes!(bytes, maxDim, 'jpeg')
+        : undefined,
+      checkExisting: async (safeKey) => {
+        const path = `thumbnails/${safeKey}.jpg`;
+        try {
+          await this.filesystem.stat({ path, directory: Directory.Data });
+          const existing = await this.filesystem.getUri({ path, directory: Directory.Data });
+          return existing.uri;
+        } catch {
+          return null;
+        }
+      },
+      persistBytes: async (safeKey, bytes) => {
+        const path = `thumbnails/${safeKey}.jpg`;
+        await this.filesystem.writeFile({
+          path,
+          data: uint8ArrayToBase64(bytes),
+          directory: Directory.Data,
+          recursive: true,
+        });
+        const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
+        return uri;
+      },
     });
-    const { uri } = await this.filesystem.getUri({ path, directory: Directory.Data });
-    return uri;
+  }
+
+  public async localFileExists(localPath: string): Promise<boolean> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return false;
+    }
+    const match = /thumbnails\/[^/\\?]+$/i.exec(cleanPath);
+    if (!match) {
+      return true;
+    }
+    try {
+      await this.filesystem.stat({ path: match[0], directory: Directory.Data });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   public async deleteLocalFile(localPath: string): Promise<void> {
