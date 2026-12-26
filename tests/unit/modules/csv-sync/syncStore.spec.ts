@@ -344,4 +344,19 @@ describe('useSyncStore — CSV P6.5-C v2 (set / delta / export)', () => {
     expect(store.pendingThumbnailsCount).toBe(0);
     expect(store.thumbnailFailures).toHaveLength(0);
   });
+
+  it('descarga el CSV de prueba demo tolerando cancelación y errores de plataforma', async () => {
+    const store = useSyncStore();
+    const shareSpy = vi.spyOn(ctx.services.fileTransfer, 'saveAndShareCsv').mockResolvedValueOnce();
+    expect(await store.downloadDemoSampleCsv()).toBe(true);
+    expect(shareSpy).toHaveBeenCalledWith('catalogo_prueba_demo.csv', expect.stringContaining('demo-san-06'));
+
+    shareSpy.mockRejectedValueOnce(new AppError('FILE_TRANSFER_CANCELLED', 'Cancelado'));
+    expect(await store.downloadDemoSampleCsv()).toBe(false);
+    expect(store.errorMessage).toBeNull();
+
+    shareSpy.mockRejectedValueOnce(new Error('fallo share demo'));
+    expect(await store.downloadDemoSampleCsv()).toBe(false);
+    expect(store.errorMessage).not.toBeNull();
+  });
 });

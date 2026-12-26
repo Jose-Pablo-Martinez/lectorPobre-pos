@@ -381,4 +381,31 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     await flushPromises();
     wrapper.unmount();
   });
+
+  it('muestra y acciona Descargar CSV de prueba únicamente cuando la base activa es demo', async () => {
+    setViewport(1024, 768);
+    const prodWrapper = mount(CsvSyncView);
+    await flushPromises();
+    expect(prodWrapper.text()).not.toContain('Descargar CSV de prueba');
+
+    const { setAppServices } = await import('@/platform/appServices');
+    const shareSpy = vi.spyOn(ctx.services.fileTransfer, 'saveAndShareCsv').mockResolvedValue();
+    setAppServices({ ...ctx.services, dbMode: 'demo' });
+    await flushPromises();
+
+    expect(prodWrapper.text()).toContain(
+      'Archivo de muestra con 2 actualizaciones y 1 producto nuevo para probar la vista previa.',
+    );
+    const demoCsvBtn = prodWrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descargar CSV de prueba'));
+    expect(demoCsvBtn?.exists()).toBe(true);
+    await demoCsvBtn?.trigger('click');
+    await flushPromises();
+    expect(shareSpy).toHaveBeenCalledWith(
+      'catalogo_prueba_demo.csv',
+      expect.stringContaining('demo-san-01'),
+    );
+    prodWrapper.unmount();
+  });
 });
