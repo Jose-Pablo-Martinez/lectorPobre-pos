@@ -5,10 +5,11 @@
  * locales de diagnóstico sin telemetría externa (`RNF-01`) y limpieza de caché temporal (`RNF-03`).
  * @satisfies RF-26, RNF-01, RNF-03, RC-07, RC-01, RC-02
  */
-import { Trash2 } from '@lucide/vue';
-import { computed, useId } from 'vue';
+import { RotateCcw, Trash2 } from '@lucide/vue';
+import { computed, ref, useId } from 'vue';
 import type { LocalDiagnosticsCounts } from '@/database/repositories/settingsRepository';
 import type { DatabaseMode } from '@/platform';
+import ConfirmModal from '@/shared/components/ConfirmModal.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import SettingsAccordionCard from './SettingsAccordionCard.vue';
@@ -32,13 +33,21 @@ const expanded = defineModel<boolean>('expanded', { default: false });
 
 const emit = defineEmits<{
   'toggle-demo': [enabled: boolean];
+  'reset-demo': [];
   'clear-temp': [];
 }>();
 
 const demoSwitchId = useId();
+const confirmResetOpen = ref(false);
+const isDemoActive = computed(() => forceDemoMode || dbMode === 'demo');
 const cardSummary = computed(
   () => `Base: ${dbMode === 'demo' ? 'Demo' : 'Prod'} · ${diagnostics.productsCount} prod.`,
 );
+
+function handleConfirmReset(): void {
+  confirmResetOpen.value = false;
+  emit('reset-demo');
+}
 </script>
 
 <template>
@@ -101,14 +110,39 @@ const cardSummary = computed(
       </div>
     </dl>
 
-    <TouchButton
-      variant="secondary"
-      full-width
-      :disabled="saving"
-      @click="emit('clear-temp')"
-    >
-      <Trash2 class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Limpiar temporales</span>
-    </TouchButton>
+    <div class="flex flex-col gap-3">
+      <TouchButton
+        variant="secondary"
+        full-width
+        :disabled="saving"
+        @click="emit('clear-temp')"
+      >
+        <Trash2 class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Limpiar temporales</span>
+      </TouchButton>
+
+      <TouchButton
+        v-if="isDemoActive"
+        variant="danger-subtle"
+        full-width
+        :disabled="saving"
+        @click="confirmResetOpen = true"
+      >
+        <RotateCcw class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Reiniciar datos demo</span>
+      </TouchButton>
+    </div>
+
+    <ConfirmModal
+      v-if="isDemoActive"
+      :open="confirmResetOpen"
+      title="¿Reiniciar datos demo?"
+      message="Se borrarán los cambios actuales en la base demo y se restaurarán los productos, ventas y aliados de ejemplo."
+      confirm-label="Reiniciar"
+      cancel-label="Cancelar"
+      variant="danger"
+      @cancel="confirmResetOpen = false"
+      @confirm="handleConfirmReset"
+    />
   </SettingsAccordionCard>
 </template>

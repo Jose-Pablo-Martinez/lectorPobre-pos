@@ -25,6 +25,7 @@ import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { buildP65cExportFilename, detectCsvModeFromHeaders } from '../utils/csvSyncFormatters';
+import { DEMO_SAMPLE_CSV_FILENAME, buildDemoSampleCsv } from '../utils/demoSampleCsv';
 import {
   type ThumbnailDownloadFailure,
   type ThumbnailSyncProgress,
@@ -502,6 +503,26 @@ export const useSyncStore = defineStore('csv-sync', () => {
     }
   }
 
+  async function downloadDemoSampleCsv(): Promise<boolean> {
+    errorMessage.value = null;
+    try {
+      await getAppServices().fileTransfer.saveAndShareCsv(
+        DEMO_SAMPLE_CSV_FILENAME,
+        buildDemoSampleCsv(),
+      );
+      showToast(TOAST_MESSAGES.demoSampleCsvDownloaded, 'success', TOAST_DURATION_SHORT_MS);
+      return true;
+    } catch (error) {
+      if (isAppError(error) && error.code === 'FILE_TRANSFER_CANCELLED') {
+        return false;
+      }
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
+      return false;
+    }
+  }
+
   return {
     exportableCount,
     recentLogs,
@@ -532,6 +553,7 @@ export const useSyncStore = defineStore('csv-sync', () => {
     clearSelectedImport,
     applyDryRunPlan,
     exportWebCatalogCsv,
+    downloadDemoSampleCsv,
     syncPendingThumbnails,
     retrySingleThumbnail,
     copyThumbnailFailuresReport,

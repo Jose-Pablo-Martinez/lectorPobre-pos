@@ -95,6 +95,8 @@ export const TOAST_MESSAGES = {
   backupRestored: 'Respaldo restaurado',
   demoModeEnabled: 'Modo Demo activado',
   demoModeDisabled: 'Modo Demo desactivado',
+  demoResetSuccess: 'Datos demo restaurados',
+  demoSampleCsvDownloaded: 'CSV de prueba generado',
   unsavedSettingsWarning: 'Guarda o corrige los cambios resaltados antes de salir',
   tempCacheCleared: (count: number): string => {
     if (count === 0) {

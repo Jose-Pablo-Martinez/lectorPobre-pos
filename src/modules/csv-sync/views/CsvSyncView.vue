@@ -7,8 +7,8 @@
  * manual y monitoreo de miniaturas offline (`RNF-03`).
  * @satisfies RF-03, RF-04, RNF-03, RNF-05, RNF-08, RC-01, RC-02
  */
-import { computed, onMounted, ref } from 'vue';
-import { hasAppServices } from '@/platform/appServices';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { getAppServices, hasAppServices, subscribeAppServices } from '@/platform/appServices';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import CsvExportPanel from '../components/CsvExportPanel.vue';
 import CsvImportDryRunPanel from '../components/CsvImportDryRunPanel.vue';
@@ -21,6 +21,19 @@ type CsvTab = 'import' | 'export';
 const syncStore = useSyncStore();
 const { usesSplitView } = useViewportLayout();
 const activeTab = ref<CsvTab>('import');
+const isDemoMode = ref(hasAppServices() && getAppServices().dbMode === 'demo');
+
+const unsubscribeServices = subscribeAppServices((next) => {
+  isDemoMode.value = next?.dbMode === 'demo';
+});
+
+onBeforeUnmount(() => {
+  unsubscribeServices();
+});
+
+function handleDownloadDemoCsv(): void {
+  void syncStore.downloadDemoSampleCsv();
+}
 
 const thumbnailCardProps = computed(() => ({
   pendingCount: syncStore.pendingThumbnailsCount,
@@ -114,7 +127,9 @@ onMounted(async () => {
           :applying="syncStore.applying"
           :can-apply="syncStore.canApplyDryRun"
           :error-message="syncStore.errorMessage"
+          :is-demo-mode="isDemoMode"
           @pick-file="syncStore.pickAndAnalyzeCsv"
+          @download-demo-csv="handleDownloadDemoCsv"
           @change-mode="syncStore.setImportMode"
           @update:adopt-csv-stock="syncStore.setAdoptCsvStock"
           @update:create-entry-note="syncStore.createEntryNote = $event"
