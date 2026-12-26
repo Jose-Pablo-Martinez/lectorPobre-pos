@@ -180,7 +180,7 @@ function handleSave(): void {
       <div>
         <h4 class="text-xs font-semibold text-ink">Guía rápida</h4>
         <p class="mt-0.5 text-xs text-ink-muted">
-          Recorrido Por los módulos de la app.
+          Recorrido por los módulos de la app.
         </p>
       </div>
       <TouchSwitch

@@ -60,7 +60,7 @@ async function handleNavigateToModule(): Promise<void> {
   <BottomSheet
     :open="isGuideOpen"
     title="Guía rápida"
-    description="Recorrido breve por cada sección"
+    description="Recorrido breve por cada módulo de la app"
     close-label="Cerrar guía rápida"
     placement="center"
     max-width="xl"
