@@ -17,6 +17,7 @@ export interface SetSyncExecutionStats {
   readonly skippedRows: number;
   readonly changedImageParentIds: readonly string[];
   readonly changedImageVariantIds: readonly string[];
+  readonly obsoleteThumbnailPaths: readonly string[];
 }
 
 const DEFAULT_SET_COLUMN_FLAGS: CsvSetColumnFlags = {
@@ -50,16 +51,24 @@ function resolveNextImageColumns(
   readonly nextRemote: string | null;
   readonly nextLocal: string | null;
   readonly needsCacheRefresh: boolean;
+  readonly obsoleteLocalPath: string | null;
 } {
   if (!hasColumn || areRemoteImageUrlsEquivalent(currentRemote, incomingRemote)) {
-    return { nextRemote: currentRemote, nextLocal: currentLocal, needsCacheRefresh: false };
+    return {
+      nextRemote: currentRemote,
+      nextLocal: currentLocal,
+      needsCacheRefresh: false,
+      obsoleteLocalPath: null,
+    };
   }
-  const shouldInvalidateLocal = !currentLocal || isCachedThumbnailPath(currentLocal);
+  const isCachedLocal = Boolean(currentLocal) && isCachedThumbnailPath(currentLocal);
+  const shouldInvalidateLocal = !currentLocal || isCachedLocal;
   const nextLocal = shouldInvalidateLocal ? null : currentLocal;
   return {
     nextRemote: incomingRemote,
     nextLocal,
     needsCacheRefresh: incomingRemote !== null && nextLocal === null,
+    obsoleteLocalPath: isCachedLocal ? currentLocal : null,
   };
 }
 
@@ -163,9 +172,18 @@ async function updateParentRowInTx(
     readonly parentActiveById: ReadonlyMap<string, boolean>;
     readonly nowIso: string;
     readonly changedImageParentIds: Set<string>;
+    readonly obsoleteThumbnailPaths: Set<string>;
   },
 ): Promise<void> {
-  const { row, flags, categoryCache, parentActiveById, nowIso, changedImageParentIds } = params;
+  const {
+    row,
+    flags,
+    categoryCache,
+    parentActiveById,
+    nowIso,
+    changedImageParentIds,
+    obsoleteThumbnailPaths,
+  } = params;
   if (flags.hasCategory || flags.hasSubcategories || flags.hasKeywords) {
     await updateParentTaxonomyInTx(tx, {
       productId: current.product_id,
@@ -184,6 +202,9 @@ async function updateParentRowInTx(
   );
   if (parentImg.needsCacheRefresh) {
     changedImageParentIds.add(current.product_id);
+  }
+  if (parentImg.obsoleteLocalPath) {
+    obsoleteThumbnailPaths.add(parentImg.obsoleteLocalPath);
   }
   const nextParentActive = flags.hasActive
     ? (parentActiveById.get(current.product_id) ?? row.isActive)
@@ -224,6 +245,7 @@ async function applyVariantUpdateRow(
     readonly parentActiveById: ReadonlyMap<string, boolean>;
     readonly changedImageParentIds: Set<string>;
     readonly changedImageVariantIds: Set<string>;
+    readonly obsoleteThumbnailPaths: Set<string>;
   },
 ): Promise<void> {
   const { variantId, row, adoptCsvStock, syncLogId, nowIso, flags, updatedParents } = params;
@@ -254,6 +276,9 @@ async function applyVariantUpdateRow(
   );
   if (variantImg.needsCacheRefresh) {
     params.changedImageVariantIds.add(variantId);
+  }
+  if (variantImg.obsoleteLocalPath) {
+    params.obsoleteThumbnailPaths.add(variantImg.obsoleteLocalPath);
   }
   const nextStock = adoptCsvStock ? row.stock : current.stock;
   await tx.execute(
@@ -334,6 +359,7 @@ export async function executeCsvSetImportInTx(
   const updatedParents = new Set<string>();
   const changedImageParentIds = new Set<string>();
   const changedImageVariantIds = new Set<string>();
+  const obsoleteThumbnailPaths = new Set<string>();
   const parentActiveById = flags.hasActive
     ? await computeParentActiveStates(tx, plan.previewRows, rowsByNumber)
     : new Map<string, boolean>();
@@ -379,6 +405,7 @@ export async function executeCsvSetImportInTx(
       parentActiveById,
       changedImageParentIds,
       changedImageVariantIds,
+      obsoleteThumbnailPaths,
     });
     updatedVariants += 1;
   }
@@ -392,5 +419,6 @@ export async function executeCsvSetImportInTx(
     skippedRows,
     changedImageParentIds: Array.from(changedImageParentIds),
     changedImageVariantIds: Array.from(changedImageVariantIds),
+    obsoleteThumbnailPaths: Array.from(obsoleteThumbnailPaths),
   };
 }
