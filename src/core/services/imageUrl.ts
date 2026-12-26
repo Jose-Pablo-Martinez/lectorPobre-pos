@@ -19,6 +19,45 @@ export const SANITY_THUMB_QUERY_PARAMS = {
 } as const;
 
 const CACHED_THUMBNAIL_MARKERS = ['thumbnails/', 'lp-thumb:'] as const;
+const FNV_OFFSET_BASIS = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
+/**
+ * Calcula un hash determinista corto FNV-1a de 32 bits en hexadecimal (8 caracteres minúsculas).
+ * Permite versionar la clave local de caché cuando cambia la URL remota sin dependencias de Node/DOM.
+ *
+ * @param input - Cadena canónica de entrada.
+ * @returns Hash hexadecimal de longitud fija `8`.
+ * @satisfies RNF-03, RNF-10
+ */
+export function computeShortUrlHash(input: string): string {
+  let hash = FNV_OFFSET_BASIS;
+  for (let index = 0; index < input.length; index += 1) {
+    hash ^= input.codePointAt(index) ?? 0;
+    hash = Math.imul(hash, FNV_PRIME) >>> 0;
+  }
+  return hash.toString(16).padStart(8, '0');
+}
+
+/**
+ * Construye una clave de caché de miniatura que incorpora un hash corto de la URL comparable
+ * (`cdn.sanity.io` sin query params variables), invalidando automáticamente archivos antiguos
+ * al cambiar el asset en Sanity sin generar falsos positivos.
+ *
+ * @param scope - Ámbito de la entidad (`'parent'` o `'variant'`).
+ * @param entityId - Identificador local en SQLite.
+ * @param remoteUrl - URL remota `https:`.
+ * @returns Clave determinista con formato `${scope}_${entityId}_${hash8}`.
+ * @satisfies RF-03, RNF-03, RNF-10
+ */
+export function buildThumbnailCacheKey(
+  scope: 'parent' | 'variant',
+  entityId: string,
+  remoteUrl: string,
+): string {
+  const canonical = getComparableImageKey(remoteUrl) ?? remoteUrl.trim();
+  return `${scope}_${entityId}_${computeShortUrlHash(canonical)}`;
+}
 
 function parseHttpsUrl(rawUrl: string | null | undefined): URL | null {
   const trimmed = rawUrl?.trim() ?? '';
