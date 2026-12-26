@@ -11,7 +11,7 @@ import type { ProductVariant, ProductWithVariants } from '@/core/domain';
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   evaluateVariantStockStatus,
-  resolveVariantImagePath,
+  resolveVariantThumbnailSources,
 } from '@/core/services/stockRules';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import BottomSheet from './BottomSheet.vue';
@@ -56,16 +56,15 @@ const variantOptions = computed(() => {
       const attrsSummary = (variant.attributes ?? [])
         .map((attr) => `${attr.attrName}: ${attr.attrValue}`)
         .join(' · ');
-      const localSrc = resolveVariantImagePath(product, variant);
-      const remoteSrc = variant.remoteImageUrl ?? product.remoteImageUrl;
+      const { localPath, fallbackSrc } = resolveVariantThumbnailSources(product, variant);
       return {
         variant,
         available,
         status,
         disabled,
         attrsSummary,
-        imageSrc: localSrc ?? remoteSrc,
-        fallbackImageSrc: localSrc ? remoteSrc : null,
+        imageSrc: localPath ?? fallbackSrc,
+        fallbackImageSrc: localPath ? fallbackSrc : null,
       };
     });
 });

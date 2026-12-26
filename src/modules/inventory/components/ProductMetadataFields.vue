@@ -252,6 +252,7 @@ function fieldBorderClass(key: string): string {
     >
       <CachedThumbnail
         :src="draft.localImagePath ?? draft.remoteImageUrl"
+        :fallback-src="draft.localImagePath ? draft.remoteImageUrl : null"
         :alt="draft.name || 'Producto'"
         size="md"
       />
