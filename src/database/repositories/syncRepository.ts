@@ -22,16 +22,22 @@ import {
 import { type SyncLogDbRow, type SyncLogRecord, mapSyncLogRow } from './syncRowMappers';
 import { executeCsvSetImportInTx } from './syncSetExecutor';
 import {
+  type CachedThumbnailEntry,
   type PendingThumbnailTarget,
   type ThumbnailEntityScope,
   clearOrphanThumbnailPath,
   countPendingThumbnails,
+  listCachedThumbnailEntries,
   listPendingThumbnailTargets,
   updateEntityLocalImagePath,
 } from './thumbnailSyncOps';
 
 export type { SyncLogRecord } from './syncRowMappers';
-export type { PendingThumbnailTarget, ThumbnailEntityScope } from './thumbnailSyncOps';
+export type {
+  CachedThumbnailEntry,
+  PendingThumbnailTarget,
+  ThumbnailEntityScope,
+} from './thumbnailSyncOps';
 
 interface CatalogVariantQueryRow {
   readonly variant_id: string;
@@ -325,6 +331,8 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
     listSyncLogs,
     listPendingThumbnailTargets: (): Promise<readonly PendingThumbnailTarget[]> =>
       listPendingThumbnailTargets(db),
+    listCachedThumbnailEntries: (): Promise<readonly CachedThumbnailEntry[]> =>
+      listCachedThumbnailEntries(db),
     countPendingThumbnails: (): Promise<number> => countPendingThumbnails(db),
     updateEntityLocalImagePath: (input: {
       readonly scope: ThumbnailEntityScope;
