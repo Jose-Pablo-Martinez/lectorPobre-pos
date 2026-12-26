@@ -98,5 +98,6 @@ export type {
   CsvImportMode,
   CsvImportPlan,
   CsvPreviewRow,
+  CsvSetColumnFlags,
   CsvStockRow,
 } from './csv';

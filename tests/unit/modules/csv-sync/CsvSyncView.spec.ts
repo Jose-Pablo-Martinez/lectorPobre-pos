@@ -59,6 +59,7 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     expect(wrapper.findAll('img')).toHaveLength(0);
     expect(wrapper.text()).toContain(xssPayload);
     expect(wrapper.text()).toContain('Página 1 de 2');
+    expect(wrapper.text()).not.toContain('revisar las promociones por categoría');
 
     // Filtrar por Errores y luego aplicar cambios válidos
     await wrapper
@@ -185,5 +186,44 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
       ?.trigger('click');
     await flushPromises();
     exportWrapper.unmount();
+  });
+
+  it('muestra aviso para revisar promociones cuando el Dry-Run detecta cambios de categoría', async () => {
+    setViewport(1024, 768);
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Stickers',
+      slug: 'stickers',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Sticker Demo',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-cat-chg',
+      sku: 'STK-CHG-1',
+      stock: 5,
+      priceCents: 2500,
+    });
+
+    const csv = [
+      'sanity_id,variant_key,sku,nombre,categoria,stock,precio,activo',
+      'san-cat-chg,,STK-CHG-1,Sticker Demo,Prints,5,25.00,true',
+    ].join('\n');
+    vi.spyOn(ctx.services.fileTransfer, 'pickCsvFile').mockResolvedValueOnce({
+      name: 'cat-change.csv',
+      content: csv,
+      sizeBytes: csv.length,
+    });
+
+    const wrapper = mount(CsvSyncView);
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Seleccionar CSV'))
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('revisar las promociones por categoría');
+    expect(wrapper.text()).toContain('Se actualizará: categoría.');
+    wrapper.unmount();
   });
 });

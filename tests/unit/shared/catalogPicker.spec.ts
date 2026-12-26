@@ -141,6 +141,14 @@ const multiVariantProduct: ProductWithVariants = {
 
 describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPickerModal`, `VisualCatalogPicker`)', () => {
   const wrappers: Array<ReturnType<typeof mount>> = [];
+  const originalWidth = window.innerWidth;
+  const originalHeight = window.innerHeight;
+
+  const setViewport = (width: number, height: number): void => {
+    Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
+    window.dispatchEvent(new Event('resize'));
+  };
 
   const track = <T extends ReturnType<typeof mount>>(wrapper: T): T => {
     wrappers.push(wrapper);
@@ -151,6 +159,7 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
     while (wrappers.length > 0) {
       wrappers.pop()?.unmount();
     }
+    setViewport(originalWidth, originalHeight);
     clearOverlayStack();
   });
 
@@ -196,6 +205,7 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
   });
 
   it('VisualCatalogPicker soporta búsqueda difusa, filtros AND categoría/subcategoría y paginación', async () => {
+    setViewport(1024, 768);
     const wrapper = track(
       mount(VisualCatalogPicker, {
         props: {
@@ -356,5 +366,111 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
       .vm.$emit('update:modelValue', '__all__');
     await wrapper.vm.$nextTick();
     expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(true);
+  });
+
+  it('en smartphone 360×800 agrupa categoría y subcategorías en selectores compactos sin chips y pagina con resumen', async () => {
+    setViewport(360, 800);
+    const wrapper = track(
+      mount(VisualCatalogPicker, {
+        props: {
+          products: [simpleProduct, multiVariantProduct],
+          categories,
+          subcategories,
+          paginationMode: 'pages',
+          pageSize: 1,
+        },
+      }),
+    );
+
+    expect(wrapper.findComponent({ name: 'TouchSelect' }).exists()).toBe(true);
+    expect(wrapper.text()).toContain('Mostrando 1–1 de 2');
+
+    // Al elegir Llaveros aparece TouchMultiSelect al lado sin renderizar pila de chips
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', 'cat-key');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findComponent({ name: 'TouchMultiSelect' }).exists()).toBe(true);
+    expect(wrapper.find('fieldset').exists()).toBe(false);
+
+    // Aplicar filtro múltiple de subcategorías desde TouchMultiSelect
+    wrapper
+      .findComponent({ name: 'TouchMultiSelect' })
+      .vm.$emit('update:modelValue', ['sub-drag']);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain('Llavero Dragón Acrílico');
+    expect(wrapper.text()).toContain('1 producto');
+
+    // Limpiar filtros regresa a 2 resultados paginados
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text() === 'Limpiar filtros')!
+      .trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).toContain('Mostrando 1–1 de 2');
+
+    // Al cambiar de página se actualiza el rango e invoca scrollIntoView
+    const scrollSpy = vi.fn();
+    wrapper.get('section[aria-label="Selector visual de productos"]').element.scrollIntoView =
+      scrollSpy;
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))!
+      .trigger('click');
+    expect(wrapper.text()).toContain('Mostrando 2–2 de 2');
+    expect(scrollSpy).toHaveBeenCalledOnce();
+  });
+
+  it('en tableta 1024×768 usa TouchMultiSelect cuando una categoría tiene más de 4 subcategorías', async () => {
+    setViewport(1024, 768);
+    const manySubs: Subcategory[] = Array.from({ length: 5 }, (_, idx) => ({
+      id: `sub-m-${idx}`,
+      sanityId: null,
+      categoryId: 'cat-key',
+      name: `Sub ${idx + 1}`,
+      slug: `sub-${idx + 1}`,
+      sortOrder: idx,
+      updatedAt: NOW,
+    }));
+    const wrapper = track(
+      mount(VisualCatalogPicker, {
+        props: {
+          products: [simpleProduct, multiVariantProduct],
+          categories,
+          subcategories: manySubs,
+        },
+      }),
+    );
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text() === 'Llaveros')!
+      .trigger('click');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findComponent({ name: 'TouchMultiSelect' }).exists()).toBe(true);
+    expect(wrapper.text()).toContain('Filtrar subcategorías');
+    expect(wrapper.html()).toContain('xl:grid-cols-3');
+    expect(wrapper.html()).toContain('2xl:grid-cols-4');
+  });
+
+  it('en celular horizontal 800×360 compacta categoría y subcategorías en selectores táctiles', async () => {
+    setViewport(800, 360);
+    const wrapper = track(
+      mount(VisualCatalogPicker, {
+        props: {
+          products: [simpleProduct, multiVariantProduct],
+          categories,
+          subcategories,
+        },
+      }),
+    );
+
+    expect(wrapper.findComponent({ name: 'TouchSelect' }).exists()).toBe(true);
+    wrapper
+      .findComponent({ name: 'TouchSelect' })
+      .vm.$emit('update:modelValue', 'cat-key');
+    await wrapper.vm.$nextTick();
+    expect(wrapper.findComponent({ name: 'TouchMultiSelect' }).exists()).toBe(true);
+    expect(wrapper.find('fieldset').exists()).toBe(false);
   });
 });

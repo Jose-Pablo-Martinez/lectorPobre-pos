@@ -124,9 +124,9 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
           <span class="text-xs font-semibold text-ink">Modo de importación</span>
           <HelpTipButton
             title="Modo de importación"
-            description="Elige cómo interpretar las columnas del archivo CSV."
+            description="Define cómo interpretar las columnas del archivo CSV entrante."
             :details="[
-              'Catálogo web completo: crea productos nuevos y actualiza nombres, precios o existencias desde la web.',
+              'Catálogo web completo: crea productos nuevos y actualiza nombres, precios, existencias, imágenes, categorías, subcategorías y palabras clave.',
               'Sumar o restar piezas (+N / -N): ajusta cantidades por SKU usando diferencias positivas o negativas.',
             ]"
           />
@@ -180,10 +180,10 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       </div>
       <HelpTipButton
         title="Adoptar existencias del CSV"
-        description="Define si el archivo reemplaza las cantidades que ya tienes en el POS."
+        description="Define si el archivo reemplaza las cantidades locales existentes en el POS."
         :details="[
-          'Activado: sobrescribe tus existencias locales con la columna stock del CSV.',
-          'Desactivado: actualiza nombres/precios y crea productos nuevos, pero conserva tus existencias locales actuales.',
+          'Activado: sobrescribe las existencias locales con la columna stock del CSV.',
+          'Desactivado: actualiza nombres, precios, imágenes y taxonomía y crea productos nuevos, conservando las existencias locales actuales.',
         ]"
       />
     </div>
@@ -247,6 +247,14 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
           </dd>
         </div>
       </dl>
+
+      <output
+        v-if="plan.hasCategoryChanges"
+        class="block rounded-xl border border-status-warn/45 bg-status-warn/10 px-3 py-2 text-xs font-medium text-ink"
+      >
+        Hay cambios de categoría en este archivo. Si se renombraron categorías en la web, conviene
+        revisar las promociones por categoría.
+      </output>
 
       <div
         role="tablist"

@@ -385,4 +385,111 @@ describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB
       }
     }, 'INVALID_CSV_FORMAT');
   });
+
+  it('actualiza solo imagen invalidando caché thumbnails (sin tocar fotos manuales), limpia imagen variante y actualiza taxonomía protegiendo promociones', async () => {
+    const ctx = await openContext();
+
+    // Importación inicial con 2 variantes: padre con foto y v2 con foto propia
+    const initialCsv = [
+      'sanity_id,variant_key,sku,slug,nombre,variante,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+      'san-upd-1,vk-1,UPD-1,llavero-upd,Llavero Test,Rojo,Stickers,Vinil,5,50.00,true,https://cdn.sanity.io/images/d/p/old.jpg?w=400,,rojo|sticker',
+      'san-upd-1,vk-2,UPD-2,llavero-upd,Llavero Test,Azul,Stickers,Vinil,3,55.00,true,https://cdn.sanity.io/images/d/p/old.jpg?w=400,https://cdn.sanity.io/images/d/p/var-old.jpg?w=400,rojo|sticker',
+    ].join('\n');
+    const firstPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(initialCsv, Buffer.byteLength(initialCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvSetPlan(firstPlan, { fileName: 'initial.csv' });
+
+    const createdProd = (await ctx.products.listProductsWithVariants(true))[0]!;
+    const stickersCatId = createdProd.categoryId;
+    const var1 = createdProd.variants.find((v) => v.sku === 'UPD-1')!;
+    const var2 = createdProd.variants.find((v) => v.sku === 'UPD-2')!;
+
+    // Simular miniatura cacheada en padre y en variante 2, y promoción ligada a Stickers
+    await ctx.products.updateProduct(createdProd.id, {
+      localImagePath: 'file:///data/user/0/app/files/thumbnails/parent_old.jpg',
+    });
+    await ctx.products.updateVariant(var2.id, {
+      localImagePath: 'file:///data/user/0/app/files/thumbnails/var2_old.jpg',
+    });
+    const promo = await ctx.promotions.createPromotion({
+      name: 'Promo Stickers',
+      promoType: 'percent_off',
+      scopeType: 'category',
+      discountBps: 1000,
+      isAutoApply: true,
+      targets: [{ targetType: 'category', categoryId: stickersCatId, requiredQty: 1 }],
+    });
+
+    // Actualizar solo imagen padre (nueva URL), limpiar imagen variante 2, cambiar categoría+subcat+keywords y desactivar solo v1
+    const updateCsv = [
+      'sanity_id,variant_key,sku,slug,nombre,variante,categoria,subcategorias,stock,precio,activo,imagen_url,imagen_variante_url,palabras_clave',
+      'san-upd-1,vk-1,UPD-1,llavero-upd,Llavero Test,Rojo,Llaveros,Locales,5,50.00,false,https://cdn.sanity.io/images/d/p/new.jpg?w=240,,llavero|nuevo',
+      'san-upd-1,vk-2,UPD-2,llavero-upd,Llavero Test,Azul,Llaveros,Locales,3,55.00,true,https://cdn.sanity.io/images/d/p/new.jpg?w=240,,llavero|nuevo',
+    ].join('\n');
+    const updatePlan = buildCsvSetImportPlan(
+      parseIncomingCsv(updateCsv, Buffer.byteLength(updateCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    expect(updatePlan.hasCategoryChanges).toBe(true);
+    expect(updatePlan.updateCount).toBe(2);
+    await ctx.sync.applyCsvSetPlan(updatePlan, { fileName: 'update-img-tax.csv' });
+
+    const after = (await ctx.products.listProductsWithVariants(true))[0]!;
+    const categories = await ctx.products.listCategories();
+    const llaverosCat = categories.find((c) => c.slug === 'llaveros')!;
+    const llaverosSubs = await ctx.products.listSubcategories(llaverosCat.id);
+    expect(after.categoryId).toBe(llaverosCat.id);
+    expect(after.subcategoryIds).toEqual([llaverosSubs[0]!.id]);
+    expect(after.keywords).toEqual(['llavero', 'nuevo']);
+    expect(after.remoteImageUrl).toContain('/new.jpg');
+    expect(after.localImagePath).toBeNull();
+    // Variante 1 inactiva + Variante 2 activa => padre permanece ACTIVO
+    expect(after.isActive).toBe(true);
+    expect(after.variants.find((v) => v.id === var1.id)?.isActive).toBe(false);
+    const updatedVar2 = after.variants.find((v) => v.id === var2.id)!;
+    expect(updatedVar2.isActive).toBe(true);
+    expect(updatedVar2.remoteImageUrl).toBeNull();
+    expect(updatedVar2.localImagePath).toBeNull();
+
+    // La categoría anterior Stickers y la promoción ligada a ella permanecen intactas
+    expect(categories.find((c) => c.id === stickersCatId)).toBeDefined();
+    const savedPromo = await ctx.promotions.getPromotionById(promo.id);
+    expect(savedPromo?.targets).toHaveLength(1);
+    expect(savedPromo?.targets[0]?.categoryId).toBe(stickersCatId);
+
+    // Subir foto manual en `images/`: un cambio de URL en CSV NO debe borrarla
+    await ctx.products.updateProduct(createdProd.id, {
+      localImagePath: 'file:///data/user/0/app/files/images/manual_photo.jpg',
+    });
+    const manualPhotoCsv = [
+      'sanity_id,variant_key,sku,nombre,stock,precio,imagen_url',
+      'san-upd-1,vk-1,UPD-1,Llavero Test,5,50.00,https://cdn.sanity.io/images/d/p/another.jpg?w=240',
+    ].join('\n');
+    const manualPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(manualPhotoCsv, Buffer.byteLength(manualPhotoCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvSetPlan(manualPlan, { fileName: 'keep-manual.csv' });
+    const afterManual = (await ctx.products.listProductsWithVariants(true))[0]!;
+    expect(afterManual.localImagePath).toBe('file:///data/user/0/app/files/images/manual_photo.jpg');
+    expect(afterManual.remoteImageUrl).toContain('/another.jpg');
+    // Como faltaban columnas `categoria` y `subcategorias`, no se limpiaron
+    expect(afterManual.categoryId).toBe(llaverosCat.id);
+    expect(afterManual.subcategoryIds).toEqual([llaverosSubs[0]!.id]);
+
+    // Columna `subcategorias` presente y vacía sí limpia `product_subcategories`
+    const clearSubCsv = [
+      'sanity_id,variant_key,sku,nombre,categoria,subcategorias,stock,precio',
+      'san-upd-1,vk-1,UPD-1,Llavero Test,Llaveros,,5,50.00',
+    ].join('\n');
+    const clearSubPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(clearSubCsv, Buffer.byteLength(clearSubCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvSetPlan(clearSubPlan, { fileName: 'clear-subs.csv' });
+    const afterClear = (await ctx.products.listProductsWithVariants(true))[0]!;
+    expect(afterClear.subcategoryIds).toEqual([]);
+  });
 });

@@ -37,21 +37,21 @@ function goToPage(page: number): void {
     <button
       type="button"
       :disabled="currentPage <= 1"
-      class="inline-flex min-h-touch min-w-touch items-center justify-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input disabled:cursor-not-allowed disabled:opacity-45"
+      class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input disabled:cursor-not-allowed disabled:opacity-45"
       @click="goToPage(currentPage - 1)"
     >
       <ChevronLeft class="h-4 w-4 shrink-0" aria-hidden="true" />
       <span>Anterior</span>
     </button>
 
-    <span class="text-xs font-semibold tabular-nums text-ink-muted">
+    <span class="text-center text-xs font-semibold tabular-nums text-ink-muted">
       Página {{ currentPage }} de {{ totalPages }}
     </span>
 
     <button
       type="button"
       :disabled="currentPage >= totalPages"
-      class="inline-flex min-h-touch min-w-touch items-center justify-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input disabled:cursor-not-allowed disabled:opacity-45"
+      class="inline-flex min-h-touch min-w-touch shrink-0 items-center justify-center gap-1 rounded-lg border border-border-subtle bg-surface-elevated px-3 text-xs font-semibold text-ink transition-colors duration-150 ease-pos hover:bg-surface-input disabled:cursor-not-allowed disabled:opacity-45"
       @click="goToPage(currentPage + 1)"
     >
       <span>Siguiente</span>

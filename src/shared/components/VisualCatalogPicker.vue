@@ -1,29 +1,25 @@
 <script setup lang="ts">
 /**
  * @file VisualCatalogPicker.vue
- * @description Selector visual reutilizable con búsqueda difusa normalizada, filtros combinables
- * `AND` por categoría y subcategorías, grid paginado y modal rápido de variantes (`RF-06`, `RF-07`).
- * Reutilizado por POS, Entradas de Inventario y Remisiones a Aliados sin acoplar módulos.
+ * @description Selector visual reutilizable que combina `CatalogFilterControls` (búsqueda difusa y
+ * filtros adaptativos sin scroll horizontal), grid paginado con retorno suave al inicio y modal
+ * rápido de variantes (`RF-06`, `RF-07`). Reutilizado por POS, Entradas y Remisiones sin acoplamiento.
  * @satisfies RF-06, RF-07, RNF-02, RNF-04, RC-01, RC-02
  */
-import { Search } from '@lucide/vue';
-import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
 import type { Category, ProductVariant, ProductWithVariants, Subcategory } from '@/core/domain';
 import { buildCatalogSearchIndex, filterCatalogProducts } from '@/core/services/textNormalizer';
 import { DEFAULT_LOW_STOCK_THRESHOLD } from '@/core/services/stockRules';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
-import CloseButton from './CloseButton.vue';
+import CatalogFilterControls from './CatalogFilterControls.vue';
 import PaginationBar from './PaginationBar.vue';
 import ProductSelectorCard from './ProductSelectorCard.vue';
 import TouchButton from './TouchButton.vue';
-import TouchSelect, { type TouchSelectOption } from './TouchSelect.vue';
 import VariantQuickPickerModal from './VariantQuickPickerModal.vue';
 
 const DEFAULT_SEARCH_PLACEHOLDER_COMPACT = 'Buscar producto o SKU';
 const DEFAULT_SEARCH_PLACEHOLDER_WIDE = 'Buscar por producto, palabra clave o SKU';
 const ADDED_HIGHLIGHT_MS = 380;
-const ALL_CATEGORIES_VALUE = '__all__';
-const COMPACT_CATEGORY_PILLS_LIMIT = 4;
 
 interface Props {
   readonly products: readonly ProductWithVariants[];
@@ -53,22 +49,31 @@ const {
   paginationMode = undefined,
 } = defineProps<Props>();
 
+const emit = defineEmits<{
+  'select-variant': [product: ProductWithVariants, variant: ProductVariant];
+}>();
+
 const { isPhonePortrait } = useViewportLayout();
+const pickerTopRef = useTemplateRef<HTMLElement>('pickerTopRef');
+const searchQuery = ref('');
+const selectedCategoryId = ref<string | null>(null);
+const selectedSubcategoryIds = ref<string[]>([]);
+const visibleLimit = ref(pageSize);
+const currentPage = ref(1);
+const activeProductForVariants = ref<ProductWithVariants | null>(null);
+const recentlyAddedProductId = ref<string | null>(null);
+let addedHighlightTimer: ReturnType<typeof setTimeout> | null = null;
+
 const effectivePaginationMode = computed<'load-more' | 'pages'>(
   () => paginationMode ?? (embedded ? 'pages' : 'load-more'),
 );
-const useCategorySelect = computed(
-  () => embedded || categories.length > COMPACT_CATEGORY_PILLS_LIMIT,
-);
-const categorySelectOptions = computed<readonly TouchSelectOption[]>(() => [
-  { value: ALL_CATEGORIES_VALUE, label: 'Todas las categorías' },
-  ...categories.map((cat) => ({ value: cat.id, label: cat.name })),
-]);
+
 const gridLayoutClass = computed(() =>
   embedded
     ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
-    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4',
+    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4',
 );
+
 const effectiveSearchPlaceholder = computed(() => {
   if (searchPlaceholder !== undefined) {
     return searchPlaceholder;
@@ -78,19 +83,61 @@ const effectiveSearchPlaceholder = computed(() => {
     : DEFAULT_SEARCH_PLACEHOLDER_WIDE;
 });
 
-const emit = defineEmits<{
-  'select-variant': [product: ProductWithVariants, variant: ProductVariant];
-}>();
+const searchIndex = computed(() => buildCatalogSearchIndex(products, categories, subcategories));
 
-const searchInputId = useId();
-const searchQuery = ref('');
-const selectedCategoryId = ref<string | null>(null);
-const selectedSubcategoryIds = ref<string[]>([]);
-const visibleLimit = ref(pageSize);
-const currentPage = ref(1);
-const activeProductForVariants = ref<ProductWithVariants | null>(null);
-const recentlyAddedProductId = ref<string | null>(null);
-let addedHighlightTimer: ReturnType<typeof setTimeout> | null = null;
+const categoryNameMap = computed(() => {
+  const map = new Map<string, string>();
+  for (const category of categories) {
+    map.set(category.id, category.name);
+  }
+  return map;
+});
+
+const filteredProducts = computed(() =>
+  filterCatalogProducts(
+    products,
+    {
+      query: searchQuery.value,
+      categoryId: selectedCategoryId.value,
+      subcategoryIds: selectedSubcategoryIds.value,
+    },
+    searchIndex.value,
+  ),
+);
+
+const totalPages = computed(() => Math.max(1, Math.ceil(filteredProducts.value.length / pageSize)));
+
+const paginatedProducts = computed(() => {
+  if (effectivePaginationMode.value === 'pages') {
+    const start = (currentPage.value - 1) * pageSize;
+    return filteredProducts.value.slice(start, start + pageSize);
+  }
+  return filteredProducts.value.slice(0, visibleLimit.value);
+});
+
+const showingFrom = computed(() => {
+  if (filteredProducts.value.length === 0) {
+    return 0;
+  }
+  return effectivePaginationMode.value === 'pages' ? (currentPage.value - 1) * pageSize + 1 : 1;
+});
+
+const showingTo = computed(() =>
+  Math.min(
+    filteredProducts.value.length,
+    effectivePaginationMode.value === 'pages' ? currentPage.value * pageSize : visibleLimit.value,
+  ),
+);
+
+const showRangeSummary = computed(
+  () => effectivePaginationMode.value === 'pages' && totalPages.value > 1,
+);
+
+const hasMoreProducts = computed(
+  () =>
+    effectivePaginationMode.value === 'load-more' &&
+    filteredProducts.value.length > visibleLimit.value,
+);
 
 function clearAddedHighlightTimer(): void {
   if (addedHighlightTimer !== null) {
@@ -121,52 +168,17 @@ function getSelectedCount(product: ProductWithVariants): number {
 
 onBeforeUnmount(clearAddedHighlightTimer);
 
-const searchIndex = computed(() => buildCatalogSearchIndex(products, categories, subcategories));
-
-const categoryNameMap = computed(() => {
-  const map = new Map<string, string>();
-  for (const category of categories) {
-    map.set(category.id, category.name);
-  }
-  return map;
-});
-
-const visibleSubcategories = computed(() => {
-  if (!selectedCategoryId.value) {
-    return [];
-  }
-  return subcategories.filter((sub) => sub.categoryId === selectedCategoryId.value);
-});
-
-const filteredProducts = computed(() =>
-  filterCatalogProducts(
-    products,
-    {
-      query: searchQuery.value,
-      categoryId: selectedCategoryId.value,
-      subcategoryIds: selectedSubcategoryIds.value,
-    },
-    searchIndex.value,
-  ),
-);
-
-const totalPages = computed(() => Math.max(1, Math.ceil(filteredProducts.value.length / pageSize)));
-const paginatedProducts = computed(() => {
-  if (effectivePaginationMode.value === 'pages') {
-    const start = (currentPage.value - 1) * pageSize;
-    return filteredProducts.value.slice(start, start + pageSize);
-  }
-  return filteredProducts.value.slice(0, visibleLimit.value);
-});
-const hasMoreProducts = computed(
-  () =>
-    effectivePaginationMode.value === 'load-more' &&
-    filteredProducts.value.length > visibleLimit.value,
-);
-
 watch([searchQuery, selectedCategoryId, selectedSubcategoryIds, () => products.length], () => {
   currentPage.value = 1;
 });
+
+watch(
+  () => pageSize,
+  (nextSize) => {
+    visibleLimit.value = nextSize;
+    currentPage.value = 1;
+  },
+);
 
 watch(totalPages, (pages) => {
   if (currentPage.value > pages) {
@@ -181,10 +193,6 @@ function selectCategory(categoryId: string | null): void {
   currentPage.value = 1;
 }
 
-function handleCategorySelectChange(value: string): void {
-  selectCategory(value === ALL_CATEGORIES_VALUE ? null : value);
-}
-
 function toggleSubcategory(subcategoryId: string): void {
   if (selectedSubcategoryIds.value.includes(subcategoryId)) {
     selectedSubcategoryIds.value = selectedSubcategoryIds.value.filter(
@@ -197,9 +205,22 @@ function toggleSubcategory(subcategoryId: string): void {
   currentPage.value = 1;
 }
 
+function setSelectedSubcategories(ids: readonly string[]): void {
+  selectedSubcategoryIds.value = [...ids];
+  visibleLimit.value = pageSize;
+  currentPage.value = 1;
+}
+
 function clearFilters(): void {
   searchQuery.value = '';
   selectCategory(null);
+}
+
+function handlePageChange(page: number): void {
+  currentPage.value = page;
+  if (pickerTopRef.value && typeof pickerTopRef.value.scrollIntoView === 'function') {
+    pickerTopRef.value.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 function handleSimpleSelect(product: ProductWithVariants, variant: ProductVariant): void {
@@ -219,94 +240,29 @@ function handleVariantSelect(variant: ProductVariant): void {
 </script>
 
 <template>
-  <section aria-label="Selector visual de productos" class="flex flex-col gap-3">
-    <div class="relative flex items-center">
-      <label :for="searchInputId" class="sr-only">Buscar en el catálogo</label>
-      <Search
-        class="pointer-events-none absolute left-3 h-5 w-5 text-ink-muted"
-        aria-hidden="true"
-      />
-      <input
-        :id="searchInputId"
-        v-model="searchQuery"
-        type="search"
-        :placeholder="effectiveSearchPlaceholder"
-        class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-input pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted"
-      />
-      <CloseButton
-        v-if="searchQuery.length > 0"
-        label="Limpiar búsqueda"
-        icon-size="sm"
-        class="absolute right-0"
-        @click="searchQuery = ''"
-      />
-    </div>
-
-    <template v-if="categories.length > 0">
-      <TouchSelect
-        v-if="useCategorySelect"
-        :model-value="selectedCategoryId ?? ALL_CATEGORIES_VALUE"
-        :options="categorySelectOptions"
-        label="Categoría"
-        :searchable="embedded || categories.length > 5"
-        search-placeholder="Buscar categoría"
-        @update:model-value="handleCategorySelectChange"
-      />
-      <fieldset v-else class="min-w-0 border-0 p-0">
-        <legend class="sr-only">Filtrar por categoría</legend>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            :aria-pressed="selectedCategoryId === null"
-            class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
-            :class="
-              selectedCategoryId === null
-                ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
-            "
-            @click="selectCategory(null)"
-          >
-            Todas
-          </button>
-          <button
-            v-for="category in categories"
-            :key="category.id"
-            type="button"
-            :aria-pressed="selectedCategoryId === category.id"
-            class="min-h-touch shrink-0 rounded-lg border px-3 text-sm font-semibold transition-colors duration-150 ease-pos"
-            :class="
-              selectedCategoryId === category.id
-                ? 'border-brand-primary bg-brand-primary text-brand-primary-ink'
-                : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
-            "
-            @click="selectCategory(category.id)"
-          >
-            {{ category.name }}
-          </button>
-        </div>
-      </fieldset>
-    </template>
-
-    <fieldset v-if="visibleSubcategories.length > 0" class="border-0 p-0">
-      <legend class="sr-only">Filtrar por subcategoría</legend>
-      <div class="flex flex-wrap gap-2">
-        <button
-          v-for="sub in visibleSubcategories"
-          :key="sub.id"
-          type="button"
-          :aria-pressed="selectedSubcategoryIds.includes(sub.id)"
-          class="min-h-touch rounded-lg border px-3 text-xs font-semibold transition-colors duration-150 ease-pos"
-          :class="
-            selectedSubcategoryIds.includes(sub.id)
-              ? 'border-brand-accent bg-brand-accent text-white'
-              : 'border-border-subtle bg-surface-elevated text-ink hover:bg-surface-input'
-          "
-          @click="toggleSubcategory(sub.id)"
-        >
-          {{ sub.name }}
-        </button>
-      </div>
-    </fieldset>
+  <section
+    ref="pickerTopRef"
+    aria-label="Selector visual de productos"
+    class="flex scroll-mt-4 flex-col gap-3"
+  >
+    <CatalogFilterControls
+      :search-query="searchQuery"
+      :selected-category-id="selectedCategoryId"
+      :selected-subcategory-ids="selectedSubcategoryIds"
+      :categories="categories"
+      :subcategories="subcategories"
+      :search-placeholder="effectiveSearchPlaceholder"
+      :embedded="embedded"
+      :total-matched-count="filteredProducts.length"
+      :showing-from="showingFrom"
+      :showing-to="showingTo"
+      :show-range-summary="showRangeSummary"
+      @update:search-query="searchQuery = $event"
+      @select-category="selectCategory"
+      @toggle-subcategory="toggleSubcategory"
+      @update:selected-subcategory-ids="setSelectedSubcategories"
+      @clear-filters="clearFilters"
+    />
 
     <div v-if="paginatedProducts.length > 0" :class="gridLayoutClass">
       <ProductSelectorCard
@@ -344,7 +300,7 @@ function handleVariantSelect(variant: ProductVariant): void {
       v-if="effectivePaginationMode === 'pages'"
       :current-page="currentPage"
       :total-pages="totalPages"
-      @update:current-page="currentPage = $event"
+      @update:current-page="handlePageChange"
     />
 
     <div v-else-if="hasMoreProducts" class="flex justify-center pt-1">

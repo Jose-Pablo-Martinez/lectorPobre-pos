@@ -10,6 +10,7 @@ import type { WorkSession, WorkSessionType } from '@/core/domain';
 import type { UpdateSessionMetadataInput } from '@/database/repositories/sessionRepository';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
@@ -153,9 +154,15 @@ function handleSubmit(): void {
       </div>
 
       <div class="flex flex-col gap-1">
-        <label :for="floatId" class="text-xs font-semibold text-ink">
-          Fondo inicial de caja ($ MXN)
-        </label>
+        <div class="flex items-center gap-1.5">
+          <label :for="floatId" class="text-xs font-semibold text-ink">
+            Fondo inicial de caja ($ MXN)
+          </label>
+          <HelpTipButton
+            title="Fondo inicial de caja"
+            description="Efectivo (morralla y cambio) con el que inicia la jornada. No se cuenta como venta ni altera las ganancias."
+          />
+        </div>
         <input
           :id="floatId"
           v-model="openingFloatRaw"
