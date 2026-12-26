@@ -6,10 +6,11 @@
  * Reporta campos con cambios sin guardar (`dirty-change`) para la guarda de navegación de Ajustes.
  * @satisfies RF-26, RC-01, RC-02
  */
-import { Monitor, Moon, Sun } from '@lucide/vue';
+import { BookOpen, Monitor, Moon, Sun } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
 import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
+import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import type { ThemePreference } from '@/shared/composables/useTheme';
 import { LOW_STOCK_THRESHOLD_MAX_LENGTH } from '@/shared/utils/inputLimits';
@@ -26,6 +27,7 @@ const THEME_LABELS: Readonly<Record<ThemePreference, string>> = {
 interface Props {
   readonly lowStockThreshold: number;
   readonly themePreference: ThemePreference;
+  readonly autoShowGuide?: boolean;
   readonly saving?: boolean;
   readonly highlightUnsaved?: boolean;
 }
@@ -33,6 +35,7 @@ interface Props {
 const {
   lowStockThreshold,
   themePreference,
+  autoShowGuide = true,
   saving = false,
   highlightUnsaved = false,
 } = defineProps<Props>();
@@ -42,6 +45,8 @@ const expanded = defineModel<boolean>('expanded', { default: true });
 const emit = defineEmits<{
   'save-threshold': [value: number];
   'change-theme': [pref: ThemePreference];
+  'open-guide': [];
+  'toggle-auto-show-guide': [enabled: boolean];
   'dirty-change': [fields: readonly string[]];
 }>();
 
@@ -170,5 +175,29 @@ function handleSave(): void {
         Cambio sin guardar
       </p>
     </form>
+
+    <div class="flex flex-col gap-2.5 border-t border-border-subtle/35 pt-3">
+      <div>
+        <h4 class="text-xs font-semibold text-ink">Guía rápida</h4>
+        <p class="mt-0.5 text-xs text-ink-muted">
+          Recorrido paso a paso por los módulos del punto de venta.
+        </p>
+      </div>
+      <TouchSwitch
+        :model-value="autoShowGuide"
+        label="Mostrar guía al instalar o actualizar"
+        description="Si se desactiva, no se abrirá de forma automática tras futuras actualizaciones."
+        @update:model-value="emit('toggle-auto-show-guide', $event)"
+      />
+      <TouchButton
+        type="button"
+        variant="secondary"
+        class="w-full sm:w-auto sm:self-start"
+        @click="emit('open-guide')"
+      >
+        <BookOpen class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Abrir guía rápida</span>
+      </TouchButton>
+    </div>
   </SettingsAccordionCard>
 </template>
