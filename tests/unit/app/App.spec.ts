@@ -10,7 +10,12 @@ import App from '@/App.vue';
 import { resetAppServices, setAppServices } from '@/platform/appServices';
 import { routes } from '@/router';
 import { clearOverlayStack, registerOverlayCloser } from '@/shared/composables/useModalStack';
+import { resetOnboardingGuideState } from '@/shared/composables/useOnboardingGuide';
 import { resetThemeState } from '@/shared/composables/useTheme';
+import {
+  CURRENT_ONBOARDING_GUIDE_VERSION,
+  ONBOARDING_SEEN_VERSION_PREF_KEY,
+} from '@/shared/utils/onboardingGuideSteps';
 import { setupPosTestServices } from '../../factories/posTestAppServices';
 
 function createTestRouter() {
@@ -28,6 +33,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
       wrappers.pop()?.unmount();
     }
     resetThemeState();
+    resetOnboardingGuideState();
     clearOverlayStack();
   });
 
@@ -89,6 +95,17 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
   it('reacciona en vivo al cambio de modo de base de datos mediante subscribeAppServices y maneja botón Atrás', async () => {
     const ctx = await setupPosTestServices();
     try {
+      const backHolder: { handler: (() => boolean | Promise<boolean>) | null } = {
+        handler: null,
+      };
+      ctx.services.appLifecycle.onBackButton = (handler) => {
+        backHolder.handler = handler;
+        return Promise.resolve(() => undefined);
+      };
+      await ctx.services.preferences.set(
+        ONBOARDING_SEEN_VERSION_PREF_KEY,
+        CURRENT_ONBOARDING_GUIDE_VERSION,
+      );
       const router = createTestRouter();
       await router.push('/settings');
       await router.isReady();
@@ -104,12 +121,53 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
       await flushPromises();
       expect(wrapper.get('output').text()).toBe('MODO DEMO — Datos ficticios');
 
-      // Botón Atrás navega a /pos si no hay overlay abierto
-      await router.push('/settings');
+      // Botón Atrás cierra overlay superior primero, luego regresa a /pos y finalmente cede al sistema
+      let closedByBack = false;
+      registerOverlayCloser(() => {
+        closedByBack = true;
+      });
+      expect(await backHolder.handler?.()).toBe(true);
+      expect(closedByBack).toBe(true);
+      expect(router.currentRoute.value.path).toBe('/settings');
+
+      expect(await backHolder.handler?.()).toBe(true);
       await flushPromises();
+      expect(router.currentRoute.value.path).toBe('/pos');
+
+      expect(await backHolder.handler?.()).toBe(false);
+
       // Cierre reactivo en unmount
       wrapper.unmount();
       wrappers.pop();
+    } finally {
+      resetAppServices();
+      await ctx.cleanup();
+    }
+  });
+
+  it('abre automáticamente la guía rápida en primera apertura y persiste su omisión', async () => {
+    const ctx = await setupPosTestServices();
+    try {
+      const router = createTestRouter();
+      await router.push('/pos');
+      await router.isReady();
+
+      const wrapper = mount(App, {
+        global: { plugins: [router, createPinia()] },
+      });
+      wrappers.push(wrapper);
+      await flushPromises();
+
+      expect(wrapper.text()).toContain('Guía rápida');
+      expect(wrapper.text()).toContain('Flujo diario de operación');
+
+      await wrapper.findAll('button').find((b) => b.text().trim() === 'Omitir')?.trigger('click');
+      await flushPromises();
+
+      expect(await ctx.services.preferences.get(ONBOARDING_SEEN_VERSION_PREF_KEY)).toBe(
+        CURRENT_ONBOARDING_GUIDE_VERSION,
+      );
+      expect(wrapper.text()).not.toContain('Flujo diario de operación');
     } finally {
       resetAppServices();
       await ctx.cleanup();
