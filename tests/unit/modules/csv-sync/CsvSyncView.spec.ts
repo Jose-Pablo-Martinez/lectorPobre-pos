@@ -226,4 +226,67 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     expect(wrapper.text()).toContain('Se actualizará: categoría.');
     wrapper.unmount();
   });
+
+  it('muestra ThumbnailCacheCard en desktop y móvil permitiendo descargar miniaturas pendientes', async () => {
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Pines',
+      slug: 'pines',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Cola',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb',
+      sku: 'PIN-UI-1',
+      stock: 3,
+      priceCents: 6000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui.png',
+    });
+    vi.spyOn(ctx.services.fileTransfer, 'cacheThumbnail').mockImplementation(
+      async (cacheKey) => `lp-thumb:${cacheKey}`,
+    );
+
+    setViewport(360, 800);
+    const mobileWrapper = mount(CsvSyncView);
+    await flushPromises();
+    expect(mobileWrapper.text()).toContain('Miniaturas offline');
+    expect(mobileWrapper.text()).toContain('1 miniatura pendiente de descarga');
+    await mobileWrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descargar miniaturas'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(mobileWrapper.text()).toContain('Miniaturas listas para uso sin conexión');
+    expect(mobileWrapper.text()).toContain('1 miniatura descargada');
+    mobileWrapper.unmount();
+
+    setViewport(1024, 768);
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Dos',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb-2',
+      sku: 'PIN-UI-2',
+      stock: 1,
+      priceCents: 4000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui-2.png',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Tres',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb-3',
+      sku: 'PIN-UI-3',
+      stock: 1,
+      priceCents: 4500,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui-3.png',
+    });
+    const tabletWrapper = mount(CsvSyncView);
+    await flushPromises();
+    const card = tabletWrapper.findComponent({ name: 'ThumbnailCacheCard' });
+    expect(card.exists()).toBe(true);
+    expect(card.text()).toContain('2 miniaturas pendientes de descarga');
+    await tabletWrapper.setProps({});
+    tabletWrapper.unmount();
+  });
 });

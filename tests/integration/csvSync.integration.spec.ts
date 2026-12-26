@@ -492,4 +492,79 @@ describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB
     const afterClear = (await ctx.products.listProductsWithVariants(true))[0]!;
     expect(afterClear.subcategoryIds).toEqual([]);
   });
+
+  it('lista miniaturas pendientes omitiendo herencia padre y reporta rutas obsoletas en onObsoleteThumbnails', async () => {
+    const ctx = await openContext();
+    const cat = await ctx.products.createCategory({ name: 'Pines', slug: 'pines' });
+    const prod = await ctx.products.createProduct({
+      name: 'Pin Héroe',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-thumb-1',
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/hero.png?w=400',
+      variants: [
+        {
+          label: 'Normal',
+          isDefault: true,
+          sanityVariantKey: 'vk-1',
+          sku: 'PIN-H1',
+          stock: 3,
+          priceCents: 6000,
+          remoteImageUrl: 'https://cdn.sanity.io/images/d/p/hero.png?w=240&fm=jpg',
+        },
+        {
+          label: 'Dorado',
+          isDefault: false,
+          sanityVariantKey: 'vk-2',
+          sku: 'PIN-H2',
+          stock: 2,
+          priceCents: 7000,
+          remoteImageUrl: 'https://cdn.sanity.io/images/d/p/hero-gold.png?w=400',
+        },
+      ],
+    });
+    const varGold = prod.variants.find((v) => v.sku === 'PIN-H2')!;
+
+    // Solo padre + variante con URL propia (vk-1 hereda padre por equivalencia de URL)
+    const pending = await ctx.sync.listPendingThumbnailTargets();
+    expect(pending.map((t) => `${t.scope}:${t.entityId}`)).toEqual([
+      `parent:${prod.id}`,
+      `variant:${varGold.id}`,
+    ]);
+    expect(await ctx.sync.countPendingThumbnails()).toBe(2);
+
+    // Guardar y luego limpiar ruta huérfana
+    await ctx.sync.updateEntityLocalImagePath({
+      scope: 'parent',
+      entityId: prod.id,
+      localPath: 'thumbnails/parent_old_1111.jpg',
+    });
+    expect(await ctx.sync.countPendingThumbnails()).toBe(1);
+
+    // Actualizar URL del padre debe notificar la ruta cacheada obsoleta post-commit
+    const obsoleteSpy: string[] = [];
+    const changeImgCsv = [
+      'sanity_id,variant_key,sku,nombre,stock,precio,imagen_url',
+      'san-thumb-1,vk-1,PIN-H1,Pin Héroe,3,60.00,https://cdn.sanity.io/images/d/p/hero-new.png',
+    ].join('\n');
+    const plan = buildCsvSetImportPlan(
+      parseIncomingCsv(changeImgCsv, Buffer.byteLength(changeImgCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvSetPlan(plan, {
+      fileName: 'new-hero.csv',
+      onObsoleteThumbnails: (paths) => obsoleteSpy.push(...paths),
+    });
+    expect(obsoleteSpy).toEqual(['thumbnails/parent_old_1111.jpg']);
+
+    await ctx.sync.updateEntityLocalImagePath({
+      scope: 'variant',
+      entityId: varGold.id,
+      localPath: 'thumbnails/var_gold.jpg',
+    });
+    await ctx.sync.clearOrphanThumbnailPath({ scope: 'variant', entityId: varGold.id });
+    expect((await ctx.sync.listPendingThumbnailTargets()).some((t) => t.entityId === varGold.id)).toBe(
+      true,
+    );
+  });
 });

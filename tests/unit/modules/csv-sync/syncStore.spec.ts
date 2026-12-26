@@ -150,4 +150,58 @@ describe('useSyncStore — CSV P6.5-C v2 (set / delta / export)', () => {
     expect(await store.applyDryRunPlan()).toBeNull();
     expect(store.errorMessage).not.toBeNull();
   });
+
+  it('sincroniza miniaturas post-commit no bloqueante, soporta botón manual y cancelación', async () => {
+    const store = useSyncStore();
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Stickers',
+      slug: 'stickers',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Sticker Local',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-auto-thumb',
+      sku: 'STK-AT-1',
+      stock: 4,
+      priceCents: 3000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/sticker-at.png',
+    });
+
+    // Sin miniaturas pendientes devuelve vacío con toast informativo
+    const cacheSpy = vi
+      .spyOn(ctx.services.fileTransfer, 'cacheThumbnail')
+      .mockImplementation(async (cacheKey) => `lp-thumb:${cacheKey}`);
+
+    await store.loadSyncOverview();
+    expect(store.pendingThumbnailsCount).toBe(1);
+
+    const summary = await store.syncPendingThumbnails();
+    expect(summary).toEqual({ total: 1, completed: 1, downloaded: 1, failed: 0 });
+    expect(store.pendingThumbnailsCount).toBe(0);
+    expect(store.lastThumbnailSummary).toBe('1 miniatura descargada');
+    expect(cacheSpy).toHaveBeenCalledOnce();
+
+    // Segunda llamada sin pendientes no re-descarga
+    const emptySummary = await store.syncPendingThumbnails();
+    expect(emptySummary).toEqual({ total: 0, completed: 0, downloaded: 0, failed: 0 });
+
+    // Importar CSV con nueva imagen dispara cola post-commit sin bloquear
+    const updateCsv = [
+      'sanity_id,variant_key,sku,nombre,stock,precio,imagen_url',
+      'san-auto-thumb,,STK-AT-1,Sticker Local,4,30.00,https://cdn.sanity.io/images/d/p/sticker-v2.png',
+    ].join('\n');
+    vi.spyOn(ctx.services.fileTransfer, 'pickCsvFile').mockResolvedValueOnce({
+      name: 'update-thumb.csv',
+      content: updateCsv,
+      sizeBytes: updateCsv.length,
+    });
+    expect(await store.pickAndAnalyzeCsv()).toBe(true);
+    const appliedLog = await store.applyDryRunPlan();
+    expect(appliedLog?.rowsUpdated).toBe(1);
+    store.cancelThumbnailSync();
+    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(cacheSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
 });

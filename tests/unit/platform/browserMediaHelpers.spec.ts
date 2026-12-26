@@ -59,6 +59,28 @@ describe('browserMediaHelpers — utilidades compartidas de archivos, red y mini
     expect(await fetchBinaryBytes('not-a-url')).toBeNull();
   });
 
+  it('aborta fetchBinaryBytes al vencer timeoutMs sin dejar timers activos', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: string, init?: RequestInit) => {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              reject(new Error('AbortError'));
+            });
+          });
+        }),
+      );
+
+      const pending = fetchBinaryBytes('https://cdn.sanity.io/images/demo/prod/slow.jpg', 50);
+      await vi.advanceTimersByTimeAsync(60);
+      expect(await pending).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('redimensiona a <= 240 px y devuelve bytes originales si falta createImageBitmap o contexto 2D', async () => {
     const raw = new Uint8Array([9, 8, 7]);
     vi.stubGlobal('createImageBitmap', undefined);

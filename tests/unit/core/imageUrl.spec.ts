@@ -6,12 +6,15 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-  buildSanityThumbnailDownloadUrl,
   areRemoteImageUrlsEquivalent,
+  buildSanityThumbnailDownloadUrl,
+  buildThumbnailCacheKey,
+  computeShortUrlHash,
   getComparableImageKey,
   isCachedThumbnailPath,
   normalizeRemoteImageUrl,
 } from '@/core/services/imageUrl';
+import { shouldReuseParentImage } from '@/core/services/stockRules';
 
 describe('imageUrl — normalización y equivalencia de imágenes remotas', () => {
   it('acepta únicamente URLs https válidas y descarta vacías, http o malformadas', () => {
@@ -73,5 +76,26 @@ describe('imageUrl — normalización y equivalencia de imágenes remotas', () =
     expect(isCachedThumbnailPath('file:///data/user/0/app/files/thumbnails/prod_1.jpg')).toBe(true);
     expect(isCachedThumbnailPath('lp-thumb:parent_abc')).toBe(true);
     expect(isCachedThumbnailPath('file:///data/user/0/app/files/images/manual_1.jpg')).toBe(false);
+  });
+
+  it('calcula hash FNV-1a estable para claves de caché y reutiliza imagen padre con query params distintos', () => {
+    const urlA = 'https://cdn.sanity.io/images/demo/production/gato.png?w=400';
+    const urlB = 'https://cdn.sanity.io/images/demo/production/gato.png?w=240&fm=jpg&q=82';
+    const urlOther = 'https://cdn.sanity.io/images/demo/production/perro.png?w=240';
+
+    expect(computeShortUrlHash('abc')).toMatch(/^[0-9a-f]{8}$/);
+    const keyA = buildThumbnailCacheKey('parent', 'prod-1', urlA);
+    const keyB = buildThumbnailCacheKey('parent', 'prod-1', urlB);
+    const keyOther = buildThumbnailCacheKey('parent', 'prod-1', urlOther);
+    const keyInvalid = buildThumbnailCacheKey('variant', 'var-1', 'no-url');
+
+    expect(keyA).toBe(keyB);
+    expect(keyA).toMatch(/^parent_prod-1_[0-9a-f]{8}$/);
+    expect(keyOther).not.toBe(keyA);
+    expect(keyInvalid).toMatch(/^variant_var-1_[0-9a-f]{8}$/);
+
+    expect(shouldReuseParentImage(urlA, urlB)).toBe(true);
+    expect(shouldReuseParentImage(urlA, urlOther)).toBe(false);
+    expect(shouldReuseParentImage(urlA, '')).toBe(true);
   });
 });
