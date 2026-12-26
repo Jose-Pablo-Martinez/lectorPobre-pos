@@ -42,17 +42,19 @@ describe('useOnboardingGuide — persistencia de versión, desactivación y nave
     resetOnboardingGuideState();
   });
 
-  it('expone los 8 pasos declarativos con copy impersonal/infinitivo y cero emojis', () => {
+  it('expone los 8 pasos declarativos en lenguaje cotidiano, breve y sin emojis', () => {
     expect(ONBOARDING_GUIDE_STEPS).toHaveLength(8);
     expect(ONBOARDING_GUIDE_STEPS[0]?.route).toBeNull();
     expect(ONBOARDING_GUIDE_STEPS.slice(1).every((step) => step.route !== null)).toBe(true);
+    expect(ONBOARDING_GUIDE_STEPS.every((step) => step.highlights.length === 2)).toBe(true);
 
     const serialized = ONBOARDING_GUIDE_STEPS.map((step) =>
-      [step.shortTitle, step.title, step.summary, step.tip, step.routeLabel ?? '', ...step.highlights].join(' '),
+      [step.shortTitle, step.title, step.summary, step.routeLabel ?? '', ...step.highlights].join(' '),
     ).join(' ');
     expect(serialized).not.toMatch(/\p{Extended_Pictographic}/u);
     expect(serialized).not.toContain('!');
     expect(serialized).not.toMatch(/\b(?:Toca|Elige|Revisa|Agrega|Verifica|Deseas)\b/);
+    expect(serialized).not.toMatch(/SQLite|Kardex|P6\.5-C|Dry-Run|web_sync|UTF-8|ENT-/);
     expect(() => resolveOnboardingNavDestination('/ruta-inexistente')).toThrow(
       'Destino de navegación no encontrado',
     );

@@ -159,7 +159,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
       await flushPromises();
 
       expect(wrapper.text()).toContain('Guía rápida');
-      expect(wrapper.text()).toContain('Flujo diario de operación');
+      expect(wrapper.text()).toContain('Cómo funciona el día a día');
 
       await wrapper.findAll('button').find((b) => b.text().trim() === 'Omitir')?.trigger('click');
       await flushPromises();
@@ -167,7 +167,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
       expect(await ctx.services.preferences.get(ONBOARDING_SEEN_VERSION_PREF_KEY)).toBe(
         CURRENT_ONBOARDING_GUIDE_VERSION,
       );
-      expect(wrapper.text()).not.toContain('Flujo diario de operación');
+      expect(wrapper.text()).not.toContain('Cómo funciona el día a día');
     } finally {
       resetAppServices();
       await ctx.cleanup();

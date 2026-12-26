@@ -97,18 +97,18 @@ describe('OnboardingGuideModal.vue — navegación por pasos, accesibilidad y pe
     // Salto directo paso 1 -> paso 6 (Cortes)
     await navButtons[5]!.trigger('click');
     await flushPromises();
-    expect(wrapper.text()).toContain('Sesiones y cortes');
+    expect(wrapper.text()).toContain('Cortes y ventas del día');
     expect(navButtons[5]?.attributes('aria-current')).toBe('step');
 
     // Retroceder con Anterior y avanzar con Siguiente
     await wrapper.findAll('button').find((b) => b.text().includes('Anterior'))?.trigger('click');
-    expect(wrapper.text()).toContain('Aliados y terceros');
+    expect(wrapper.text()).toContain('Aliados y tiendas');
     await wrapper.findAll('button').find((b) => b.text().includes('Siguiente'))?.trigger('click');
-    expect(wrapper.text()).toContain('Sesiones y cortes');
+    expect(wrapper.text()).toContain('Cortes y ventas del día');
 
     // Salto al paso 8 reemplaza Siguiente por Empezar
     await navButtons[7]!.trigger('click');
-    expect(wrapper.text()).toContain('Ajustes, respaldos y Modo Demo');
+    expect(wrapper.text()).toContain('Ajustes y respaldos');
     expect(wrapper.findAll('button').some((b) => b.text().trim() === 'Empezar')).toBe(true);
 
     // Switch de desactivación permanente persiste en preferencias
