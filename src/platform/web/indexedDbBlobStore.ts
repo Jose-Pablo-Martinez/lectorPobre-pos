@@ -10,10 +10,11 @@ const STORE_DB_NAME = 'lectorpobre-pos-sqlite-store';
 const OBJECT_STORE_NAME = 'databases';
 const STORE_VERSION = 1;
 
-/** Contrato mínimo de persistencia de snapshots binarios por clave `dbName`. */
+/** Contrato mínimo de persistencia de snapshots binarios por clave `dbName` o `lp-thumb:`. */
 export interface DatabaseBlobStore {
   load(key: string): Promise<Uint8Array | null>;
   save(key: string, bytes: Uint8Array): Promise<void>;
+  remove?(key: string): Promise<void>;
 }
 
 /** Implementación en memoria usada como respaldo o para pruebas aisladas. */
@@ -27,6 +28,11 @@ export class InMemoryDatabaseBlobStore implements DatabaseBlobStore {
 
   public save(key: string, bytes: Uint8Array): Promise<void> {
     this.entries.set(key, bytes.slice());
+    return Promise.resolve();
+  }
+
+  public remove(key: string): Promise<void> {
+    this.entries.delete(key);
     return Promise.resolve();
   }
 }
@@ -100,6 +106,30 @@ export class IndexedDbBlobStore implements DatabaseBlobStore {
       });
     } catch {
       await this.fallback.save(key, bytes);
+    }
+  }
+
+  public async remove(key: string): Promise<void> {
+    if (globalThis.indexedDB === undefined) {
+      await this.fallback.remove(key);
+      return;
+    }
+    try {
+      const db = await openIndexedDb();
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(OBJECT_STORE_NAME, 'readwrite');
+        tx.objectStore(OBJECT_STORE_NAME).delete(key);
+        tx.addEventListener('complete', () => {
+          db.close();
+          resolve();
+        });
+        tx.addEventListener('error', () => {
+          db.close();
+          reject(tx.error ?? new Error('Error al eliminar binario en IndexedDB.'));
+        });
+      });
+    } catch {
+      await this.fallback.remove(key);
     }
   }
 }

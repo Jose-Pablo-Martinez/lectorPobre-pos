@@ -69,27 +69,41 @@ export function pickBrowserFile(accept: string): Promise<SelectedBrowserFile | n
   });
 }
 
+/** Tiempo máximo de espera por descarga remota de miniatura antes de abortar (`RNF-01`). */
+export const DEFAULT_FETCH_TIMEOUT_MS = 8_000;
+
 /**
- * Descarga bytes remotos devolviendo `null` cuando no hay conexión o el servidor responde error,
- * de forma que el modo avión nunca bloquee el catálogo.
+ * Descarga bytes remotos con timeout vía `AbortController` devolviendo `null` cuando no hay
+ * conexión, vence el plazo o el servidor responde error, evitando bloquear el modo offline.
  *
- * @param url - Dirección remota de la miniatura o recurso.
- * @returns Bytes descargados o `null` en fallo de red/HTTP.
+ * @param url - Dirección remota de la miniatura o recurso (solo `https:`).
+ * @param timeoutMs - Límite de espera en milisegundos (`8_000` por defecto).
+ * @returns Bytes descargados o `null` en fallo de red/HTTP/timeout.
  * @satisfies RNF-01, RNF-03
  */
-export async function fetchBinaryBytes(url: string): Promise<Uint8Array | null> {
+export async function fetchBinaryBytes(
+  url: string,
+  timeoutMs: number = DEFAULT_FETCH_TIMEOUT_MS,
+): Promise<Uint8Array | null> {
+  let timerId: ReturnType<typeof setTimeout> | null = null;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== 'https:') {
       return null;
     }
-    const response = await fetch(parsed.href);
+    const controller = new AbortController();
+    timerId = setTimeout(() => controller.abort(), timeoutMs);
+    const response = await fetch(parsed.href, { signal: controller.signal });
     if (!response.ok) {
       return null;
     }
     return new Uint8Array(await response.arrayBuffer());
   } catch {
     return null;
+  } finally {
+    if (timerId !== null) {
+      clearTimeout(timerId);
+    }
   }
 }
 

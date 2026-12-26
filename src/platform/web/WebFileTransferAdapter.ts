@@ -1,11 +1,13 @@
 /**
  * @file WebFileTransferAdapter.ts
  * @description Adaptador Web/Playwright de archivos locales usando `<input type="file">`,
- * descargas Blob (`URL.revokeObjectURL`) y registro virtual `lp-web-blob://` para pruebas offline.
- * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-01, RNF-10
+ * descargas Blob (`URL.revokeObjectURL`), miniaturas persistentes en IndexedDB (`lp-thumb:`)
+ * sin Base64 en `sql.js` y registro virtual `lp-web-blob://` para respaldos offline.
+ * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-01, RNF-03, RNF-10
  */
 import { AppError } from '@/core/domain';
 import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/core/ports';
+import { buildSanityThumbnailDownloadUrl } from '@/core/services/imageUrl';
 import {
   fetchBinaryBytes,
   pickBrowserFile,
@@ -19,7 +21,19 @@ import {
   sanitizePathSegment,
   uint8ArrayToBase64,
 } from '@/platform/platformBinaryHelpers';
+import type { DatabaseBlobStore } from './indexedDbBlobStore';
 import { clearWebBlobs, readWebBlob, registerWebBlob } from './webBlobRegistry';
+import { WebThumbnailStore, isWebThumbnailUri } from './webThumbnailStore';
+
+/** Dependencias inyectables opcionales para pruebas deterministas sin red real. */
+export interface WebFileTransferAdapterDeps {
+  readonly blobStore?: DatabaseBlobStore;
+  readonly fetchBytes?: (url: string) => Promise<Uint8Array | null>;
+  readonly resizeImageBytes?: (
+    bytes: Uint8Array,
+    maxDimensionPx: number,
+  ) => Promise<Uint8Array>;
+}
 
 function triggerBlobDownload(fileName: string, blob: Blob): void {
   const objectUrl = URL.createObjectURL(blob);
@@ -36,6 +50,18 @@ function triggerBlobDownload(fileName: string, blob: Blob): void {
 /** Implementación Web de `IFileTransferAdapter`. */
 export class WebFileTransferAdapter implements IFileTransferAdapter {
   private readonly thumbnailCache = new Map<string, string>();
+  private readonly thumbnailStore: WebThumbnailStore;
+  private readonly fetchBytes: (url: string) => Promise<Uint8Array | null>;
+  private readonly resizeThumbnail: (
+    bytes: Uint8Array,
+    maxDimensionPx: number,
+  ) => Promise<Uint8Array>;
+
+  constructor(deps: WebFileTransferAdapterDeps = {}) {
+    this.thumbnailStore = new WebThumbnailStore(deps.blobStore);
+    this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
+    this.resizeThumbnail = deps.resizeImageBytes ?? resizeImageBytesToJpeg;
+  }
 
   public async pickCsvFile(): Promise<PickedTextFile | null> {
     const file = await pickBrowserFile('.csv,text/csv');
@@ -100,36 +126,57 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
   }
 
   public async cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null> {
-    const safeKey = sanitizePathSegment(cacheKey, 'thumb');
-    const cached = this.thumbnailCache.get(safeKey);
-    if (cached) {
-      return cached;
+    const downloadUrl = buildSanityThumbnailDownloadUrl(remoteUrl);
+    if (!downloadUrl) {
+      return null;
     }
-    const downloaded = await fetchBinaryBytes(remoteUrl);
+    const safeKey = sanitizePathSegment(cacheKey, 'thumb');
+    const uri = this.thumbnailStore.toUri(safeKey);
+    if (await this.thumbnailStore.has(uri)) {
+      await this.thumbnailStore.resolveObjectUrl(uri);
+      return uri;
+    }
+    const downloaded = await this.fetchBytes(downloadUrl);
     if (!downloaded) {
       return null;
     }
-    const resized = await resizeImageBytesToJpeg(downloaded, MAX_THUMBNAIL_DIMENSION_PX);
-    const dataUrl = `data:image/jpeg;base64,${uint8ArrayToBase64(resized)}`;
-    this.thumbnailCache.set(safeKey, dataUrl);
-    return dataUrl;
+    const resized = await this.resizeThumbnail(downloaded, MAX_THUMBNAIL_DIMENSION_PX);
+    return this.thumbnailStore.save(safeKey, resized);
   }
 
-  public deleteLocalFile(localPath: string): Promise<void> {
+  public async deleteLocalFile(localPath: string): Promise<void> {
     const cleanPath = localPath.trim();
     if (cleanPath.length === 0) {
-      return Promise.resolve();
+      return;
+    }
+    if (isWebThumbnailUri(cleanPath)) {
+      await this.thumbnailStore.remove(cleanPath);
+      return;
     }
     for (const [key, value] of this.thumbnailCache.entries()) {
       if (value === cleanPath) {
         this.thumbnailCache.delete(key);
       }
     }
-    return Promise.resolve();
   }
 
   public resolveDisplayUrl(localPath: string): string {
-    return localPath.trim();
+    const cleanPath = localPath.trim();
+    if (isWebThumbnailUri(cleanPath)) {
+      return this.thumbnailStore.getCachedObjectUrl(cleanPath) ?? '';
+    }
+    return cleanPath;
+  }
+
+  public async resolveDisplayUrlAsync(localPath: string): Promise<string | null> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return null;
+    }
+    if (isWebThumbnailUri(cleanPath)) {
+      return this.thumbnailStore.resolveObjectUrl(cleanPath);
+    }
+    return cleanPath;
   }
 
   public clearTempFiles(): Promise<number> {

@@ -9,6 +9,7 @@ import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppError } from '@/core/domain';
 import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/core/ports';
+import { buildSanityThumbnailDownloadUrl } from '@/core/services/imageUrl';
 import {
   type SelectedBrowserFile,
   fetchBinaryBytes,
@@ -184,17 +185,21 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
   }
 
   public async cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null> {
+    const downloadUrl = buildSanityThumbnailDownloadUrl(remoteUrl);
+    if (!downloadUrl) {
+      return null;
+    }
     const safeKey = sanitizePathSegment(cacheKey, 'thumb');
     const path = `thumbnails/${safeKey}.jpg`;
     try {
-      // Reutiliza caché existente cuando varias variantes heredan la imagen del padre.
+      // Reutiliza caché existente cuando varias variantes heredan o mantienen la misma URL hash.
       await this.filesystem.stat({ path, directory: Directory.Data });
       const existing = await this.filesystem.getUri({ path, directory: Directory.Data });
       return existing.uri;
     } catch {
       // Aún no existe en caché local; se intenta descargar si hay conectividad.
     }
-    const downloaded = await this.fetchBytes(remoteUrl);
+    const downloaded = await this.fetchBytes(downloadUrl);
     if (!downloaded) {
       return null;
     }
@@ -215,7 +220,13 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
       return;
     }
     try {
-      await this.filesystem.deleteFile({ path: cleanPath });
+      const isRelative =
+        !cleanPath.startsWith('file://') &&
+        !cleanPath.startsWith('content://') &&
+        !cleanPath.startsWith('/');
+      await this.filesystem.deleteFile(
+        isRelative ? { path: cleanPath, directory: Directory.Data } : { path: cleanPath },
+      );
     } catch {
       // Higiene no bloqueante: el archivo puede haber sido eliminado previamente por el sistema.
     }
