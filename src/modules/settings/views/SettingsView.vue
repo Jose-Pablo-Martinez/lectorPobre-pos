@@ -10,6 +10,7 @@ import { computed, nextTick, onMounted, reactive, ref } from 'vue';
 import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { getAppServices, hasAppServices } from '@/platform';
 import ConfirmModal from '@/shared/components/ConfirmModal.vue';
+import { useOnboardingGuide } from '@/shared/composables/useOnboardingGuide';
 import { useTheme } from '@/shared/composables/useTheme';
 import { showToast } from '@/shared/composables/useToast';
 import { readEnvConfig } from '@/shared/utils/envConfig';
@@ -36,6 +37,11 @@ const { themePreference, setTheme } = useTheme({
   preferences: services?.preferences,
   appLifecycle: services?.appLifecycle,
 });
+
+const { isAutoShowEnabled, loadGuidePreferences, openGuide, setGuideDisabled } =
+  useOnboardingGuide({
+    preferences: services?.preferences,
+  });
 
 const forceDemoMode = computed(() => readEnvConfig().forceDemoMode);
 
@@ -108,11 +114,18 @@ async function handleDiscardAndLeave(): Promise<void> {
   await router.push(target);
 }
 
+async function handleToggleAutoShowGuide(enabled: boolean): Promise<void> {
+  await setGuideDisabled(!enabled);
+}
+
 onMounted(async () => {
   if (!hasAppServices()) {
     return;
   }
-  await settingsStore.loadSettings();
+  await Promise.all([
+    settingsStore.loadSettings(),
+    loadGuidePreferences(services?.preferences),
+  ]);
 });
 </script>
 
@@ -131,10 +144,13 @@ onMounted(async () => {
           v-model:expanded="expandedSections.general"
           :low-stock-threshold="settingsStore.lowStockThreshold"
           :theme-preference="themePreference"
+          :auto-show-guide="isAutoShowEnabled"
           :saving="settingsStore.saving"
           :highlight-unsaved="highlightUnsaved"
           @save-threshold="settingsStore.saveLowStockThreshold"
           @change-theme="setTheme"
+          @open-guide="openGuide(0)"
+          @toggle-auto-show-guide="handleToggleAutoShowGuide"
           @dirty-change="setDirtyFields('general', $event)"
         />
 
