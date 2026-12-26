@@ -74,32 +74,36 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
     class="flex flex-col gap-3 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4"
     :class="product.isActive ? '' : 'opacity-75'"
   >
-    <div class="flex items-start gap-3">
-      <CachedThumbnail :src="primaryImagePath" :alt="product.name" size="sm" />
+    <div
+      class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between lg:flex-col xl:flex-row"
+    >
+      <div class="flex min-w-0 flex-1 items-start gap-3">
+        <CachedThumbnail :src="primaryImagePath" :alt="product.name" size="sm" />
 
-      <div class="min-w-0 flex-1">
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span
-            class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold leading-none"
-            :class="scopeBadgeClass"
-          >
-            {{ PRODUCT_SCOPE_LABELS[product.productScope] }}
-          </span>
-          <span
-            v-if="!product.isActive"
-            class="inline-flex items-center rounded-md border border-border-subtle/60 bg-surface-input px-2 py-0.5 text-[11px] font-semibold leading-none text-ink-muted"
-          >
-            Inactivo
-          </span>
-          <span class="truncate text-xs text-ink-muted">{{ categoryName }}</span>
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span
+              class="inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-[11px] font-bold leading-none"
+              :class="scopeBadgeClass"
+            >
+              {{ PRODUCT_SCOPE_LABELS[product.productScope] }}
+            </span>
+            <span
+              v-if="!product.isActive"
+              class="inline-flex items-center whitespace-nowrap rounded-md border border-border-subtle/60 bg-surface-input px-2 py-0.5 text-[11px] font-semibold leading-none text-ink-muted"
+            >
+              Inactivo
+            </span>
+            <span class="min-w-0 truncate text-xs text-ink-muted">{{ categoryName }}</span>
+          </div>
+
+          <h3 class="mt-1 line-clamp-2 break-words font-display text-base font-bold leading-snug text-ink">
+            {{ product.name }}
+          </h3>
         </div>
-
-        <h3 class="mt-1 truncate font-display text-base font-bold text-ink">
-          {{ product.name }}
-        </h3>
       </div>
 
-      <div class="flex shrink-0 items-center gap-3">
+      <div class="grid grid-cols-2 gap-3 sm:flex sm:shrink-0 sm:items-center lg:grid lg:grid-cols-2 xl:flex">
         <TouchButton
           variant="secondary"
           :aria-label="`Editar ${product.name}`"
