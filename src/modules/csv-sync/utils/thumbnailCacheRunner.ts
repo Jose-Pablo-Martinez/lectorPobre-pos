@@ -5,12 +5,32 @@
  * obsoletas y reportar progreso incremental tolerando fallos de red/offline.
  * @satisfies RF-03, RNF-01, RNF-02, RNF-03
  */
-import type { IFileTransferAdapter } from '@/core/ports';
+import type {
+  IFileTransferAdapter,
+  ThumbnailCacheResult,
+  ThumbnailFailureReason,
+} from '@/core/ports';
 import { buildThumbnailCacheKey, isCachedThumbnailPath } from '@/core/services/imageUrl';
-import type { PendingThumbnailTarget } from '@/database/repositories/syncRepository';
+import type {
+  PendingThumbnailTarget,
+  ThumbnailEntityScope,
+} from '@/database/repositories/syncRepository';
 
 /** Máximo de descargas simultáneas para proteger RAM y datos móviles (`RNF-02`). */
 export const THUMBNAIL_DOWNLOAD_CONCURRENCY = 3;
+
+/** Diagnóstico individual de fallo al descargar o guardar una miniatura. */
+export interface ThumbnailDownloadFailure {
+  readonly scope: ThumbnailEntityScope;
+  readonly entityId: string;
+  readonly displayName: string;
+  readonly sku: string | null;
+  readonly remoteUrl: string;
+  readonly reason: ThumbnailFailureReason;
+  readonly retryable: boolean;
+  readonly httpStatus?: number;
+  readonly detail: string;
+}
 
 /** Instantánea de progreso y resultado de una corrida de descarga de miniaturas. */
 export interface ThumbnailSyncProgress {
@@ -18,16 +38,40 @@ export interface ThumbnailSyncProgress {
   readonly completed: number;
   readonly downloaded: number;
   readonly failed: number;
+  readonly failures: readonly ThumbnailDownloadFailure[];
 }
 
 /** Opciones de ejecución para `runThumbnailCacheQueue`. */
 export interface ThumbnailCacheQueueOptions {
   readonly targets: readonly PendingThumbnailTarget[];
-  readonly fileTransfer: Pick<IFileTransferAdapter, 'cacheThumbnail' | 'deleteLocalFile'>;
+  readonly fileTransfer: Pick<
+    IFileTransferAdapter,
+    'cacheThumbnail' | 'cacheThumbnailDetailed' | 'deleteLocalFile'
+  >;
   readonly persistLocalPath: (target: PendingThumbnailTarget, localPath: string) => Promise<void>;
   readonly onProgress?: (progress: ThumbnailSyncProgress) => void;
   readonly signal?: AbortSignal;
   readonly concurrency?: number;
+}
+
+/**
+ * Formatea la lista de fallos de miniaturas como texto plano listo para copiar y compartir.
+ *
+ * @param failures - Fallos registrados en la última corrida.
+ * @returns Reporte multilínea legible con producto, SKU, motivo y URL.
+ * @satisfies RF-03, RNF-03
+ */
+export function formatThumbnailFailuresReport(
+  failures: readonly ThumbnailDownloadFailure[],
+): string {
+  return failures
+    .map((failure) => {
+      const scopeLabel = failure.scope === 'parent' ? 'Principal' : 'Variante';
+      const skuPart = failure.sku ? ` [SKU: ${failure.sku}]` : '';
+      const category = failure.retryable ? 'Red/Temporal' : 'Revisar CSV/imagen';
+      return `${scopeLabel}: ${failure.displayName}${skuPart} | ${category} | ${failure.detail} | ${failure.remoteUrl}`;
+    })
+    .join('\n');
 }
 
 /**
@@ -55,27 +99,72 @@ export async function cleanupObsoleteThumbnails(
   }
 }
 
+function buildFailureEntry(
+  target: PendingThumbnailTarget,
+  result: Extract<ThumbnailCacheResult, { readonly ok: false }>,
+): ThumbnailDownloadFailure {
+  return {
+    scope: target.scope,
+    entityId: target.entityId,
+    displayName: target.displayName,
+    sku: target.sku,
+    remoteUrl: target.remoteUrl,
+    reason: result.reason,
+    retryable: result.retryable,
+    httpStatus: result.httpStatus,
+    detail: result.detail,
+  };
+}
+
+async function cacheWithFallback(
+  target: PendingThumbnailTarget,
+  cacheKey: string,
+  fileTransfer: ThumbnailCacheQueueOptions['fileTransfer'],
+): Promise<ThumbnailCacheResult> {
+  if (fileTransfer.cacheThumbnailDetailed) {
+    return fileTransfer.cacheThumbnailDetailed(cacheKey, target.remoteUrl);
+  }
+  const savedPath = await fileTransfer.cacheThumbnail(cacheKey, target.remoteUrl);
+  if (savedPath) {
+    return { ok: true, localPath: savedPath };
+  }
+  return {
+    ok: false,
+    reason: 'http_error',
+    retryable: true,
+    detail: 'No fue posible descargar la imagen. Revisar conexión y reintentar.',
+  };
+}
+
 async function processSingleTarget(
   target: PendingThumbnailTarget,
   options: ThumbnailCacheQueueOptions,
-): Promise<boolean> {
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly failure: ThumbnailDownloadFailure }> {
   try {
     const cacheKey = buildThumbnailCacheKey(target.scope, target.entityId, target.remoteUrl);
-    const savedPath = await options.fileTransfer.cacheThumbnail(cacheKey, target.remoteUrl);
-    if (!savedPath) {
-      return false;
+    const result = await cacheWithFallback(target, cacheKey, options.fileTransfer);
+    if (!result.ok) {
+      return { ok: false, failure: buildFailureEntry(target, result) };
     }
-    await options.persistLocalPath(target, savedPath);
+    await options.persistLocalPath(target, result.localPath);
     if (
       target.previousLocalPath &&
-      target.previousLocalPath !== savedPath &&
+      target.previousLocalPath !== result.localPath &&
       isCachedThumbnailPath(target.previousLocalPath)
     ) {
       await cleanupObsoleteThumbnails([target.previousLocalPath], options.fileTransfer);
     }
-    return true;
+    return { ok: true };
   } catch {
-    return false;
+    return {
+      ok: false,
+      failure: buildFailureEntry(target, {
+        ok: false,
+        reason: 'storage_error',
+        retryable: true,
+        detail: 'No fue posible guardar la miniatura en el almacenamiento local.',
+      }),
+    };
   }
 }
 
@@ -83,7 +172,7 @@ async function processSingleTarget(
  * Ejecuta en paralelo controlado la descarga post-commit de miniaturas pendientes.
  *
  * @param options - Objetivos, adaptador de archivos, persistencia y callbacks de progreso.
- * @returns Resumen final `{ total, completed, downloaded, failed }`.
+ * @returns Resumen final `{ total, completed, downloaded, failed, failures }`.
  * @satisfies RF-03, RNF-01, RNF-02, RNF-03
  */
 export async function runThumbnailCacheQueue(
@@ -91,7 +180,13 @@ export async function runThumbnailCacheQueue(
 ): Promise<ThumbnailSyncProgress> {
   const total = options.targets.length;
   if (total === 0) {
-    const empty: ThumbnailSyncProgress = { total: 0, completed: 0, downloaded: 0, failed: 0 };
+    const empty: ThumbnailSyncProgress = {
+      total: 0,
+      completed: 0,
+      downloaded: 0,
+      failed: 0,
+      failures: [],
+    };
     options.onProgress?.(empty);
     return empty;
   }
@@ -100,9 +195,16 @@ export async function runThumbnailCacheQueue(
   let completed = 0;
   let downloaded = 0;
   let failed = 0;
+  const failures: ThumbnailDownloadFailure[] = [];
 
   const emitProgress = (): void => {
-    options.onProgress?.({ total, completed, downloaded, failed });
+    options.onProgress?.({
+      total,
+      completed,
+      downloaded,
+      failed,
+      failures: [...failures],
+    });
   };
   emitProgress();
 
@@ -119,11 +221,12 @@ export async function runThumbnailCacheQueue(
       if (!target) {
         continue;
       }
-      const ok = await processSingleTarget(target, options);
-      if (ok) {
+      const outcome = await processSingleTarget(target, options);
+      if (outcome.ok) {
         downloaded += 1;
       } else {
         failed += 1;
+        failures.push(outcome.failure);
       }
       completed += 1;
       emitProgress();
@@ -131,5 +234,5 @@ export async function runThumbnailCacheQueue(
   }
 
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return { total, completed, downloaded, failed };
+  return { total, completed, downloaded, failed, failures: [...failures] };
 }
