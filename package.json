@@ -20,6 +20,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
+    "test:e2e:demo": "playwright test --config=playwright.demo.config.ts",
     "setup": "node scripts/setup-env.mjs",
     "db:verify": "node scripts/verify-sqlite-schema.mjs",
     "android:doctor": "node scripts/android-doctor.mjs",
