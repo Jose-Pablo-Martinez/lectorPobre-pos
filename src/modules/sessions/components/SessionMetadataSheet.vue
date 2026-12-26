@@ -14,6 +14,7 @@ import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { SESSION_TYPE_OPTIONS, formatCentsForInput } from '../utils/sessionFormatters';
 import {
   SESSION_LOCATION_MAX_LENGTH,
@@ -148,9 +149,13 @@ function handleSubmit(): void {
           type="text"
           :maxlength="SESSION_LOCATION_MAX_LENGTH"
           placeholder="Ej. Stand 12, Mérida"
+          :aria-invalid="invalidFields.has('location') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('location')]"
           @input="clearError"
         />
+        <p v-if="fieldErrors.location" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.location }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -168,6 +173,7 @@ function handleSubmit(): void {
           v-model="openingFloatRaw"
           type="text"
           inputmode="decimal"
+          :maxlength="MXN_INPUT_MAX_LENGTH"
           placeholder="0.00"
           :aria-invalid="invalidFields.has('openingFloat') ? 'true' : undefined"
           class="tabular-nums"

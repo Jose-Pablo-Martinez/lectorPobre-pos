@@ -19,6 +19,7 @@ import { useMasterDetailOverlay } from '@/shared/composables/useMasterDetailOver
 import { usePagination } from '@/shared/composables/usePagination';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
+import { SEARCH_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import type { ArchivedSessionHydratedDetail } from '../store/sessionStore';
 import {
   SESSION_TYPE_FILTER_OPTIONS,
@@ -134,7 +135,8 @@ function confirmPurge(): void {
           <input
             :id="searchInputId"
             v-model="searchQuery"
-            type="text"
+            type="search"
+            :maxlength="SEARCH_INPUT_MAX_LENGTH"
             placeholder="Buscar por nombre o ubicación"
             class="min-h-touch w-full rounded-xl border border-border-subtle/70 bg-surface-elevated pl-9 pr-12 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
           />

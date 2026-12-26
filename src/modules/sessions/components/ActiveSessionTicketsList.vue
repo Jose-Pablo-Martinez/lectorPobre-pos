@@ -16,6 +16,7 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import { usePagination } from '@/shared/composables/usePagination';
 import { formatLocalDateTime } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { SEARCH_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { TICKET_STATUS_LABELS, formatTicketPaymentLabel } from '../utils/sessionFormatters';
 
 type TicketFilter = 'all' | 'confirmed' | 'cancelled';
@@ -94,7 +95,8 @@ const filterOptions: readonly { readonly value: TicketFilter; readonly label: st
       <input
         :id="searchInputId"
         v-model="searchQuery"
-        type="text"
+        type="search"
+        :maxlength="SEARCH_INPUT_MAX_LENGTH"
         placeholder="Buscar folio, cliente o método de pago"
         class="min-h-touch w-full rounded-xl border border-border-subtle/70 bg-surface-elevated pl-9 pr-12 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
       />

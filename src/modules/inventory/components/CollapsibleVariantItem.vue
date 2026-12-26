@@ -17,6 +17,11 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
 import {
+  LOW_STOCK_THRESHOLD_MAX_LENGTH,
+  MXN_INPUT_MAX_LENGTH,
+  STOCK_INPUT_MAX_LENGTH,
+} from '@/shared/utils/inputLimits';
+import {
   SKU_MAX_LENGTH,
   VARIANT_LABEL_MAX_LENGTH,
   type VariantDraftRow,
@@ -235,6 +240,7 @@ function confirmRemove(): void {
             :value="variant.priceRaw"
             type="text"
             inputmode="decimal"
+            :maxlength="MXN_INPUT_MAX_LENGTH"
             placeholder="0.00"
             :aria-invalid="invalidFields.has(`variant-${index}-price`) ? 'true' : undefined"
             class="tabular-nums"
@@ -259,6 +265,7 @@ function confirmRemove(): void {
             :value="variant.costRaw"
             type="text"
             inputmode="decimal"
+            :maxlength="MXN_INPUT_MAX_LENGTH"
             placeholder="0.00"
             :aria-invalid="invalidFields.has(`variant-${index}-cost`) ? 'true' : undefined"
             class="tabular-nums"
@@ -302,6 +309,7 @@ function confirmRemove(): void {
             :value="variant.stockRaw"
             type="text"
             inputmode="numeric"
+            :maxlength="STOCK_INPUT_MAX_LENGTH"
             placeholder="0"
             :aria-invalid="invalidFields.has(`variant-${index}-stock`) ? 'true' : undefined"
             class="tabular-nums"
@@ -332,8 +340,8 @@ function confirmRemove(): void {
               title="Mínimo de piezas"
               description="Define desde cuántas piezas el semáforo se marca en amarillo (existencia baja)."
               :details="[
-                'Si lo dejas vacío, hereda el umbral global configurado en Ajustes.',
-                'Si escribes un número, aplica únicamente a esta variante.',
+                'Si queda vacío, hereda el umbral global configurado en Ajustes.',
+                'Si se captura un número, aplica únicamente a esta variante.',
               ]"
             />
           </div>
@@ -342,6 +350,7 @@ function confirmRemove(): void {
             :value="variant.lowStockThresholdRaw"
             type="text"
             inputmode="numeric"
+            :maxlength="LOW_STOCK_THRESHOLD_MAX_LENGTH"
             :placeholder="
               globalLowStockThreshold !== undefined ? `Global (${globalLowStockThreshold})` : 'Global'
             "

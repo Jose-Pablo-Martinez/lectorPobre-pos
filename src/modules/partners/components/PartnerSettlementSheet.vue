@@ -31,6 +31,7 @@ import { usePagination } from '@/shared/composables/usePagination';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { buildUtcDayRangeFromLocalDates } from '@/shared/utils/formatDate';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { PERCENT_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import type { PartnerVariantDisplayInfo } from '../store/partnersStore';
 import {
   PARTNER_PAYMENT_METHOD_OPTIONS,
@@ -298,6 +299,7 @@ async function handleShare(): Promise<void> {
               v-model="commissionRaw"
               type="text"
               inputmode="decimal"
+              :maxlength="PERCENT_INPUT_MAX_LENGTH"
               placeholder="Ej. 20"
               :aria-invalid="invalidFields.has('commission') ? 'true' : undefined"
               class="min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm tabular-nums text-ink placeholder:text-ink-muted focus:outline-none"
@@ -315,10 +317,10 @@ async function handleShare(): Promise<void> {
               <span>Cálculo de la comisión</span>
               <HelpTipButton
                 title="Cálculo de la comisión con aliado"
-                description="Elige cómo se reparte el porcentaje pactado sobre cada pieza vendida en consignación."
+                description="Define cómo se reparte el porcentaje pactado sobre cada pieza vendida en consignación."
                 :details="[
-                  'Descontar del precio: en $100 con 15 %, el aliado retiene $15 y recibes $85.',
-                  'Recargo del aliado: el aliado sube el precio a $115 y tú recibes $100 íntegros.',
+                  'Descontar del precio: en $100 con 15 %, el aliado retiene $15 y el estudio recibe $85.',
+                  'Recargo del aliado: el aliado suma el porcentaje al precio (ej. $115) y el estudio recibe $100 íntegros.',
                 ]"
               />
             </legend>
