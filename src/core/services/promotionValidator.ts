@@ -15,7 +15,7 @@ import type {
 import { MAX_BPS } from './money';
 
 /** Longitud máxima permitida para `promotions.name`. */
-export const MAX_PROMOTION_NAME_LENGTH = 60;
+export const MAX_PROMOTION_NAME_LENGTH = 40;
 
 /** Longitud máxima permitida para `promotions.description`. */
 export const MAX_PROMOTION_DESCRIPTION_LENGTH = 160;

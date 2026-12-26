@@ -35,6 +35,20 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
     expect(wrapper.text()).toContain('Llavero Dragón Acrílico');
     expect(wrapper.text()).toContain('Pin Zorro');
 
+    // Verificar cabecera apilable en móvil para evitar truncamiento de título y badges
+    const productCard = wrapper.findComponent({ name: 'InventoryProductCard' });
+    const headerRow = productCard.find('article > div');
+    expect(headerRow.classes()).toContain('flex-col');
+    const titleHeading = productCard.find('h3');
+    expect(titleHeading.classes()).toContain('line-clamp-2');
+    expect(titleHeading.classes()).not.toContain('truncate');
+    const scopeBadge = productCard
+      .findAll('span')
+      .find((span) => span.text().trim() === 'Solo POS' || span.text().trim() === 'Web');
+    expect(scopeBadge?.classes()).toContain('whitespace-nowrap');
+    expect(productCard.find('button[aria-label^="Editar "]').exists()).toBe(true);
+    expect(productCard.find('button[aria-label^="Eliminar "]').exists()).toBe(true);
+
     const searchInput = wrapper.find('input[type="search"]');
     await searchInput.setValue('zzznocoincide');
     expect(wrapper.text()).toContain(

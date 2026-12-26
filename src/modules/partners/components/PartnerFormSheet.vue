@@ -10,10 +10,12 @@ import { computed, ref, useId, watch } from 'vue';
 import type { PartnerBusinessModel, PartnerLocation } from '@/core/domain';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
+import { PERCENT_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { PARTNER_MODEL_OPTIONS } from '../utils/partnerFormatters';
 import {
   PARTNER_ADDRESS_MAX_LENGTH,
@@ -130,15 +132,30 @@ function handleSubmit(): void {
         </p>
       </div>
 
-      <TouchSelect
-        :model-value="draft.businessModel"
-        :options="PARTNER_MODEL_OPTIONS"
-        label="Modelo comercial"
-        :searchable="false"
-        @update:model-value="
-          updateDraft({ businessModel: $event as PartnerBusinessModel })
-        "
-      />
+      <div class="flex flex-col gap-1">
+        <div class="flex items-center gap-1.5">
+          <span class="text-xs font-semibold text-ink">Modelo comercial</span>
+          <HelpTipButton
+            title="Modelos comerciales con aliados"
+            description="Define cómo se controla el inventario enviado a un punto de venta tercero. Ningún modelo altera el corte de caja del POS."
+            :details="[
+              'Consignación: el stock sigue siendo propio hasta liquidar piezas vendidas con comisión pactada.',
+              'Compra en firme: salida inmediata a precio acordado de mayoreo (pagada o pendiente).',
+              'Ambos: habilita consignación y compra en firme para el mismo aliado.',
+            ]"
+          />
+        </div>
+        <TouchSelect
+          :model-value="draft.businessModel"
+          :options="PARTNER_MODEL_OPTIONS"
+          label="Modelo comercial"
+          :hide-label="true"
+          :searchable="false"
+          @update:model-value="
+            updateDraft({ businessModel: $event as PartnerBusinessModel })
+          "
+        />
+      </div>
 
       <div v-if="showCommission" class="flex flex-col gap-1">
         <label :for="commissionId" class="text-xs font-semibold text-ink">
@@ -149,6 +166,7 @@ function handleSubmit(): void {
           :value="draft.commissionRaw"
           type="text"
           inputmode="decimal"
+          :maxlength="PERCENT_INPUT_MAX_LENGTH"
           placeholder="Ej. 20"
           :aria-invalid="invalidFields.has('commission') ? 'true' : undefined"
           class="tabular-nums"
@@ -176,9 +194,17 @@ function handleSubmit(): void {
             type="text"
             :maxlength="PARTNER_CONTACT_MAX_LENGTH"
             placeholder="Nombre de contacto"
+            :aria-invalid="invalidFields.has('contactName') ? 'true' : undefined"
             :class="[BASE_INPUT_CLASS, fieldBorderClass('contactName')]"
             @input="updateDraft({ contactName: ($event.target as HTMLInputElement).value })"
           />
+          <p
+            v-if="fieldErrors.contactName"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors.contactName }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1">
@@ -192,9 +218,17 @@ function handleSubmit(): void {
             type="tel"
             :maxlength="PARTNER_PHONE_MAX_LENGTH"
             placeholder="Ej. 999 123 4567"
+            :aria-invalid="invalidFields.has('contactPhone') ? 'true' : undefined"
             :class="[BASE_INPUT_CLASS, fieldBorderClass('contactPhone')]"
             @input="updateDraft({ contactPhone: ($event.target as HTMLInputElement).value })"
           />
+          <p
+            v-if="fieldErrors.contactPhone"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors.contactPhone }}
+          </p>
         </div>
       </div>
 
@@ -209,9 +243,13 @@ function handleSubmit(): void {
           type="text"
           :maxlength="PARTNER_ADDRESS_MAX_LENGTH"
           placeholder="Calle, colonia o referencia"
+          :aria-invalid="invalidFields.has('address') ? 'true' : undefined"
           :class="[BASE_INPUT_CLASS, fieldBorderClass('address')]"
           @input="updateDraft({ address: ($event.target as HTMLInputElement).value })"
         />
+        <p v-if="fieldErrors.address" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.address }}
+        </p>
       </div>
 
       <div class="flex flex-col gap-1">
@@ -224,10 +262,15 @@ function handleSubmit(): void {
           :value="draft.notes"
           rows="2"
           :maxlength="PARTNER_NOTES_MAX_LENGTH"
+          :aria-invalid="invalidFields.has('notes') ? 'true' : undefined"
           placeholder="Acuerdos de entrega o días de corte"
-          class="w-full rounded-lg border border-border-subtle/70 bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+          class="w-full rounded-lg bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+          :class="fieldBorderClass('notes')"
           @input="updateDraft({ notes: ($event.target as HTMLTextAreaElement).value })"
         />
+        <p v-if="fieldErrors.notes" role="alert" class="text-xs font-medium text-status-danger">
+          {{ fieldErrors.notes }}
+        </p>
       </div>
 
       <TouchSwitch

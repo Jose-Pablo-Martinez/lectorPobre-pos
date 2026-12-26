@@ -14,6 +14,13 @@ import { isExportableToWeb } from './stockRules';
 
 export { buildCsvSetImportPlan } from './csvSetImportPlanner';
 export { buildCsvDeltaImportPlan } from './csvDeltaImportPlanner';
+export {
+  areNormalizedTagListsEqual,
+  computeExistingVariantChanges,
+  detectParentConsistencyErrors,
+  extractSetColumnFlags,
+  formatChangedFieldsMessage,
+} from './csvSetDiff';
 export type { ExistingCatalogVariantRef, ParsedCsvTable } from './csvRowParsers';
 export type { SetImportPlanOptions } from './csvSetImportPlanner';
 

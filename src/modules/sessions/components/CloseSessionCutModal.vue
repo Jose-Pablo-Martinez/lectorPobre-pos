@@ -17,6 +17,8 @@ import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
+import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import type { ExecuteSessionCutParams } from '../store/sessionStore';
 import { SESSION_TYPE_OPTIONS, parseOptionalMxnCents } from '../utils/sessionFormatters';
 import {
@@ -106,7 +108,7 @@ function handleSubmit(): void {
   }
   const counted = parseOptionalMxnCents(countedCashRaw);
   if (!counted.ok) {
-    showFormError('El efectivo contado no es un importe MXN válido');
+    showFormError(UI_VALIDATION_MESSAGES.invalidCountedCash);
     return;
   }
   const nextMeta = validateSessionMetadataDraft({
@@ -237,8 +239,13 @@ function handleSubmit(): void {
             type="text"
             :maxlength="SESSION_LOCATION_MAX_LENGTH"
             placeholder="Opcional"
+            :aria-invalid="invalidFields.has('location') ? 'true' : undefined"
             :class="[BASE_INPUT_CLASS, fieldBorderClass('location')]"
+            @input="clearError"
           />
+          <p v-if="fieldErrors.location" role="alert" class="text-xs font-medium text-status-danger">
+            {{ fieldErrors.location }}
+          </p>
         </div>
 
         <div class="flex flex-col gap-1">
@@ -248,7 +255,7 @@ function handleSubmit(): void {
             </label>
             <HelpTipButton
               title="Fondo inicial de caja"
-              description="Es el efectivo (morralla y cambio) con el que arranca la siguiente jornada. No se cuenta como venta ni altera tus ganancias."
+              description="Es el efectivo (morralla y cambio) con el que arranca la siguiente jornada. No se cuenta como venta ni altera las ganancias."
             />
           </div>
           <input
@@ -256,11 +263,20 @@ function handleSubmit(): void {
             v-model="nextFloatRaw"
             type="text"
             inputmode="decimal"
+            :maxlength="MXN_INPUT_MAX_LENGTH"
             placeholder="0.00"
+            :aria-invalid="invalidFields.has('openingFloat') ? 'true' : undefined"
             class="tabular-nums"
             :class="[BASE_INPUT_CLASS, fieldBorderClass('openingFloat')]"
             @input="clearError"
           />
+          <p
+            v-if="fieldErrors.openingFloat"
+            role="alert"
+            class="text-xs font-medium text-status-danger"
+          >
+            {{ fieldErrors.openingFloat }}
+          </p>
           <p class="text-[11px] text-ink-muted">Opcional · se puede editar después</p>
         </div>
       </div>

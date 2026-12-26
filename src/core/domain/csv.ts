@@ -46,6 +46,18 @@ export interface CsvDeltaRow {
   readonly reason: string | null;
 }
 
+/** Banderas de presencia de columnas opcionales en un archivo CSV `set`. */
+export interface CsvSetColumnFlags {
+  readonly hasCategory: boolean;
+  readonly hasSubcategories: boolean;
+  readonly hasKeywords: boolean;
+  readonly hasParentImage: boolean;
+  readonly hasVariantImage: boolean;
+  readonly hasSlug: boolean;
+  readonly hasAttributes: boolean;
+  readonly hasActive: boolean;
+}
+
 /** Elemento de vista previa por fila evaluada durante el Dry-Run de importación. */
 export interface CsvPreviewRow {
   readonly rowNumber: number;
@@ -59,6 +71,7 @@ export interface CsvPreviewRow {
   readonly nextStock: number | null;
   readonly reuseParentImage: boolean;
   readonly message: string;
+  readonly changedFields?: readonly string[];
 }
 
 /** Plan completo resultante del análisis Dry-Run de un archivo CSV entrante. */
@@ -73,6 +86,8 @@ export interface CsvImportPlan {
   readonly previewRows: readonly CsvPreviewRow[];
   readonly setRows: readonly CsvStockRow[];
   readonly deltaRows: readonly CsvDeltaRow[];
+  readonly setColumnFlags?: CsvSetColumnFlags;
+  readonly hasCategoryChanges?: boolean;
 }
 
 /** Proyección por variante filtrada exclusivamente a `web_sync` para exportar `P6.5-C` v2. */

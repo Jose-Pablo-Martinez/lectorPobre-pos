@@ -10,6 +10,38 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
+## [1.2.0] - 2026-12-26
+
+### Agregado
+
+- **Actualización de imágenes, categorías, subcategorías y palabras clave en CSV `set` (`RF-03`):**
+  - Normalización pura de URLs de `cdn.sanity.io` (`?w=240&h=240&fit=max&fm=jpg&q=82`) y detección de cambios exclusivos de imagen sin requerir modificar `stock`/`precio`/`nombre`.
+  - Actualización transaccional de taxonomía (`categoria`, `subcategorias`, `palabras_clave`) respetando triggers 3FN, distinguiendo *columna ausente* vs. *celda vacía*, protegiendo `promotion_targets` (sin auto-eliminar categorías vacías) y preservando fotos manuales locales en `images/`.
+  - Aviso contextual en el panel Dry-Run (`CsvImportDryRunPanel.vue`) cuando existen cambios de categoría y detección de divergencias entre variantes del mismo `sanity_id`.
+- **Caché local automática y manual de miniaturas offline (`RNF-03`, `RF-07`):**
+  - Clave determinista con hash FNV-1a (`imageUrl.ts`), timeout de `8 s` con `AbortController` (`browserMediaHelpers.ts`) y almacén IndexedDB dedicado en Web (`webThumbnailStore.ts`) sin Base64 dentro de `sql.js`.
+  - Cola post-commit no bloqueante (`thumbnailCacheRunner.ts`), tarjeta manual **`ThumbnailCacheCard.vue`** (`"Descargar miniaturas"`) con `<progress>` nativo y soporte `fallbackSrc` + hidratación asíncrona en frío en `CachedThumbnail.vue`.
+- **Guía rápida inicial de 8 pasos (`RC-01`, `RC-02`, `RC-06`):**
+  - Catálogo declarativo en lenguaje cotidiano (`onboardingGuideSteps.ts`), estado persistente en `IPreferencesAdapter` con claves independientes (`onboarding_seen_version` y `onboarding_disabled`), navegación no lineal (`OnboardingGuideStepNav.vue`), modal autocontenido (`OnboardingGuideModal.vue`) y controles en **Ajustes → General y apariencia** sin ensuciar `dirtyBySection`.
+- **Documentación y pruebas E2E (`ST-04`, `ST-09`):**
+  - Documentos [`docs/TRAMPAS_Y_RIESGOS_MEJORAS_V1_2.md`](docs/TRAMPAS_Y_RIESGOS_MEJORAS_V1_2.md), [`docs/GUIA_CSV_AGENTES_IA_SANITY_POS.md`](docs/GUIA_CSV_AGENTES_IA_SANITY_POS.md) y actualización de `ERS_LectorPobre_POS.md` (`v1.7`) y `Planificacion_BaseDatos_SQL_LectorPobre_POS.md` (`v2.6`, consulta GROQ oficial de 15 columnas).
+  - Ampliación de `ST-04` (solo imagen, taxonomía, preservación de columnas vacías/ausentes y descarga de miniaturas) y nuevo flujo E2E **`ST-09`** en `360×800` y `1024×768` (`OnboardingGuidePage.ts`).
+
+### Cambiado
+
+- **Ergonomía de formularios, controles compartidos y dependencias:**
+  - Límites de caracteres centralizados en `inputLimits.ts`, validaciones explícitas en TypeScript (longitudes y teléfono), errores inline con `aria-invalid`, voz impersonal/infinitivo, `<CharCounter>` en atributos y 5 `HelpTipButton` adicionales.
+  - Extracción de `TouchOptionField.vue` / `touchOptionTypes.ts` eliminando duplicación CPD (`0.0 %`), exclusión de migraciones `.sql` en `sonar-project.properties`, ajuste de `.github/dependabot.yml` y actualización de dependencias seguras de Capacitor 8 / tooling / GitHub Actions.
+- **Versionado Android y paquete (`package.json`, `android/app/build.gradle`):** sincronizados `version` / `versionName` en **`1.2.0`** y elevado `versionCode` a **`3`**.
+
+### Corregido
+
+- **`products.is_active` multi-variante y limpieza de `pv.remote_image_url` (`syncSetExecutor.ts`):** mantiene activo al producto padre si al menos una variante del lote está activa y permite limpiar `remote_image_url` a `NULL` cuando vuelve a heredar la imagen del padre.
+- **Presentación móvil de catálogo (`InventoryProductCard.vue`):** ajuste de apilado en `360 px` para evitar truncamientos en nombre y etiquetas.
+- **Calidad estática y accesibilidad SonarCloud:** correcciones `Web:S6819` (`<output>` en `CsvImportDryRunPanel.vue` y `<progress>` en `ThumbnailCacheCard.vue`), `typescript:S3358` (`resolveThumbnailToastTone` en `syncStore.ts`) y `typescript:S7763` (`export ... from`).
+
+---
+
 ## [1.1.0] - 2026-12-24
 
 ### Corregido
@@ -82,6 +114,7 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
-[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v0.1.0-alpha.1...v1.0.0

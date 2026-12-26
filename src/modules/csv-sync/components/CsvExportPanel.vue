@@ -7,6 +7,7 @@
  */
 import { FileDown } from '@lucide/vue';
 import type { SyncLogRecord } from '@/database/repositories/syncRepository';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import PaginationBar from '@/shared/components/PaginationBar.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { usePagination } from '@/shared/composables/usePagination';
@@ -38,7 +39,17 @@ const pager = usePagination(() => recentLogs, LOGS_PAGE_SIZE);
     class="flex flex-col gap-3.5 rounded-2xl border border-border-subtle/50 bg-surface-elevated p-4 text-ink"
   >
     <div class="flex flex-col gap-1">
-      <h3 class="font-display text-base font-bold text-ink">Exportar CSV P6.5-C</h3>
+      <div class="flex items-center gap-2">
+        <h3 class="font-display text-base font-bold text-ink">Exportar CSV P6.5-C</h3>
+        <HelpTipButton
+          title="Alcance de exportación P6.5-C"
+          description="El archivo generado sigue el contrato de 9 columnas para actualizar la tienda web."
+          :details="[
+            'Incluye únicamente variantes web_sync vinculadas con Sanity ID.',
+            'Excluye productos locales (pos_only), costos de producción e imágenes locales.',
+          ]"
+        />
+      </div>
       <p class="text-xs text-ink-muted">
         Incluye exclusivamente variantes sincronizables con la tienda web (con Sanity ID). Los
         productos locales se omiten y las salidas a terceros ya están descontadas.

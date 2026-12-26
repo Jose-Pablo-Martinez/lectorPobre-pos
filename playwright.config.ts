@@ -40,7 +40,13 @@ export default defineConfig({
         hasTouch: true,
         isMobile: true,
       },
-      testMatch: ['st01-*.spec.ts', 'st03-*.spec.ts', 'st05-*.spec.ts', 'st08-*.spec.ts'],
+      testMatch: [
+        'st01-*.spec.ts',
+        'st03-*.spec.ts',
+        'st05-*.spec.ts',
+        'st08-*.spec.ts',
+        'st09-*.spec.ts',
+      ],
     },
     {
       name: 'tablet-1024x768',
@@ -49,7 +55,14 @@ export default defineConfig({
         hasTouch: true,
         isMobile: false,
       },
-      testMatch: ['st02-*.spec.ts', 'st04-*.spec.ts', 'st06-*.spec.ts', 'st07-*.spec.ts', 'st08-*.spec.ts'],
+      testMatch: [
+        'st02-*.spec.ts',
+        'st04-*.spec.ts',
+        'st06-*.spec.ts',
+        'st07-*.spec.ts',
+        'st08-*.spec.ts',
+        'st09-*.spec.ts',
+      ],
     },
   ],
 });

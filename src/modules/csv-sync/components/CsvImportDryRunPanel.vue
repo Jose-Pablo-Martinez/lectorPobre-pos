@@ -17,6 +17,7 @@ import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
 import { usePagination } from '@/shared/composables/usePagination';
+import { OPERATIONAL_NOTE_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import {
   CSV_ACTION_BADGE_CLASSES,
   CSV_ACTION_LABELS,
@@ -27,7 +28,6 @@ import {
 type PreviewFilter = 'all' | 'changes' | 'errors';
 
 const PREVIEW_PAGE_SIZE = 8;
-const NOTE_MAX_LENGTH = 200;
 
 interface Props {
   readonly selectedFile: PickedTextFile | null;
@@ -113,8 +113,8 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
         />
       </div>
       <p class="text-xs text-ink-muted">
-        Carga productos desde tu catálogo web o ajusta existencias por archivo. Podrás revisar los
-        cambios antes de guardar.
+        Carga productos desde el catálogo web o ajusta existencias por archivo. Los cambios se
+        muestran antes de guardar.
       </p>
     </div>
 
@@ -124,9 +124,9 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
           <span class="text-xs font-semibold text-ink">Modo de importación</span>
           <HelpTipButton
             title="Modo de importación"
-            description="Elige cómo interpretar las columnas del archivo CSV."
+            description="Define cómo interpretar las columnas del archivo CSV entrante."
             :details="[
-              'Catálogo web completo: crea productos nuevos y actualiza nombres, precios o existencias desde la web.',
+              'Catálogo web completo: crea productos nuevos y actualiza nombres, precios, existencias, imágenes, categorías, subcategorías y palabras clave.',
               'Sumar o restar piezas (+N / -N): ajusta cantidades por SKU usando diferencias positivas o negativas.',
             ]"
           />
@@ -180,10 +180,10 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       </div>
       <HelpTipButton
         title="Adoptar existencias del CSV"
-        description="Define si el archivo reemplaza las cantidades que ya tienes en el POS."
+        description="Define si el archivo reemplaza las cantidades locales existentes en el POS."
         :details="[
-          'Activado: sobrescribe tus existencias locales con la columna stock del CSV.',
-          'Desactivado: actualiza nombres/precios y crea productos nuevos, pero conserva tus existencias locales actuales.',
+          'Activado: sobrescribe las existencias locales con la columna stock del CSV.',
+          'Desactivado: actualiza nombres, precios, imágenes y taxonomía y crea productos nuevos, conservando las existencias locales actuales.',
         ]"
       />
     </div>
@@ -206,13 +206,13 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       <div v-if="createEntryNote" class="flex flex-col gap-1">
         <div class="flex items-center justify-between text-xs">
           <label :for="entryNoteId" class="font-semibold text-ink">Nota opcional de entrada</label>
-          <CharCounter :current="entryNoteNotes.length" :max="NOTE_MAX_LENGTH" />
+          <CharCounter :current="entryNoteNotes.length" :max="OPERATIONAL_NOTE_MAX_LENGTH" />
         </div>
         <input
           :id="entryNoteId"
           :value="entryNoteNotes"
           type="text"
-          :maxlength="NOTE_MAX_LENGTH"
+          :maxlength="OPERATIONAL_NOTE_MAX_LENGTH"
           placeholder="Ej. Reposición quincenal desde CSV"
           class="min-h-touch w-full rounded-lg border border-border-subtle/70 bg-surface-input px-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
           @input="emit('update:entryNoteNotes', ($event.target as HTMLInputElement).value)"
@@ -247,6 +247,14 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
           </dd>
         </div>
       </dl>
+
+      <output
+        v-if="plan.hasCategoryChanges"
+        class="block rounded-xl border border-status-warn/45 bg-status-warn/10 px-3 py-2 text-xs font-medium text-ink"
+      >
+        Hay cambios de categoría en este archivo. Si se renombraron categorías en la web, conviene
+        revisar las promociones por categoría.
+      </output>
 
       <div
         role="tablist"

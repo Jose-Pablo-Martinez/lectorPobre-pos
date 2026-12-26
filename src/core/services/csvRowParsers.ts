@@ -31,6 +31,11 @@ export interface ExistingCatalogVariantRef {
   readonly isActive: boolean;
   readonly remoteImageUrl: string | null;
   readonly variantRemoteImageUrl: string | null;
+  readonly categoryName?: string | null;
+  readonly subcategoryNames?: readonly string[];
+  readonly keywords?: readonly string[];
+  readonly parentLocalImagePath?: string | null;
+  readonly variantLocalImagePath?: string | null;
 }
 
 /** Índices en memoria para resolver coincidencias CSV sin consultas N+1. */

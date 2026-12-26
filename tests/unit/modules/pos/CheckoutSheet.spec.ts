@@ -310,4 +310,22 @@ describe('CheckoutSheet — pago único, Pago Mixto y asistentes offline [UT-UI-
       wrapper.unmount();
     }
   });
+
+  it('expone HelpTipButton de Pago Mixto y marca aria-invalid en CashChangeCalculator', async () => {
+    const ticketsStore = useTicketsStore();
+    const wrapper = mount(CheckoutSheet, {
+      props: {
+        open: true,
+        ticketDetail: ticketsStore.activeTicket,
+        paymentMethods,
+        transferInfo: SAMPLE_TRANSFER,
+      },
+    });
+    expect(wrapper.findComponent({ name: 'HelpTipButton' }).exists()).toBe(true);
+    const receivedInput = wrapper.get('section[aria-label="Calculadora de cambio"] input');
+    await receivedInput.setValue('abc');
+    expect(receivedInput.attributes('aria-invalid')).toBe('true');
+    expect(wrapper.text()).toContain('Importe no válido');
+    wrapper.unmount();
+  });
 });

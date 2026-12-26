@@ -19,6 +19,7 @@ import {
 import { formatPlainMxnAmount, validateSplitPayments } from '@/core/services/money';
 import { getAppServices, hasAppServices } from '@/platform/appServices';
 import BottomSheet from '@/shared/components/BottomSheet.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import HoldConfirmButton from '@/shared/components/HoldConfirmButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { showToast } from '@/shared/composables/useToast';
@@ -253,7 +254,17 @@ function handleGoSettings(): void {
 
       <template v-else>
         <div class="flex items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold text-ink">Método de pago</h3>
+          <div class="flex items-center gap-1.5">
+            <h3 class="text-sm font-semibold text-ink">Método de pago</h3>
+            <HelpTipButton
+              title="Pago único y Pago Mixto"
+              description="Permite cobrar con un solo método o dividir el total entre efectivo, transferencia y terminal."
+              :details="[
+                'En Pago Mixto, la comisión de terminal aplica únicamente al tramo cobrado con tarjeta.',
+                'El botón Completar resto asigna automáticamente la diferencia pendiente.',
+              ]"
+            />
+          </div>
           <TouchButton
             :variant="splitMode ? 'primary' : 'secondary'"
             :aria-pressed="splitMode"

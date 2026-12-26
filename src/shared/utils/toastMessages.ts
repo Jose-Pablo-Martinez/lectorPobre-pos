@@ -62,6 +62,19 @@ export const TOAST_MESSAGES = {
   sessionPurged: 'Sesión archivada eliminada',
   csvImportApplied: 'Importación CSV aplicada',
   csvExportShared: 'Archivo CSV P6.5-C generado',
+  thumbnailsUpToDate: 'Miniaturas al día para uso sin conexión',
+  thumbnailsSyncResult: (downloaded: number, failed: number): string => {
+    if (downloaded > 0 && failed > 0) {
+      return `${downloaded} descargadas · ${failed} pendientes (sin red)`;
+    }
+    if (downloaded === 1) {
+      return '1 miniatura descargada';
+    }
+    if (downloaded > 1) {
+      return `${downloaded} miniaturas descargadas`;
+    }
+    return 'No fue posible descargar miniaturas (sin red)';
+  },
   lowStockSaved: 'Umbral de existencias actualizado',
   paymentFeesSaved: 'Comisiones actualizadas para ventas futuras',
   transferInfoSaved: 'Datos de transferencia guardados',

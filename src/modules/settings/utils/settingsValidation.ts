@@ -13,8 +13,8 @@ import {
 } from '@/core/services/money';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 
-export const TRANSFER_BANK_MAX_LENGTH = 60;
-export const TRANSFER_BENEFICIARY_MAX_LENGTH = 80;
+export const TRANSFER_BANK_MAX_LENGTH = 32;
+export const TRANSFER_BENEFICIARY_MAX_LENGTH = 60;
 export const TRANSFER_CLABE_LENGTH = 18;
 export const MAX_LOW_STOCK_THRESHOLD = 999;
 
@@ -180,18 +180,34 @@ export function validateTransferFormDraft(
       readonly fieldErrors: Readonly<Record<string, string>>;
     } {
   const cleanClabe = info.clabe.replaceAll(/\s+/g, '');
+  const cleanBank = info.bankName.trim();
+  const cleanBeneficiary = info.beneficiary.trim();
+  const invalidFields = new Set<string>();
+  const fieldErrors: Record<string, string> = {};
+
+  if (cleanBank.length > TRANSFER_BANK_MAX_LENGTH) {
+    invalidFields.add('bankName');
+    fieldErrors.bankName = UI_VALIDATION_MESSAGES.textTooLong('banco', TRANSFER_BANK_MAX_LENGTH);
+  }
+  if (cleanBeneficiary.length > TRANSFER_BENEFICIARY_MAX_LENGTH) {
+    invalidFields.add('beneficiary');
+    fieldErrors.beneficiary = UI_VALIDATION_MESSAGES.textTooLong(
+      'beneficiario',
+      TRANSFER_BENEFICIARY_MAX_LENGTH,
+    );
+  }
   if (cleanClabe.length > 0 && !CLABE_PATTERN.test(cleanClabe)) {
-    return {
-      valid: false,
-      message: UI_VALIDATION_MESSAGES.invalidClabeDigits,
-      invalidFields: new Set(['clabe']),
-      fieldErrors: { clabe: UI_VALIDATION_MESSAGES.invalidClabeDigits },
-    };
+    invalidFields.add('clabe');
+    fieldErrors.clabe = UI_VALIDATION_MESSAGES.invalidClabeDigits;
+  }
+  if (invalidFields.size > 0) {
+    const firstMessage = Object.values(fieldErrors)[0] ?? UI_VALIDATION_MESSAGES.invalidClabeDigits;
+    return { valid: false, message: firstMessage, invalidFields, fieldErrors };
   }
   return {
     valid: true,
-    bankName: info.bankName.trim(),
-    beneficiary: info.beneficiary.trim(),
+    bankName: cleanBank,
+    beneficiary: cleanBeneficiary,
     clabe: cleanClabe,
   };
 }

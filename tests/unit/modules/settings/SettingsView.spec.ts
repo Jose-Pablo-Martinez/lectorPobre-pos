@@ -11,7 +11,12 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import SettingsView from '@/modules/settings/views/SettingsView.vue';
+import {
+  resetOnboardingGuideState,
+  useOnboardingGuide,
+} from '@/shared/composables/useOnboardingGuide';
 import { resetThemeState } from '@/shared/composables/useTheme';
+import { ONBOARDING_DISABLED_PREF_KEY } from '@/shared/utils/onboardingGuideSteps';
 import {
   type PosTestContext,
   setupPosTestServices,
@@ -32,11 +37,13 @@ function createSettingsTestRouter() {
 beforeEach(async () => {
   setActivePinia(createPinia());
   resetThemeState();
+  resetOnboardingGuideState();
   ctx = await setupPosTestServices();
 });
 
 afterEach(async () => {
   resetThemeState();
+  resetOnboardingGuideState();
   await ctx.cleanup();
 });
 
@@ -81,21 +88,38 @@ describe('SettingsView.vue — acordeones, tema, comisiones, QR, backup y guarda
     for (const key of sectionKeys.slice(1)) {
       expect(expandButton(key).attributes('aria-expanded')).toBe('false');
     }
-    // Con las secciones plegadas no se muestran los botones de ayuda (?)
-    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(0);
+    // General desplegada muestra su botón (?) del umbral; las demás plegadas permanecen ocultas
+    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(1);
 
     // Desplegar las 4 secciones restantes muestra sus botones ? y los resalta brevemente
     for (const key of sectionKeys.slice(1)) {
       await expandButton(key).trigger('click');
     }
     await flushPromises();
-    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(2);
+    expect(wrapper.findAllComponents({ name: 'HelpTipButton' })).toHaveLength(3);
     expect(wrapper.findAll('[data-help-highlight="true"]').length).toBeGreaterThanOrEqual(1);
 
     // Tema Oscuro -> añade clase html.dark
     await wrapper.get('input[type="radio"][value="dark"]').setValue(true);
     await flushPromises();
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+    // Guía rápida en General: abrir manualmente y desactivar apertura automática sin ensuciar Ajustes
+    const generalSectionForGuide = wrapper.find('section[aria-label="Apariencia y umbral de inventario"]');
+    await generalSectionForGuide
+      .findAll('button')
+      .find((btn) => btn.text().includes('Abrir guía rápida'))
+      ?.trigger('click');
+    await flushPromises();
+    const guide = useOnboardingGuide();
+    expect(guide.isGuideOpen.value).toBe(true);
+    await guide.completeOrSkipGuide();
+
+    const guideSwitch = generalSectionForGuide.get('input[type="checkbox"]');
+    await guideSwitch.setValue(false);
+    await flushPromises();
+    expect(await ctx.services.preferences.get(ONBOARDING_DISABLED_PREF_KEY)).toBe('true');
+    expect(guide.isAutoShowEnabled.value).toBe(false);
 
     // Preset Clip Tap calcula vista previa y desglose base + IVA sobre $100 MXN
     await wrapper

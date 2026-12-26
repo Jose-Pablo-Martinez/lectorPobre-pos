@@ -25,6 +25,7 @@ import type {
 import BottomSheet from '@/shared/components/BottomSheet.vue';
 import CharCounter from '@/shared/components/CharCounter.vue';
 import DateRangePicker, { type DateRangeValue } from '@/shared/components/DateRangePicker.vue';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import TouchSelect, { type TouchSelectOption } from '@/shared/components/TouchSelect.vue';
 import TouchSwitch from '@/shared/components/TouchSwitch.vue';
@@ -314,7 +315,19 @@ function handleSubmit(): void {
 
       <div class="grid grid-cols-2 gap-3">
         <div class="flex flex-col gap-1.5">
-          <label :for="`${formId}-priority`" class="text-xs font-semibold text-ink">Prioridad</label>
+          <div class="flex items-center gap-1.5">
+            <label :for="`${formId}-priority`" class="text-xs font-semibold text-ink">
+              Prioridad
+            </label>
+            <HelpTipButton
+              title="Prioridad y acumulación"
+              description="Determina el orden en que se evalúan las promociones automáticas activas en el ticket."
+              :details="[
+                'El número menor se evalúa primero (ej. 10 antes que 100).',
+                'Una promoción acumulable puede sumarse junto a otras compatibles.',
+              ]"
+            />
+          </div>
           <input
             :id="`${formId}-priority`"
             v-model="draft.priority"

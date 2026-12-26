@@ -9,6 +9,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import { calculateCashChangeCents, formatPlainMxnAmount } from '@/core/services/money';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import {
   CASH_QUICK_DENOMINATIONS_CENTS,
   parseOptionalMxnCents,
@@ -110,8 +111,15 @@ function quickButtonClass(isActive: boolean): string {
         :value="tenderedRaw"
         type="text"
         inputmode="decimal"
+        :maxlength="MXN_INPUT_MAX_LENGTH"
+        :aria-invalid="isInvalid ? 'true' : undefined"
         placeholder="0.00"
-        class="min-h-touch w-full rounded-lg border border-border-subtle bg-surface-elevated px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted"
+        class="min-h-touch w-full rounded-lg bg-surface-elevated px-3 text-sm font-semibold tabular-nums text-ink placeholder:text-ink-muted focus:outline-none"
+        :class="
+          isInvalid
+            ? 'border-2 border-status-danger focus:border-status-danger'
+            : 'border border-border-subtle focus:border-brand-primary'
+        "
         @input="handleManualInput"
       />
     </div>

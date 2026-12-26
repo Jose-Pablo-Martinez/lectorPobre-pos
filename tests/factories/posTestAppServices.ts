@@ -63,10 +63,17 @@ function createFakeExternalPorts(
       return Promise.resolve(true);
     },
   };
+  const preferenceStore = new Map<string, string>();
   const preferences: IPreferencesAdapter = {
-    get: resolveNull,
-    set: resolveVoid,
-    remove: resolveVoid,
+    get: (key: string) => Promise.resolve(preferenceStore.get(key) ?? null),
+    set: (key: string, value: string) => {
+      preferenceStore.set(key, value);
+      return Promise.resolve();
+    },
+    remove: (key: string) => {
+      preferenceStore.delete(key);
+      return Promise.resolve();
+    },
   };
   const fileTransfer: IFileTransferAdapter = {
     pickCsvFile: resolveNull,

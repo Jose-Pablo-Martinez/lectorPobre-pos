@@ -235,4 +235,40 @@ describe('PosView — flujos móviles y responsividad vertical/horizontal [UT-UI
     expect(wrapper.find('dialog').exists()).toBe(false);
     expect(wrapper.find('aside[aria-label="Panel de ticket activo"]').exists()).toBe(true);
   });
+
+  it('pagina el catálogo de PosView en 8 productos por página en 360×800 y vuelve a página 1 al buscar', async () => {
+    const categories = await ctx.services.repos.products.listCategories();
+    const catId = categories[0]!.id;
+    for (let i = 1; i <= 8; i += 1) {
+      await ctx.services.repos.products.createProduct({
+        name: `Sticker Extra ${String(i).padStart(2, '0')}`,
+        categoryId: catId,
+        stock: 5,
+        priceCents: 2000,
+        sku: `STK-EXT-${i}`,
+      });
+    }
+
+    setViewport(360, 800);
+    const wrapper = await mountPosView();
+    wrappers.push(wrapper);
+    await flushPromises();
+
+    // 3 productos base + 8 extras = 11 => página 1 muestra 8 (Mostrando 1–8 de 11)
+    expect(wrapper.text()).toContain('Mostrando 1–8 de 11');
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Mostrando 9–11 de 11');
+    expect(wrapper.text()).toContain('Página 2 de 2');
+
+    await wrapper.get('input[type="search"]').setValue('Extra 01');
+    await flushPromises();
+    expect(wrapper.text()).toContain('Sticker Extra 01');
+    expect(wrapper.find('nav[aria-label="Paginación"]').exists()).toBe(false);
+  });
 });

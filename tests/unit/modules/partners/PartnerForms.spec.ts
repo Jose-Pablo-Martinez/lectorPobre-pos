@@ -242,6 +242,8 @@ describe('PartnerFormSheet, PartnerDispatchSheet y PartnersChronologicalReport',
     // Agregar de nuevo, probar precio inválido y luego Pagado al entregar + notas
     await pick()?.trigger('click');
     await wrapper.find('input[inputmode="decimal"]').setValue('abc');
+    expect(wrapper.find('input[inputmode="decimal"]').attributes('aria-invalid')).toBe('true');
+    expect(wrapper.text()).toContain('Revisar los precios de mayoreo marcados');
     await wrapper
       .findAll('button')
       .find((btn) => btn.text().includes('Confirmar compra'))

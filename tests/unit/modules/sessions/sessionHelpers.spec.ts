@@ -109,5 +109,16 @@ describe('sessionValidation', () => {
       location: 'Arena Mérida',
       openingCashFloatCents: 50000,
     });
+
+    const tooLongLocation = validateSessionMetadataDraft({
+      name: 'Bazar Domingo',
+      sessionType: 'bazar',
+      location: 'L'.repeat(61),
+      openingFloatRaw: '100',
+    });
+    expect(tooLongLocation.valid).toBe(false);
+    if (!tooLongLocation.valid) {
+      expect(tooLongLocation.invalidFields.has('location')).toBe(true);
+    }
   });
 });

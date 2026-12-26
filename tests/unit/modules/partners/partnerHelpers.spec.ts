@@ -183,4 +183,43 @@ describe('partnerFormValidation', () => {
       selectedItems: [{ variantId: 'v1', quantitySold: 2 }],
     });
   });
+
+  it('valida longitudes máximas y formato de teléfono opcional en validatePartnerFormDraft', () => {
+    const base = createEmptyPartnerDraft();
+    const badPhone = validatePartnerFormDraft({
+      ...base,
+      name: 'Casa Luz',
+      commissionRaw: '15',
+      contactPhone: 'abc-tel',
+    });
+    expect(badPhone.valid).toBe(false);
+    if (!badPhone.valid) {
+      expect(badPhone.invalidFields.has('contactPhone')).toBe(true);
+    }
+
+    const shortPhone = validatePartnerFormDraft({
+      ...base,
+      name: 'Casa Luz',
+      commissionRaw: '15',
+      contactPhone: '12345',
+    });
+    expect(shortPhone.valid).toBe(false);
+
+    const tooLongAll = validatePartnerFormDraft({
+      ...base,
+      name: 'Casa Luz',
+      commissionRaw: '15',
+      contactName: 'C'.repeat(49),
+      contactPhone: '9'.repeat(19),
+      address: 'A'.repeat(101),
+      notes: 'N'.repeat(161),
+    });
+    expect(tooLongAll.valid).toBe(false);
+    if (!tooLongAll.valid) {
+      expect(tooLongAll.invalidFields.has('contactName')).toBe(true);
+      expect(tooLongAll.invalidFields.has('contactPhone')).toBe(true);
+      expect(tooLongAll.invalidFields.has('address')).toBe(true);
+      expect(tooLongAll.invalidFields.has('notes')).toBe(true);
+    }
+  });
 });

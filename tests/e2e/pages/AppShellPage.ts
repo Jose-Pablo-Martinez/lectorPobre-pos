@@ -30,12 +30,29 @@ export interface CapturedDownload {
   readonly text: string;
 }
 
+const ONBOARDING_SEEN_STORAGE_KEY = 'lectorpobre:onboarding_seen_version';
+const ONBOARDING_SEEN_VERSION = '1';
+
 export class AppShellPage {
   constructor(readonly page: Page) {}
 
   /** Abre la aplicación en contexto limpio ejecutando la siembra demo idempotente (`?seed=demo`). */
   async gotoSeededApp(): Promise<void> {
+    await this.page.addInitScript(
+      ({ key, version }) => {
+        if (window.localStorage.getItem(key) === null) {
+          window.localStorage.setItem(key, version);
+        }
+      },
+      { key: ONBOARDING_SEEN_STORAGE_KEY, version: ONBOARDING_SEEN_VERSION },
+    );
     await this.page.goto('/?seed=demo');
+    await expect(this.page.getByText('Sticker Periquito Lector').first()).toBeVisible();
+  }
+
+  /** Abre la aplicación como primera instalación sin marcar la guía rápida como vista (`ST-09`, `ST-10`). */
+  async gotoFirstRunApp(path = '/?seed=demo'): Promise<void> {
+    await this.page.goto(path);
     await expect(this.page.getByText('Sticker Periquito Lector').first()).toBeVisible();
   }
 

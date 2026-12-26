@@ -8,8 +8,10 @@
  */
 import { computed, useId } from 'vue';
 import type { SessionCutSummary } from '@/core/services/cutCalculator';
+import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { SESSION_PAYMENT_METHOD_LABELS, parseOptionalMxnCents } from '../utils/sessionFormatters';
 
@@ -73,7 +75,18 @@ const discrepancyInfo = computed(() => {
   >
     <div class="flex items-start justify-between gap-2">
       <div class="min-w-0">
-        <h3 class="font-display text-base font-bold text-ink">Resumen del corte</h3>
+        <div class="flex items-center gap-1.5">
+          <h3 class="font-display text-base font-bold text-ink">Resumen del corte</h3>
+          <HelpTipButton
+            title="Cálculo del corte de caja"
+            description="Separa el efectivo físico en caja de las ganancias netas y de los movimientos con aliados."
+            :details="[
+              'Efectivo esperado = Fondo inicial + ventas en efectivo (sin tarjeta ni transferencia).',
+              'Ganancia neta = Ingreso bruto − Costo de producción − Comisiones.',
+              'Las entradas de almacén y remisiones con aliados se llevan en un libro independiente.',
+            ]"
+          />
+        </div>
         <p class="text-xs tabular-nums text-ink-muted">
           {{ summary.confirmedTicketsCount }}
           {{ summary.confirmedTicketsCount === 1 ? 'confirmado' : 'confirmados' }} ·
@@ -119,6 +132,7 @@ const discrepancyInfo = computed(() => {
         :value="countedCashRaw"
         type="text"
         inputmode="decimal"
+        :maxlength="MXN_INPUT_MAX_LENGTH"
         placeholder="Ej. 500.00"
         :aria-invalid="hasInvalidCounted ? 'true' : undefined"
         class="min-h-touch w-full rounded-lg bg-surface-input px-3 text-sm tabular-nums text-ink placeholder:text-ink-muted focus:outline-none"

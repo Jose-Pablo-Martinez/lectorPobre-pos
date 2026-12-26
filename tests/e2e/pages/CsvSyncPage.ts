@@ -47,4 +47,12 @@ export class CsvSyncPage {
     expect(captured.suggestedFilename).toMatch(/^stock_actualizado_\d{8}\.csv$/);
     return captured;
   }
+
+  thumbnailSection() {
+    return this.page.locator('section[aria-label="Miniaturas offline"]');
+  }
+
+  async clickDownloadThumbnails(): Promise<void> {
+    await this.thumbnailSection().getByRole('button', { name: 'Descargar miniaturas' }).click();
+  }
 }

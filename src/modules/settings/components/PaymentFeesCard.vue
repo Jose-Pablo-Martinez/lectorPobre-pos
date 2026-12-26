@@ -12,6 +12,7 @@ import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
 import { useTransientFormError } from '@/shared/composables/useTransientFormError';
 import { formatMoney } from '@/shared/utils/formatMoney';
+import { MXN_INPUT_MAX_LENGTH, PERCENT_INPUT_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import {
   PAYMENT_FEE_PRESETS,
   type PaymentFeePreset,
@@ -219,6 +220,7 @@ function handleSave(): void {
             type="text"
             inputmode="decimal"
             autocomplete="off"
+            :maxlength="PERCENT_INPUT_MAX_LENGTH"
             placeholder="0"
             :data-unsaved-field="isUnsavedField('commissionPercent') ? 'true' : undefined"
             :aria-invalid="invalidFields.has('commissionPercent') ? 'true' : undefined"
@@ -241,6 +243,7 @@ function handleSave(): void {
             type="text"
             inputmode="decimal"
             autocomplete="off"
+            :maxlength="MXN_INPUT_MAX_LENGTH"
             placeholder="0.00"
             :data-unsaved-field="isUnsavedField('fixedFee') ? 'true' : undefined"
             :aria-invalid="invalidFields.has('fixedFee') ? 'true' : undefined"
@@ -263,6 +266,7 @@ function handleSave(): void {
             type="text"
             inputmode="decimal"
             autocomplete="off"
+            :maxlength="PERCENT_INPUT_MAX_LENGTH"
             placeholder="0"
             :data-unsaved-field="isUnsavedField('taxPercent') ? 'true' : undefined"
             :aria-invalid="invalidFields.has('taxPercent') ? 'true' : undefined"

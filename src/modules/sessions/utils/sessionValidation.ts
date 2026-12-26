@@ -9,8 +9,8 @@ import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { parseNonNegativeMxnCents } from './sessionFormatters';
 
 export const SESSION_NAME_MAX_LENGTH = 48;
-export const SESSION_LOCATION_MAX_LENGTH = 100;
-export const CANCEL_REASON_MAX_LENGTH = 160;
+export const SESSION_LOCATION_MAX_LENGTH = 60;
+export const CANCEL_REASON_MAX_LENGTH = 100;
 const MIN_SESSION_NAME_LENGTH = 2;
 
 /** Borrador editable de metadatos de sesión y fondo inicial de caja. */
@@ -56,6 +56,15 @@ export function validateSessionMetadataDraft(
     fieldErrors.name = UI_VALIDATION_MESSAGES.sessionNameLength;
   }
 
+  const cleanLocation = draft.location.trim();
+  if (cleanLocation.length > SESSION_LOCATION_MAX_LENGTH) {
+    invalidFields.add('location');
+    fieldErrors.location = UI_VALIDATION_MESSAGES.textTooLong(
+      'ubicación',
+      SESSION_LOCATION_MAX_LENGTH,
+    );
+  }
+
   const openingCashFloatCents = parseNonNegativeMxnCents(draft.openingFloatRaw);
   if (openingCashFloatCents === null) {
     invalidFields.add('openingFloat');
@@ -64,7 +73,7 @@ export function validateSessionMetadataDraft(
 
   if (invalidFields.size > 0) {
     const firstMessage =
-      fieldErrors.name ?? fieldErrors.openingFloat ?? UI_VALIDATION_MESSAGES.sessionNameLength;
+      Object.values(fieldErrors)[0] ?? UI_VALIDATION_MESSAGES.sessionNameLength;
     return { valid: false, message: firstMessage, invalidFields, fieldErrors };
   }
 
@@ -72,7 +81,7 @@ export function validateSessionMetadataDraft(
     valid: true,
     name: cleanName,
     sessionType: draft.sessionType,
-    location: draft.location.trim() || null,
+    location: cleanLocation || null,
     openingCashFloatCents: openingCashFloatCents!,
   };
 }

@@ -10,7 +10,9 @@ import { RouterView, useRoute, useRouter } from 'vue-router';
 import type { UnsubscribeFn } from '@/core/ports';
 import { type DatabaseMode, getAppServices, hasAppServices, subscribeAppServices } from '@/platform';
 import AppShellLayout from '@/shared/components/AppShellLayout.vue';
+import OnboardingGuideModal from '@/shared/components/OnboardingGuideModal.vue';
 import { closeTopOverlay } from '@/shared/composables/useModalStack';
+import { useOnboardingGuide } from '@/shared/composables/useOnboardingGuide';
 import { useTheme } from '@/shared/composables/useTheme';
 import { type AppEnvConfig, readEnvConfig } from '@/shared/utils/envConfig';
 
@@ -29,6 +31,10 @@ const activeDbMode = ref<DatabaseMode>(services?.dbMode ?? 'prod');
 const { isDark, initTheme, toggleLightDark } = useTheme({
   preferences: services?.preferences,
   appLifecycle: services?.appLifecycle,
+});
+
+const { initOnboardingGuide } = useOnboardingGuide({
+  preferences: services?.preferences,
 });
 
 const isDemoMode = computed(() => config.value.forceDemoMode || activeDbMode.value === 'demo');
@@ -57,6 +63,7 @@ onMounted(async () => {
     activeDbMode.value = next?.dbMode ?? 'prod';
   });
   await initTheme();
+  await initOnboardingGuide(services?.preferences);
   if (services) {
     unsubscribeBack = await services.appLifecycle.onBackButton(handleBackButton);
   }
@@ -84,4 +91,5 @@ onBeforeUnmount(() => {
       </Transition>
     </RouterView>
   </AppShellLayout>
+  <OnboardingGuideModal />
 </template>

@@ -59,6 +59,7 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     expect(wrapper.findAll('img')).toHaveLength(0);
     expect(wrapper.text()).toContain(xssPayload);
     expect(wrapper.text()).toContain('Página 1 de 2');
+    expect(wrapper.text()).not.toContain('revisar las promociones por categoría');
 
     // Filtrar por Errores y luego aplicar cambios válidos
     await wrapper
@@ -77,7 +78,7 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
       ?.trigger('click');
     await flushPromises();
 
-    expect(wrapper.text()).toContain('Carga productos desde tu catálogo web');
+    expect(wrapper.text()).toContain('Carga productos desde el catálogo web');
     expect(wrapper.text()).not.toContain('UTF-8 sin BOM');
     expect(wrapper.findAllComponents({ name: 'HelpTipButton' }).length).toBeGreaterThanOrEqual(3);
     expect(wrapper.text()).toContain('xss-batch.csv');
@@ -185,5 +186,107 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
       ?.trigger('click');
     await flushPromises();
     exportWrapper.unmount();
+  });
+
+  it('muestra aviso para revisar promociones cuando el Dry-Run detecta cambios de categoría', async () => {
+    setViewport(1024, 768);
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Stickers',
+      slug: 'stickers',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Sticker Demo',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-cat-chg',
+      sku: 'STK-CHG-1',
+      stock: 5,
+      priceCents: 2500,
+    });
+
+    const csv = [
+      'sanity_id,variant_key,sku,nombre,categoria,stock,precio,activo',
+      'san-cat-chg,,STK-CHG-1,Sticker Demo,Prints,5,25.00,true',
+    ].join('\n');
+    vi.spyOn(ctx.services.fileTransfer, 'pickCsvFile').mockResolvedValueOnce({
+      name: 'cat-change.csv',
+      content: csv,
+      sizeBytes: csv.length,
+    });
+
+    const wrapper = mount(CsvSyncView);
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Seleccionar CSV'))
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('revisar las promociones por categoría');
+    expect(wrapper.text()).toContain('Se actualizará: categoría.');
+    wrapper.unmount();
+  });
+
+  it('muestra ThumbnailCacheCard en desktop y móvil permitiendo descargar miniaturas pendientes', async () => {
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Pines',
+      slug: 'pines',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Cola',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb',
+      sku: 'PIN-UI-1',
+      stock: 3,
+      priceCents: 6000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui.png',
+    });
+    vi.spyOn(ctx.services.fileTransfer, 'cacheThumbnail').mockImplementation(
+      async (cacheKey) => `lp-thumb:${cacheKey}`,
+    );
+
+    setViewport(360, 800);
+    const mobileWrapper = mount(CsvSyncView);
+    await flushPromises();
+    expect(mobileWrapper.text()).toContain('Miniaturas offline');
+    expect(mobileWrapper.text()).toContain('1 miniatura pendiente de descarga');
+    await mobileWrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descargar miniaturas'))
+      ?.trigger('click');
+    await flushPromises();
+    expect(mobileWrapper.text()).toContain('Miniaturas listas para uso sin conexión');
+    expect(mobileWrapper.text()).toContain('1 miniatura descargada');
+    mobileWrapper.unmount();
+
+    setViewport(1024, 768);
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Dos',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb-2',
+      sku: 'PIN-UI-2',
+      stock: 1,
+      priceCents: 4000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui-2.png',
+    });
+    await ctx.services.repos.products.createProduct({
+      name: 'Pin Tres',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-ui-thumb-3',
+      sku: 'PIN-UI-3',
+      stock: 1,
+      priceCents: 4500,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/pin-ui-3.png',
+    });
+    const tabletWrapper = mount(CsvSyncView);
+    await flushPromises();
+    const card = tabletWrapper.findComponent({ name: 'ThumbnailCacheCard' });
+    expect(card.exists()).toBe(true);
+    expect(card.text()).toContain('2 miniaturas pendientes de descarga');
+    await tabletWrapper.setProps({});
+    tabletWrapper.unmount();
   });
 });

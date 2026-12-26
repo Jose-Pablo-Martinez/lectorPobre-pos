@@ -210,10 +210,19 @@ function fieldBorderClass(key: string): string {
         :value="draft.description"
         rows="2"
         :maxlength="PRODUCT_DESCRIPTION_MAX_LENGTH"
+        :aria-invalid="invalidFields.has('description') ? 'true' : undefined"
         placeholder="Detalles útiles para consulta interna"
-        class="w-full rounded-lg border border-border-subtle/70 bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none"
+        class="w-full rounded-lg bg-surface-input p-3 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
+        :class="fieldBorderClass('description')"
         @input="emit('update-draft', { description: ($event.target as HTMLTextAreaElement).value })"
       />
+      <p
+        v-if="fieldErrors.description"
+        role="alert"
+        class="text-xs font-medium text-status-danger"
+      >
+        {{ fieldErrors.description }}
+      </p>
     </div>
 
     <div class="flex flex-col gap-1">
@@ -228,10 +237,14 @@ function fieldBorderClass(key: string): string {
         :value="draft.keywordsRaw"
         type="text"
         :maxlength="KEYWORDS_MAX_LENGTH"
+        :aria-invalid="invalidFields.has('keywords') ? 'true' : undefined"
         placeholder="Ej. dragon, acrilico, tornasol"
         :class="[BASE_INPUT_CLASS, fieldBorderClass('keywords')]"
         @input="emit('update-draft', { keywordsRaw: ($event.target as HTMLInputElement).value })"
       />
+      <p v-if="fieldErrors.keywords" role="alert" class="text-xs font-medium text-status-danger">
+        {{ fieldErrors.keywords }}
+      </p>
     </div>
 
     <div
