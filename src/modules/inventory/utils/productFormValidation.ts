@@ -7,8 +7,15 @@
  */
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import {
+  KEYWORDS_MAX_LENGTH,
   MAX_VARIANT_STOCK,
+  PRODUCT_DESCRIPTION_MAX_LENGTH,
+  PRODUCT_NAME_MAX_LENGTH,
   type ProductFormDraft,
+  SANITY_ID_MAX_LENGTH,
+  SKU_MAX_LENGTH,
+  STOCK_REASON_MAX_LENGTH,
+  VARIANT_LABEL_MAX_LENGTH,
   type VariantDraftRow,
   parseDecimalMxnToCents,
   parseUnsignedIntegerStatus,
@@ -113,6 +120,14 @@ function validateSingleVariant(
     const msg = UI_VALIDATION_MESSAGES.invalidVariantLabel;
     return fail(msg, { [`variant-${index}-label`]: msg });
   }
+  if (!isSimple && variant.label.trim().length > VARIANT_LABEL_MAX_LENGTH) {
+    const msg = UI_VALIDATION_MESSAGES.textTooLong('etiqueta de variante', VARIANT_LABEL_MAX_LENGTH);
+    return fail(msg, { [`variant-${index}-label`]: msg });
+  }
+  if (variant.sku.trim().length > SKU_MAX_LENGTH) {
+    const msg = UI_VALIDATION_MESSAGES.textTooLong('SKU', SKU_MAX_LENGTH);
+    return fail(msg, { [`variant-${index}-sku`]: msg });
+  }
   const priceError = validateRequiredMxnField(
     variant.priceRaw,
     'precio de venta',
@@ -156,6 +171,38 @@ function validateSingleVariant(
   return validateVariantAttributes(variant, index, isSimple);
 }
 
+function validateOptionalProductLengths(
+  draft: ProductFormDraft,
+): FormValidationResult | null {
+  const lengthErrors: Record<string, string> = {};
+  if (draft.name.trim().length > PRODUCT_NAME_MAX_LENGTH) {
+    lengthErrors.name = UI_VALIDATION_MESSAGES.textTooLong(
+      'nombre del producto',
+      PRODUCT_NAME_MAX_LENGTH,
+    );
+  }
+  if (draft.sanityId.trim().length > SANITY_ID_MAX_LENGTH) {
+    lengthErrors.sanityId = UI_VALIDATION_MESSAGES.textTooLong(
+      'identificador de Sanity',
+      SANITY_ID_MAX_LENGTH,
+    );
+  }
+  if (draft.description.trim().length > PRODUCT_DESCRIPTION_MAX_LENGTH) {
+    lengthErrors.description = UI_VALIDATION_MESSAGES.textTooLong(
+      'descripción',
+      PRODUCT_DESCRIPTION_MAX_LENGTH,
+    );
+  }
+  if (draft.keywordsRaw.trim().length > KEYWORDS_MAX_LENGTH) {
+    lengthErrors.keywords = UI_VALIDATION_MESSAGES.textTooLong(
+      'palabras clave',
+      KEYWORDS_MAX_LENGTH,
+    );
+  }
+  const firstMessage = Object.values(lengthErrors)[0];
+  return firstMessage ? fail(firstMessage, lengthErrors) : null;
+}
+
 /**
  * Valida todos los campos obligatorios, formatos monetarios MXN, existencias y atributos 3FN
  * del borrador de producto antes de persistir en SQLite.
@@ -181,16 +228,19 @@ export function validateProductFormDraft(
     fieldErrors.categoryId = UI_VALIDATION_MESSAGES.missingField('categoría');
   }
   if (!isEditing && draft.productScope === 'web_sync' && draft.sanityId.trim().length === 0) {
-    return fail(UI_VALIDATION_MESSAGES.missingSanityId, {
-      sanityId: UI_VALIDATION_MESSAGES.missingSanityId,
-    });
+    missingLabels.push('identificador de Sanity');
+    fieldErrors.sanityId = UI_VALIDATION_MESSAGES.missingSanityId;
   }
   if (missingLabels.length > 0) {
     const message =
       missingLabels.length === 1
-        ? UI_VALIDATION_MESSAGES.missingField(missingLabels[0]!)
+        ? (Object.values(fieldErrors)[0] ?? UI_VALIDATION_MESSAGES.missingField(missingLabels[0]!))
         : UI_VALIDATION_MESSAGES.missingMultipleFields(missingLabels);
     return fail(message, fieldErrors);
+  }
+  const lengthError = validateOptionalProductLengths(draft);
+  if (lengthError) {
+    return lengthError;
   }
 
   const isSimple = !draft.multiVariant;
@@ -270,6 +320,15 @@ export function validateStockAdjustForm(
   const cleanReason = input.reason.trim();
   if (cleanReason.length === 0) {
     const msg = UI_VALIDATION_MESSAGES.missingAdjustReason;
+    return {
+      valid: false,
+      message: msg,
+      invalidFields: new Set(['reason']),
+      fieldErrors: { reason: msg },
+    };
+  }
+  if (cleanReason.length > STOCK_REASON_MAX_LENGTH) {
+    const msg = UI_VALIDATION_MESSAGES.textTooLong('motivo', STOCK_REASON_MAX_LENGTH);
     return {
       valid: false,
       message: msg,

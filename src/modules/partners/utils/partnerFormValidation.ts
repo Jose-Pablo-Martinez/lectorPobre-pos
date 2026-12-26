@@ -6,17 +6,61 @@
  */
 import type { PartnerBusinessModel, PartnerLocation, PaymentMethodCode } from '@/core/domain';
 import type { CreatePartnerInput, UpdatePartnerInput } from '@/database/repositories/partnerRepository';
+import { OPERATIONAL_NOTE_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { formatBpsForPercentInput, parsePercentToBps } from './partnerFormatters';
 
 export const PARTNER_NAME_MIN_LENGTH = 2;
 export const PARTNER_NAME_MAX_LENGTH = 24;
-export const PARTNER_CONTACT_MAX_LENGTH = 80;
-export const PARTNER_PHONE_MAX_LENGTH = 25;
-export const PARTNER_ADDRESS_MAX_LENGTH = 160;
-export const PARTNER_NOTES_MAX_LENGTH = 240;
-export const DISPATCH_NOTES_MAX_LENGTH = 200;
-export const SETTLEMENT_NOTES_MAX_LENGTH = 200;
+export const PARTNER_CONTACT_MAX_LENGTH = 48;
+export const PARTNER_PHONE_MAX_LENGTH = 18;
+export const PARTNER_ADDRESS_MAX_LENGTH = 100;
+export const PARTNER_NOTES_MAX_LENGTH = 160;
+export const DISPATCH_NOTES_MAX_LENGTH = OPERATIONAL_NOTE_MAX_LENGTH;
+export const SETTLEMENT_NOTES_MAX_LENGTH = OPERATIONAL_NOTE_MAX_LENGTH;
+
+const PHONE_ALLOWED_CHARS = new Set('0123456789 +-()');
+const MIN_PHONE_DIGITS = 7;
+
+function isValidOptionalPhone(raw: string): boolean {
+  if (raw.length === 0) {
+    return true;
+  }
+  let digitCount = 0;
+  for (const char of raw) {
+    if (!PHONE_ALLOWED_CHARS.has(char)) {
+      return false;
+    }
+    if (char >= '0' && char <= '9') {
+      digitCount += 1;
+    }
+  }
+  return digitCount >= MIN_PHONE_DIGITS;
+}
+
+function validatePartnerOptionalFields(draft: PartnerFormDraft): Readonly<Record<string, string>> {
+  const errors: Record<string, string> = {};
+  const contactName = draft.contactName.trim();
+  const contactPhone = draft.contactPhone.trim();
+  const address = draft.address.trim();
+  const notes = draft.notes.trim();
+
+  if (contactName.length > PARTNER_CONTACT_MAX_LENGTH) {
+    errors.contactName = UI_VALIDATION_MESSAGES.textTooLong('contacto', PARTNER_CONTACT_MAX_LENGTH);
+  }
+  if (contactPhone.length > PARTNER_PHONE_MAX_LENGTH) {
+    errors.contactPhone = UI_VALIDATION_MESSAGES.textTooLong('teléfono', PARTNER_PHONE_MAX_LENGTH);
+  } else if (!isValidOptionalPhone(contactPhone)) {
+    errors.contactPhone = UI_VALIDATION_MESSAGES.invalidPhoneFormat;
+  }
+  if (address.length > PARTNER_ADDRESS_MAX_LENGTH) {
+    errors.address = UI_VALIDATION_MESSAGES.textTooLong('dirección', PARTNER_ADDRESS_MAX_LENGTH);
+  }
+  if (notes.length > PARTNER_NOTES_MAX_LENGTH) {
+    errors.notes = UI_VALIDATION_MESSAGES.textTooLong('notas', PARTNER_NOTES_MAX_LENGTH);
+  }
+  return errors;
+}
 
 /** Estado editable del formulario `PartnerFormSheet`. */
 export interface PartnerFormDraft {
@@ -162,6 +206,11 @@ export function validatePartnerFormDraft(draft: PartnerFormDraft): PartnerFormVa
       ? UI_VALIDATION_MESSAGES.missingField('porcentaje de comisión')
       : UI_VALIDATION_MESSAGES.invalidCommissionPercent;
     return failFields(msg, { commission: msg });
+  }
+  const optionalErrors = validatePartnerOptionalFields(draft);
+  const firstOptionalError = Object.values(optionalErrors)[0];
+  if (firstOptionalError) {
+    return failFields(firstOptionalError, optionalErrors);
   }
 
   const shared = {

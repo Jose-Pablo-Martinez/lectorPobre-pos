@@ -267,7 +267,8 @@ export function validatePromotionFormDraft(
   try {
     return { ok: true, payload: validateAndBuildPromotionInput(draft, products) };
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'La regla de la promoción no es válida';
+    const message =
+      error instanceof Error ? error.message : UI_VALIDATION_MESSAGES.invalidPromotionRuleFallback;
     return {
       ok: false,
       message,
