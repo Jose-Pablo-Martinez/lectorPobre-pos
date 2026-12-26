@@ -39,6 +39,34 @@ interface CatalogVariantQueryRow {
   readonly variant_is_active: number;
   readonly parent_remote_image_url: string | null;
   readonly variant_remote_image_url: string | null;
+  readonly parent_local_image_path: string | null;
+  readonly variant_local_image_path: string | null;
+  readonly category_name: string;
+}
+
+interface ProductSubcategoryNameRow {
+  readonly product_id: string;
+  readonly subcategory_name: string;
+}
+
+interface ProductKeywordRow {
+  readonly product_id: string;
+  readonly keyword: string;
+}
+
+function groupStringsByProduct(
+  entries: readonly { readonly productId: string; readonly value: string }[],
+): ReadonlyMap<string, readonly string[]> {
+  const map = new Map<string, string[]>();
+  for (const entry of entries) {
+    const existing = map.get(entry.productId);
+    if (existing) {
+      existing.push(entry.value);
+    } else {
+      map.set(entry.productId, [entry.value]);
+    }
+  }
+  return map;
 }
 
 interface ExportVariantQueryRow {
@@ -87,16 +115,34 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
   }
 
   async function listExistingCatalogForCsv(): Promise<readonly ExistingCatalogVariantRef[]> {
-    const rows = await db.query<CatalogVariantQueryRow>(
-      `SELECT pv.id AS variant_id, pv.product_id, p.product_scope, p.sanity_id,
-              pv.sanity_variant_key, pv.sku, p.name, pv.label AS variant_label,
-              pv.stock, pv.price_cents, p.is_active AS product_is_active,
-              pv.is_active AS variant_is_active,
-              p.remote_image_url AS parent_remote_image_url,
-              pv.remote_image_url AS variant_remote_image_url
-       FROM product_variants pv
-       JOIN products p ON p.id = pv.product_id
-       ORDER BY p.name ASC, pv.sort_order ASC`,
+    const [rows, subcatRows, keywordRows] = await Promise.all([
+      db.query<CatalogVariantQueryRow>(
+        `SELECT pv.id AS variant_id, pv.product_id, p.product_scope, p.sanity_id,
+                pv.sanity_variant_key, pv.sku, p.name, pv.label AS variant_label,
+                pv.stock, pv.price_cents, p.is_active AS product_is_active,
+                pv.is_active AS variant_is_active,
+                p.remote_image_url AS parent_remote_image_url,
+                pv.remote_image_url AS variant_remote_image_url,
+                p.local_image_path AS parent_local_image_path,
+                pv.local_image_path AS variant_local_image_path,
+                c.name AS category_name
+         FROM product_variants pv
+         JOIN products p ON p.id = pv.product_id
+         JOIN categories c ON c.id = p.category_id
+         ORDER BY p.name ASC, pv.sort_order ASC`,
+      ),
+      db.query<ProductSubcategoryNameRow>(
+        `SELECT ps.product_id, s.name AS subcategory_name
+         FROM product_subcategories ps
+         JOIN subcategories s ON s.id = ps.subcategory_id`,
+      ),
+      db.query<ProductKeywordRow>('SELECT product_id, keyword FROM product_keywords'),
+    ]);
+    const subcatsByProduct = groupStringsByProduct(
+      subcatRows.map((entry) => ({ productId: entry.product_id, value: entry.subcategory_name })),
+    );
+    const keywordsByProduct = groupStringsByProduct(
+      keywordRows.map((entry) => ({ productId: entry.product_id, value: entry.keyword })),
     );
     return rows.map((row) => ({
       variantId: row.variant_id,
@@ -112,6 +158,11 @@ export function createSyncRepository(db: IDatabaseAdapter, clock: IClock) {
       isActive: row.product_is_active === 1 && row.variant_is_active === 1,
       remoteImageUrl: row.parent_remote_image_url,
       variantRemoteImageUrl: row.variant_remote_image_url,
+      categoryName: row.category_name,
+      subcategoryNames: subcatsByProduct.get(row.product_id) ?? [],
+      keywords: keywordsByProduct.get(row.product_id) ?? [],
+      parentLocalImagePath: row.parent_local_image_path,
+      variantLocalImagePath: row.variant_local_image_path,
     }));
   }
 

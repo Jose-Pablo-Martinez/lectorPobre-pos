@@ -4,7 +4,7 @@
  * `web_sync` para la importación CSV en modo `set` (`syncSetExecutor.ts`).
  * @satisfies RF-03, RF-05, RNF-03
  */
-import type { CsvStockRow } from '@/core/domain';
+import type { CsvSetColumnFlags, CsvStockRow } from '@/core/domain';
 import type { IDatabaseTransaction } from '@/core/ports';
 import { normalizeText } from '@/core/services/textNormalizer';
 import { replaceProductKeywords, replaceProductSubcategories } from './productHydrator';
@@ -15,7 +15,10 @@ function toSafeSlug(value: string, fallback: string): string {
   return normalized || fallback;
 }
 
-async function resolveOrCreateCategoryId(
+/**
+ * Resuelve el ID de una categoría existente por nombre o slug, o la crea si no existe.
+ */
+export async function resolveOrCreateCategoryId(
   tx: IDatabaseTransaction,
   rawCategoryName: string | null,
   nowIso: string,
@@ -45,7 +48,10 @@ async function resolveOrCreateCategoryId(
   return id;
 }
 
-async function resolveOrCreateSubcategoryIds(
+/**
+ * Resuelve o crea las subcategorías asociadas a una categoría padre respetando `UNIQUE (category_id, slug)`.
+ */
+export async function resolveOrCreateSubcategoryIds(
   tx: IDatabaseTransaction,
   categoryId: string,
   names: readonly string[],
@@ -140,4 +146,54 @@ export async function ensureParentProductFromGroup(
   }
   const productId = await insertNewParentProduct(tx, first, categoryCache, nowIso);
   return { productId, hasDefaultVariant: false };
+}
+
+/**
+ * Actualiza categoría, subcategorías y palabras clave de un producto padre existente en orden
+ * seguro frente a los triggers 3FN (`UPDATE products.category_id` antes de `product_subcategories`).
+ * Nunca mueve un producto a `'General'` cuando `categoria` viene vacía ni elimina categorías vacías.
+ *
+ * @satisfies RF-03, RF-32, RNF-03
+ */
+export async function updateParentTaxonomyInTx(
+  tx: IDatabaseTransaction,
+  params: {
+    readonly productId: string;
+    readonly currentCategoryId: string;
+    readonly row: CsvStockRow;
+    readonly flags: CsvSetColumnFlags;
+    readonly categoryCache: Map<string, string>;
+    readonly nowIso: string;
+  },
+): Promise<string> {
+  const { productId, currentCategoryId, row, flags, categoryCache, nowIso } = params;
+  let nextCategoryId = currentCategoryId;
+
+  if (flags.hasCategory && row.categoryName && row.categoryName.trim().length > 0) {
+    nextCategoryId = await resolveOrCreateCategoryId(tx, row.categoryName, nowIso, categoryCache);
+    if (nextCategoryId !== currentCategoryId) {
+      // Disparar `trg_cleanup_subcategories_on_category_change` ANTES de insertar nuevas subcategorías.
+      await tx.execute('UPDATE products SET category_id = ?, updated_at = ? WHERE id = ?', [
+        nextCategoryId,
+        nowIso,
+        productId,
+      ]);
+    }
+  }
+
+  if (flags.hasSubcategories) {
+    const subcategoryIds = await resolveOrCreateSubcategoryIds(
+      tx,
+      nextCategoryId,
+      row.subcategoryNames,
+      nowIso,
+    );
+    await replaceProductSubcategories(tx, productId, subcategoryIds);
+  }
+
+  if (flags.hasKeywords) {
+    await replaceProductKeywords(tx, productId, row.keywords);
+  }
+
+  return nextCategoryId;
 }
