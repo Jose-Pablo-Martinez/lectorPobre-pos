@@ -6,7 +6,6 @@
  */
 import type { ProductScope, ProductVariant, ProductWithVariants } from '@/core/domain';
 import { MAX_VARIANT_STOCK } from '@/core/services/stockRules';
-import { OPERATIONAL_NOTE_MAX_LENGTH } from '@/shared/utils/inputLimits';
 
 export const PRODUCT_NAME_MAX_LENGTH = 80;
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 160;
@@ -17,7 +16,7 @@ export const ATTR_NAME_MAX_LENGTH = 20;
 export const ATTR_VALUE_MAX_LENGTH = 30;
 export const KEYWORDS_MAX_LENGTH = 120;
 export const STOCK_REASON_MAX_LENGTH = 80;
-export const ENTRY_NOTE_NOTES_MAX_LENGTH = OPERATIONAL_NOTE_MAX_LENGTH;
+export { OPERATIONAL_NOTE_MAX_LENGTH as ENTRY_NOTE_NOTES_MAX_LENGTH } from '@/shared/utils/inputLimits';
 export const MAX_UNIT_PRICE_CENTS = 99_999_900;
 export { MAX_VARIANT_STOCK };
 

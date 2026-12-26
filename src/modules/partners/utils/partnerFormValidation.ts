@@ -6,7 +6,6 @@
  */
 import type { PartnerBusinessModel, PartnerLocation, PaymentMethodCode } from '@/core/domain';
 import type { CreatePartnerInput, UpdatePartnerInput } from '@/database/repositories/partnerRepository';
-import { OPERATIONAL_NOTE_MAX_LENGTH } from '@/shared/utils/inputLimits';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { formatBpsForPercentInput, parsePercentToBps } from './partnerFormatters';
 
@@ -16,8 +15,10 @@ export const PARTNER_CONTACT_MAX_LENGTH = 48;
 export const PARTNER_PHONE_MAX_LENGTH = 18;
 export const PARTNER_ADDRESS_MAX_LENGTH = 100;
 export const PARTNER_NOTES_MAX_LENGTH = 160;
-export const DISPATCH_NOTES_MAX_LENGTH = OPERATIONAL_NOTE_MAX_LENGTH;
-export const SETTLEMENT_NOTES_MAX_LENGTH = OPERATIONAL_NOTE_MAX_LENGTH;
+export {
+  OPERATIONAL_NOTE_MAX_LENGTH as DISPATCH_NOTES_MAX_LENGTH,
+  OPERATIONAL_NOTE_MAX_LENGTH as SETTLEMENT_NOTES_MAX_LENGTH,
+} from '@/shared/utils/inputLimits';
 
 const PHONE_ALLOWED_CHARS = new Set('0123456789 +-()');
 const MIN_PHONE_DIGITS = 7;
