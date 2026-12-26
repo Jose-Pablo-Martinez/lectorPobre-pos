@@ -1,7 +1,7 @@
 # Planificación de Base de Datos SQL (SQLite 3 — 3FN) — `lectorpobre-pos`
 
-> **Versión:** 2.5 (3FN estricta · **25 tablas**, **3 vistas**, **3 triggers** · productos simples y variantes · motor de promociones/ofertas y descuentos en caja · comisiones configurables `% + cuota fija + IVA` · pago mixto `ticket_payments` · fondo inicial de caja y arqueo al corte · datos/QR offline de transferencia · entradas de mercancía + puntos de venta terceros en consignación/compra en firme · CSV `set`/`delta` · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones 2 meses · respaldo en 1 botón)  
-> **Fecha de última actualización:** 15 de diciembre de 2026  
+> **Versión:** 2.6 (3FN estricta · **25 tablas**, **3 vistas**, **3 triggers** · productos simples y variantes · motor de promociones/ofertas y descuentos en caja · comisiones configurables `% + cuota fija + IVA` · pago mixto `ticket_payments` · fondo inicial de caja y arqueo al corte · datos/QR offline de transferencia · entradas de mercancía + puntos de venta terceros en consignación/compra en firme · CSV `set`/`delta` con actualización de imágenes/taxonomía y caché post-commit de miniaturas · multi-ticket · `cash` / `transfer` / `terminal` · cortes/sesiones 2 meses · respaldo en 1 botón)  
+> **Fecha de última actualización:** 26 de diciembre de 2026  
 > **Proyecto:** `lectorpobre-pos` — App Interna Offline-First de Punto de Venta e Inventario para **Lector Pobre**  
 > **Documentos relacionados:** [`stack_tecnologico.md`](stack_tecnologico.md) · [`ERS_LectorPobre_POS.md`](ERS_LectorPobre_POS.md) · [`Arquitectura_Detallada_LectorPobre_POS.md`](Arquitectura_Detallada_LectorPobre_POS.md) · Referencias del repositorio web `lectorpobre`: `docs/Explicacion_BaseDatos_NoSQL_Esquemas_LectorPobre.md`, `docs/planImplementacion_v1.9.0_variantes.md`, `docs/panelControlImplementacion.md` (`P6.5-C` v2) y esquemas Sanity (`product.ts`, `productVariant.ts`, `variantAttribute.ts`, `category.ts`, `subcategory.ts`, `globalConfig.ts`)  
 > **Motor objetivo:** SQLite 3 (`@capacitor-community/sqlite` en Android/XPPen · `better-sqlite3` en Vitest/Node · `sql.js` en navegador/Modo Demo/Playwright · `@tauri-apps/plugin-sql` en Fase 2 PC)  
@@ -1343,8 +1343,8 @@ Aunque **el catálogo web / Sanity sigue siendo la fuente de verdad comercial** 
    - Agrupa las filas por `sanity_id` padre y busca primero la variante existente por `(sanity_id, variant_key)` (prioritario) o por `sku` único.
    - **Si NO existe localmente el padre (`products`):** crea el registro padre (`product_scope = 'web_sync'`), resuelve/crea `category`/`subcategories` asociadas, normaliza `palabras_clave` en `product_keywords` y crea cada `product_variants` + `variant_attributes` (o la variante `is_default = 1` si `variant_key` viene vacío).
    - **Si SÍ existe el padre pero NO la variante:** inserta la nueva fila en `product_variants` + `variant_attributes` bajo el padre existente.
-   - **Si SÍ existe la variante localmente:** actualiza catálogo padre (`name`, `slug`, `remote_image_url`, `is_active`), actualiza la variante (`label`, `sku`, `price_cents`, `is_active`, `variant_attributes`) y permite al operador elegir en el preview si adopta el `stock` del CSV (reemplazo absoluto) o conserva el `stock` local.
-   - **Regla de descarga de miniaturas (`RNF-03`):** solo descarga/cachea `pv.local_image_path` cuando `imagen_variante_url` no está vacía **y** difiere de `imagen_url` del padre; en caso contrario reutiliza `p.local_image_path`.
+   - **Si SÍ existe la variante localmente:** actualiza catálogo padre (`name`, `slug`, `category_id`, `product_subcategories`, `product_keywords`, `remote_image_url`, `is_active` recalculado como `1` si al menos una variante del lote está activa), actualiza la variante (`label`, `sku`, `price_cents`, `is_active`, `remote_image_url` pudiendo limpiarse a `NULL` si la columna viene vacía, `variant_attributes`) y permite al operador elegir en el preview si adopta el `stock` del CSV (reemplazo absoluto) o conserva el `stock` local. Respeta estrictamente *columna ausente* vs. *celda vacía*, ejecuta `UPDATE products SET category_id = ?` **antes** de re-insertar subcategorías (respetando `trg_cleanup_subcategories_on_category_change`) y **nunca** auto-elimina categorías vacías (protege `promotion_targets`).
+   - **Regla de descarga de miniaturas (`RNF-03`):** corre **post-commit** (fuera de transacción SQLite, concurrencia `3`, timeout `8 s`, hash FNV-1a en clave de caché). Solo descarga/cachea `pv.local_image_path` cuando `imagen_variante_url` no está vacía **y** difiere de `imagen_url` del padre; en caso contrario reutiliza `p.local_image_path`. Al cambiar la URL remota, invalida únicamente rutas cacheadas (`thumbnails/`) respetando fotos manuales locales (`images/`).
    - Registra el movimiento `'csv_import'` en `inventory_movements` (con `variant_id`) y auditoría `mode = 'set'` en `sync_logs`.
 
 2. **Modo `delta` (Plantilla ligera de entrada/salida rápida desde CSV):** columnas `(sku | sanity_id + variant_key)`, `delta` (entero positivo `+N` o negativo `-N`, `!= 0`) y `motivo` opcional:
@@ -1352,59 +1352,58 @@ Aunque **el catálogo web / Sanity sigue siendo la fuente de verdad comercial** 
    - Valida dentro de `BEGIN IMMEDIATE` que `pv.stock + delta >= 0` (`UPDATE product_variants SET stock = stock + ?, updated_at = ? WHERE id = ? AND (stock + ?) >= 0;`, fallando con `INSUFFICIENT_STOCK` si resultara negativo).
    - Registra `inventory_movements` (`movement_type = 'csv_import'`), `sync_logs` con `mode = 'delta'` y, si hay filas con `delta > 0` y el operador lo solicita en el *preview*, crea automáticamente una **Nota de Entrada** (`inventory_notes` con `note_type = 'entry'`, `source = 'csv_delta'`, `sync_log_id = log.id`) para su respaldo cronológico y PDF.
 
-#### Consulta GROQ para generar el CSV inicial v2 desde Sanity (1 fila por unidad vendible)
+#### Consulta GROQ oficial para generar el CSV v2 desde Sanity (exactamente 15 columnas)
+
+> Guía completa de reglas, saneo y trampas para agentes IA en [`GUIA_CSV_AGENTES_IA_SANITY_POS.md`](GUIA_CSV_AGENTES_IA_SANITY_POS.md).
 
 ```groq
 *[_type == "producto" && !(_id in path("drafts.**"))] | order(nombre asc) {
   "filas": select(
     count(variantes) > 0 => variantes[]{
       "sanity_id": ^._id,
-      "variant_key": _key,
-      "sanity_rev": ^._rev,
-      "sanity_updated_at": ^._updatedAt,
+      "variant_key": coalesce(_key, ""),
       "sku": coalesce(sku, ""),
-      "nombre": ^.nombre,
+      "slug": coalesce(^.slug.current, ""),
+      "nombre": coalesce(^.nombre, ""),
       "variante": coalesce(nombre, ""),
-      "atributos": array::join(coalesce(atributos[]{ "kv": nombre + "=" + valor }.kv, []), "|"),
-      "slug": ^.slug.current,
-      "categoria": ^.categoria->nombre,
-      "categoria_slug": ^.categoria->slug.current,
-      "subcategorias": array::join(coalesce(^.subcategorias[]->slug.current, []), "|"),
+      "atributos": array::join(coalesce(atributos[defined(nombre) && defined(valor)]{
+        "kv": nombre + "=" + valor
+      }.kv, []), "|"),
+      "categoria": coalesce(^.categoria->nombre, ""),
+      "subcategorias": array::join(coalesce(^.subcategorias[]->nombre, []), "|"),
       "stock": coalesce(stock, 0),
       "precio": coalesce(precio, 0),
       "activo": coalesce(activo, true) && coalesce(^.activo, true),
-      "palabras_clave": array::join(coalesce(^.palabrasClave, []), "|"),
       "imagen_url": select(
-        defined(^.imagenPrincipal.asset) => ^.imagenPrincipal.asset->url + "?w=240&h=240&fit=crop&auto=format",
+        defined(^.imagenPrincipal.asset->url) => ^.imagenPrincipal.asset->url + "?w=240&h=240&fit=max&fm=jpg&q=82",
         ""
       ),
       "imagen_variante_url": select(
-        defined(imagen.asset) => imagen.asset->url + "?w=240&h=240&fit=crop&auto=format",
+        defined(imagen.asset->url) && imagen.asset->url != ^.imagenPrincipal.asset->url
+          => imagen.asset->url + "?w=240&h=240&fit=max&fm=jpg&q=82",
         ""
-      )
+      ),
+      "palabras_clave": array::join(coalesce(^.palabrasClave, []), "|")
     },
     [{
       "sanity_id": _id,
       "variant_key": "",
-      "sanity_rev": _rev,
-      "sanity_updated_at": _updatedAt,
       "sku": coalesce(sku, ""),
-      "nombre": nombre,
+      "slug": coalesce(slug.current, ""),
+      "nombre": coalesce(nombre, ""),
       "variante": "",
       "atributos": "",
-      "slug": slug.current,
-      "categoria": categoria->nombre,
-      "categoria_slug": categoria->slug.current,
-      "subcategorias": array::join(coalesce(subcategorias[]->slug.current, []), "|"),
+      "categoria": coalesce(categoria->nombre, ""),
+      "subcategorias": array::join(coalesce(subcategorias[]->nombre, []), "|"),
       "stock": coalesce(stock, 0),
       "precio": coalesce(precio, 0),
       "activo": coalesce(activo, true),
-      "palabras_clave": array::join(coalesce(palabrasClave, []), "|"),
       "imagen_url": select(
-        defined(imagenPrincipal.asset) => imagenPrincipal.asset->url + "?w=240&h=240&fit=crop&auto=format",
+        defined(imagenPrincipal.asset->url) => imagenPrincipal.asset->url + "?w=240&h=240&fit=max&fm=jpg&q=82",
         ""
       ),
-      "imagen_variante_url": ""
+      "imagen_variante_url": "",
+      "palabras_clave": array::join(coalesce(palabrasClave, []), "|")
     }]
   )
 }.filas[]

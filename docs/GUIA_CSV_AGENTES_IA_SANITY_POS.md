@@ -10,9 +10,9 @@
 
 **Sanity (`production`) es la única fuente de verdad comercial** del catálogo web (productos, precios publicados, variantes, categorías, subcategorías, palabras clave e imágenes CDN). El intercambio hacia el POS es 100 % desacoplado vía CSV UTF-8.
 
-### Compatibilidad importante: `v1.1.0` (actual) vs. `v1.2.0` (planificado)
+### Compatibilidad importante: `v1.1.0` (anterior) vs. `v1.2.0` (vigente)
 
-| Comportamiento al importar modo `set` | En `v1.1.0` (actual) | En `v1.2.0` (tras Subplan `v1.2.0`) |
+| Comportamiento al importar modo `set` | En `v1.1.0` (anterior) | En `v1.2.0` (vigente) |
 |---|---|---|
 | Crear productos nuevos `web_sync` con categorías, subcategorías, keywords e imágenes | Sí | Sí |
 | Actualizar `stock`, `precio`, `nombre`, `variante`, `activo` de existentes | Sí | Sí |
