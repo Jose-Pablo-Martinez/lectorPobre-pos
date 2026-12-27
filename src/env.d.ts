@@ -8,6 +8,7 @@ interface ImportMetaEnv {
   readonly VITE_APP_ENV?: string;
   readonly VITE_FORCE_DEMO_MODE?: string;
   readonly VITE_LOW_STOCK_DEFAULT?: string;
+  readonly VITE_ROUTER_MODE?: string;
 }
 
 interface ImportMeta {

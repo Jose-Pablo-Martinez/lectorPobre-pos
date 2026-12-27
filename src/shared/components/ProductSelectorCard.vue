@@ -69,11 +69,17 @@ const isDisabled = computed(
 );
 
 const localThumbnailSrc = computed(
-  () => product.localImagePath ?? activeVariants.value[0]?.localImagePath ?? null,
+  () =>
+    product.localImagePath ??
+    activeVariants.value.find((variant) => variant.localImagePath)?.localImagePath ??
+    null,
 );
 
 const remoteThumbnailSrc = computed(
-  () => product.remoteImageUrl ?? activeVariants.value[0]?.remoteImageUrl ?? null,
+  () =>
+    product.remoteImageUrl ??
+    activeVariants.value.find((variant) => variant.remoteImageUrl)?.remoteImageUrl ??
+    null,
 );
 
 const thumbnailSrc = computed(() => localThumbnailSrc.value ?? remoteThumbnailSrc.value);

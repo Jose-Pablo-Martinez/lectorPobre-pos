@@ -16,6 +16,7 @@ import {
   getAppServices,
   hasAppServices,
   resetAppServices,
+  resetDemoDatabase,
   resolveActiveDbMode,
   resolveDbNameForMode,
   setAppServices,
@@ -245,6 +246,59 @@ describe('appServices y factory de plataforma — integración real con SQLite 3
       expect(seenModes).toEqual(['demo', 'prod']);
       unsubscribe();
       await switchedProd.db.close();
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
+
+  it('auto-siembra perfil portfolio con forceDemoMode sin ?seed=demo y reinicia solo en modo demo [SEC-07]', async () => {
+    const originalUrl = window.location.href;
+    const adapters = createBoundaryAdapters();
+    const originalOpen = adapters.db.open.bind(adapters.db);
+    adapters.db.open = async () => {
+      await originalOpen(':memory:');
+    };
+
+    try {
+      window.history.replaceState({}, '', '/pos');
+      const services = await bootstrapPlatformAppServices({
+        isNative: false,
+        loadWebAdapters: () => Promise.resolve(adapters),
+        envConfig: { forceDemoMode: true, appEnv: 'demo', lowStockDefault: 1 },
+      });
+      expect(services.dbMode).toBe('demo');
+      const initialCounts = await services.repos.settings.getLocalDiagnosticsCounts();
+      expect(initialCounts.productsCount).toBe(8);
+      expect(initialCounts.archivedSessionsCount).toBe(1);
+      expect(initialCounts.activeTicketsCount).toBe(1);
+
+      // Reinicio con clearPersistedDb inyectado restaura el dataset
+      const clearedKeys: string[] = [];
+      const resetWeb = await resetDemoDatabase({
+        isNative: false,
+        profile: 'portfolio',
+        clearPersistedDb: async (key) => {
+          clearedKeys.push(key);
+        },
+      });
+      expect(clearedKeys).toEqual([DEMO_DB_NAME]);
+      expect((await resetWeb.repos.settings.getLocalDiagnosticsCounts()).productsCount).toBe(8);
+
+      // Reinicio en ruta nativa limpia tablas en orden FK seguro y re-siembra
+      const resetNative = await resetDemoDatabase({
+        isNative: true,
+        profile: 'portfolio',
+      });
+      expect((await resetNative.repos.settings.getLocalDiagnosticsCounts()).archivedSessionsCount).toBe(
+        1,
+      );
+
+      // Guarda SEC-07: prohibido reiniciar si dbMode === 'prod'
+      setAppServices(
+        createAppServicesFromAdapters(adapters, { dbMode: 'prod', dbName: PROD_DB_NAME }),
+      );
+      await expect(resetDemoDatabase()).rejects.toMatchObject({ code: 'INVALID_AMOUNT' });
+      await adapters.db.close();
     } finally {
       window.history.replaceState({}, '', originalUrl);
     }

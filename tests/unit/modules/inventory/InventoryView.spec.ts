@@ -29,6 +29,19 @@ afterEach(async () => {
 
 describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39', () => {
   it('filtra por búsqueda difusa, categoría, subcategoría, estado e inactivos y limpia filtros', async () => {
+    const cats = await ctx.services.repos.products.listCategories();
+    const withParentImg = await ctx.services.repos.products.createProduct({
+      name: 'Pin Foto Padre',
+      categoryId: cats[0]!.id,
+      productScope: 'web_sync',
+      sanityId: 'san-parent-img',
+      stock: 2,
+      priceCents: 4000,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/parent-only.jpg',
+    });
+    await ctx.services.repos.products.updateProduct(withParentImg.id, {
+      localImagePath: 'https://example.invalid/parent-local.jpg',
+    });
     const wrapper = mount(InventoryView);
     await flushPromises();
 
@@ -46,6 +59,11 @@ describe('InventoryView.vue — Flujos reales de catálogo, entradas y PDF RF-39
       .findAll('span')
       .find((span) => span.text().trim() === 'Solo POS' || span.text().trim() === 'Web');
     expect(scopeBadge?.classes()).toContain('whitespace-nowrap');
+    // Producto multi-variante renderiza miniatura propia por variante dentro de <li>
+    const variantThumbnails = productCard
+      .findAll('ul li')
+      .flatMap((row) => row.findAllComponents({ name: 'CachedThumbnail' }));
+    expect(variantThumbnails.length).toBeGreaterThanOrEqual(2);
     expect(productCard.find('button[aria-label^="Editar "]').exists()).toBe(true);
     expect(productCard.find('button[aria-label^="Eliminar "]').exists()).toBe(true);
 

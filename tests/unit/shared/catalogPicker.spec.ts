@@ -473,4 +473,36 @@ describe('Selector visual reutilizable (`ProductSelectorCard`, `VariantQuickPick
     expect(wrapper.findComponent({ name: 'TouchMultiSelect' }).exists()).toBe(true);
     expect(wrapper.find('fieldset').exists()).toBe(false);
   });
+
+  it('VariantQuickPickerModal no oculta la URL remota propia de la variante con la miniatura del padre', () => {
+    const parentLocal = multiVariantProduct.localImagePath;
+    const productWithOwnVariantRemote: ProductWithVariants = {
+      ...multiVariantProduct,
+      localImagePath: parentLocal,
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/parent.jpg',
+      variants: [
+        {
+          ...multiVariantProduct.variants[0]!,
+          localImagePath: null,
+          remoteImageUrl: 'https://cdn.sanity.io/images/d/p/variant-red-own.jpg',
+        },
+        {
+          ...multiVariantProduct.variants[1]!,
+          localImagePath: null,
+          remoteImageUrl: null,
+        },
+      ],
+    };
+
+    const wrapper = track(
+      mount(VariantQuickPickerModal, {
+        props: { open: true, product: productWithOwnVariantRemote },
+      }),
+    );
+    const thumbs = wrapper.findAllComponents({ name: 'CachedThumbnail' });
+    expect(thumbs[0]?.props('src')).toBe('https://cdn.sanity.io/images/d/p/variant-red-own.jpg');
+    expect(thumbs[0]?.props('fallbackSrc')).toBeNull();
+    expect(thumbs[1]?.props('src')).toBe(parentLocal);
+    expect(thumbs[1]?.props('fallbackSrc')).toBe('https://cdn.sanity.io/images/d/p/parent.jpg');
+  });
 });

@@ -193,6 +193,7 @@ onMounted(async () => {
           :diagnostics="settingsStore.diagnostics"
           :saving="settingsStore.saving"
           @toggle-demo="settingsStore.toggleDemoMode"
+          @reset-demo="settingsStore.resetDemoData"
           @clear-temp="settingsStore.clearTempCache"
         />
       </div>

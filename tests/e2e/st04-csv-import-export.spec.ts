@@ -78,10 +78,19 @@ test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-
 
     await csvSync.uploadInMemoryCsv('v120-inicial.csv', initialCsv);
     await csvSync.applyDryRunChanges();
-    await expect(csvSync.thumbnailSection().getByText('1 miniatura pendiente de descarga')).toBeVisible();
     await expect(
-      csvSync.thumbnailSection().getByRole('button', { name: 'Descargar miniaturas' }),
+      csvSync.thumbnailSection().getByText('1 miniatura pendiente de descarga (1 principales · 0 variantes)'),
+    ).toBeVisible();
+    await expect(
+      csvSync.thumbnailSection().getByText('Detalle de fallos (1)'),
+    ).toBeVisible();
+    await expect(
+      csvSync.thumbnailSection().getByText('Error de red'),
+    ).toBeVisible();
+    await expect(
+      csvSync.thumbnailSection().getByRole('button', { name: 'Reintentar fallos de red (1)' }),
     ).toBeEnabled();
+    await expect(csvSync.thumbnailSection()).not.toContainText('(sin red)');
 
     // 2. Cambio exclusivo de imagen_url (mismo stock, precio, nombre y taxonomía)
     const imageOnlyCsv = [
@@ -122,7 +131,10 @@ test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-
     await page.getByRole('button', { name: 'Descartar', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Descartar', exact: true })).toHaveCount(0);
 
-    // 5. Restablecer red simulada con PNG 1x1 válido y descargar miniaturas manualmente
+    // 5. Esperar fin de la sincronización silenciosa previa antes de restablecer la red simulada
+    await expect(
+      csvSync.thumbnailSection().getByRole('button', { name: 'Reintentar fallos de red (1)' }),
+    ).toBeEnabled();
     await page.unroute('https://cdn.sanity.io/**');
     await page.route('https://cdn.sanity.io/**', (route) =>
       route.fulfill({ status: 200, contentType: 'image/png', body: TINY_PNG_BUFFER }),
@@ -131,6 +143,7 @@ test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-
     await expect(
       csvSync.thumbnailSection().getByText('Miniaturas listas para uso sin conexión'),
     ).toBeVisible();
+    await expect(csvSync.thumbnailSection().getByText(/Detalle de fallos/)).toHaveCount(0);
 
     // 6. Confirmar en Catálogo que el producto conserva la nueva categoría Stickers
     await shell.navigateTo('Catálogo');
@@ -138,5 +151,56 @@ test.describe('ST-04 — Importación CSV set/delta Dry-Run y exportación P6.5-
     await expect(
       page.locator('article').filter({ hasText: 'Print Nocturno E2E' }).getByText('Stickers'),
     ).toBeVisible();
+  });
+
+  test('diferencia fallo de red del padre (reintentable) y HTTP 404 en variante (no reintentable)', async ({
+    page,
+  }) => {
+    const shell = new AppShellPage(page);
+    const csvSync = new CsvSyncPage(page);
+
+    await page.route('https://cdn.sanity.io/images/demo/prod/parent-retry.png**', (route) =>
+      route.abort(),
+    );
+    await page.route('https://cdn.sanity.io/images/demo/prod/variant-404.png**', (route) =>
+      route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not Found' }),
+    );
+
+    await shell.gotoSeededApp();
+    await shell.navigateTo('Archivos');
+
+    const csv = [
+      'sanity_id,variant_key,sku,nombre,variante,categoria,stock,precio,activo,imagen_url,imagen_variante_url',
+      'san-diag-e2e,vk-1,DIAG-1,Llavero Mix E2E,Rojo,Llaveros,2,80.00,true,https://cdn.sanity.io/images/demo/prod/parent-retry.png,https://cdn.sanity.io/images/demo/prod/variant-404.png',
+    ].join('\n');
+
+    await csvSync.uploadInMemoryCsv('diagnostico-v121.csv', csv);
+    await csvSync.applyDryRunChanges();
+
+    const section = csvSync.thumbnailSection();
+    await expect(
+      section.getByText('2 miniaturas pendientes de descarga (1 principales · 1 variantes)'),
+    ).toBeVisible();
+    await expect(section.getByText('Detalle de fallos (2)')).toBeVisible();
+    await expect(section.getByText('Error de red')).toBeVisible();
+    await expect(section.getByText('Revisar CSV / imagen')).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Reintentar fallos de red (1)' })).toBeEnabled();
+    const failureList = section.getByRole('list', { name: 'Miniaturas con fallo de descarga' });
+    await expect(failureList.getByRole('button', { name: 'Reintentar Llavero Mix E2E' })).toHaveCount(
+      1,
+    );
+
+    // Restablecer solo la URL del padre: al reintentar desaparece el fallo de red y queda solo el 404
+    await page.unroute('https://cdn.sanity.io/images/demo/prod/parent-retry.png**');
+    await page.route('https://cdn.sanity.io/images/demo/prod/parent-retry.png**', (route) =>
+      route.fulfill({ status: 200, contentType: 'image/png', body: TINY_PNG_BUFFER }),
+    );
+    await csvSync.clickDownloadThumbnails();
+
+    await expect(section.getByText('Detalle de fallos (1)')).toBeVisible();
+    await expect(section.getByText('Revisar CSV / imagen')).toBeVisible();
+    await expect(section.getByText('Error de red')).toHaveCount(0);
+    await expect(failureList.getByRole('button', { name: /^Reintentar / })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Descargar miniaturas' })).toBeDisabled();
   });
 });

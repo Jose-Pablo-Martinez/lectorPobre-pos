@@ -12,6 +12,7 @@ import {
   evaluateVariantStockStatus,
   isExportableToWeb,
   resolveVariantImagePath,
+  resolveVariantThumbnailSources,
   shouldReuseParentImage,
   validateConsignmentBalance,
   validateDraftReservation,
@@ -87,6 +88,40 @@ describe('stockRules — semáforo, reservas, consignación y filtro web [UT-DOM
     expect(resolveVariantImagePath(parent, variantSame)).toBe('/thumbs/padre.webp');
     expect(resolveVariantImagePath(parent, variantOwn)).toBe('/thumbs/variante.webp');
     expect(resolveVariantImagePath(noImgParent, variantSame)).toBeNull();
+
+    // La foto local del padre NO debe ocultar la URL remota propia de una variante
+    const parentWithRemote = makeProduct({
+      localImagePath: '/thumbs/padre.webp',
+      remoteImageUrl: 'https://cdn.sanity.io/a.jpg',
+    });
+    const variantOwnRemoteNoLocal = makeVariant({
+      localImagePath: null,
+      remoteImageUrl: 'https://cdn.sanity.io/b.jpg',
+    });
+    const variantOwnBoth = makeVariant({
+      localImagePath: '/thumbs/var-b.webp',
+      remoteImageUrl: 'https://cdn.sanity.io/b.jpg',
+    });
+    const variantInherit = makeVariant({
+      localImagePath: null,
+      remoteImageUrl: null,
+    });
+    expect(resolveVariantThumbnailSources(parentWithRemote, variantOwnRemoteNoLocal)).toEqual({
+      localPath: null,
+      fallbackSrc: 'https://cdn.sanity.io/b.jpg',
+    });
+    expect(resolveVariantThumbnailSources(parentWithRemote, variantOwnBoth)).toEqual({
+      localPath: '/thumbs/var-b.webp',
+      fallbackSrc: 'https://cdn.sanity.io/b.jpg',
+    });
+    expect(resolveVariantThumbnailSources(parentWithRemote, variantInherit)).toEqual({
+      localPath: '/thumbs/padre.webp',
+      fallbackSrc: 'https://cdn.sanity.io/a.jpg',
+    });
+    expect(resolveVariantThumbnailSources(noImgParent, variantOwnBoth)).toEqual({
+      localPath: '/thumbs/var-b.webp',
+      fallbackSrc: 'https://cdn.sanity.io/b.jpg',
+    });
 
     expect(shouldReuseParentImage('https://cdn.sanity.io/a.jpg', null)).toBe(true);
     expect(

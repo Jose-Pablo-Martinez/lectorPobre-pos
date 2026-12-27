@@ -5,7 +5,9 @@
  * @satisfies RNF-01, RNF-03, RNF-07, RNF-10, RC-07
  */
 import { Capacitor } from '@capacitor/core';
+import { AppError } from '@/core/domain';
 import { type IClock, type IPreferencesAdapter, SystemClock } from '@/core/ports';
+import type { DemoSeedProfile } from '@/database/demoSeed';
 import { runDatabaseMigrations } from '@/database/migrationRunner';
 import { type AppEnvConfig, readEnvConfig } from '@/shared/utils/envConfig';
 import {
@@ -156,6 +158,48 @@ function stripSeedQueryParam(): void {
   globalThis.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
 }
 
+/** Opciones para reiniciar de forma segura la base de datos de demostración (`SEC-07`). */
+export interface ResetDemoDatabaseOptions {
+  readonly isNative?: boolean;
+  readonly envConfig?: AppEnvConfig;
+  readonly profile?: DemoSeedProfile;
+  readonly runMigrations?: (db: PlatformAdapters['db']) => Promise<number>;
+  readonly clearPersistedDb?: (dbName: string) => Promise<void>;
+}
+
+const DEMO_RESET_DELETE_ORDER = [
+  'ticket_payments',
+  'ticket_discounts',
+  'ticket_items',
+  'tickets',
+  'session_cut_breakdowns',
+  'session_cuts',
+  'work_sessions',
+  'partner_settlement_items',
+  'partner_settlements',
+  'inventory_note_items',
+  'inventory_notes',
+  'partner_locations',
+  'inventory_movements',
+  'promotion_targets',
+  'promotions',
+  'variant_attributes',
+  'product_variants',
+  'product_subcategories',
+  'product_keywords',
+  'products',
+  'subcategories',
+  'categories',
+  'sync_logs',
+] as const;
+
+const DEMO_RESET_SEQUENCE_KEYS = [
+  'last_ticket_seq',
+  'last_session_ticket_seq',
+  'last_inventory_note_seq',
+  'last_settlement_seq',
+] as const;
+
 /**
  * Inicializa plataforma, abre la base de datos física correspondiente (`prod`/`demo`),
  * aplica migraciones pendientes y registra el contenedor global `AppServices`.
@@ -168,21 +212,96 @@ export async function bootstrapPlatformAppServices(
   options: BootstrapPlatformOptions = {},
 ): Promise<AppServices> {
   const isNative = options.isNative ?? Capacitor.isNativePlatform();
+  const envConfig = options.envConfig ?? readEnvConfig();
   const adapters = await createPlatformAdapters({ ...options, isNative });
   const dbMode =
-    options.overrideDbMode ?? (await resolveActiveDbMode(adapters.preferences, options.envConfig));
+    options.overrideDbMode ?? (await resolveActiveDbMode(adapters.preferences, envConfig));
   const dbName = resolveDbNameForMode(dbMode);
   await adapters.db.open(dbName);
   const migrate = options.runMigrations ?? runDatabaseMigrations;
   await migrate(adapters.db);
   const services = createAppServicesFromAdapters(adapters, { dbMode, dbName });
-  if (shouldRunWebDemoSeed(isNative)) {
+  const hasUrlSeed = shouldRunWebDemoSeed(isNative);
+  if (envConfig.forceDemoMode || hasUrlSeed) {
     const { seedDemoDatabase } = await import('@/database/demoSeed');
-    await seedDemoDatabase(services.repos);
-    stripSeedQueryParam();
+    await seedDemoDatabase(services.repos, {
+      profile: envConfig.forceDemoMode ? 'portfolio' : 'base',
+    });
+    if (hasUrlSeed) {
+      stripSeedQueryParam();
+    }
   }
   setAppServices(services);
   return services;
+}
+
+async function clearDemoDatabaseContents(
+  db: PlatformAdapters['db'],
+  nowIso: string,
+): Promise<void> {
+  await db.runTransaction(async (tx) => {
+    for (const table of DEMO_RESET_DELETE_ORDER) {
+      await tx.execute(`DELETE FROM ${table}`);
+    }
+    for (const key of DEMO_RESET_SEQUENCE_KEYS) {
+      await tx.execute('UPDATE app_settings SET value = ?, updated_at = ? WHERE key = ?', [
+        '0',
+        nowIso,
+        key,
+      ]);
+    }
+  });
+}
+
+/**
+ * Reinicia de forma segura la base de datos de demostración (`lectorpobre_demo.db`) sin tocar
+ * jamás la base productiva (`SEC-07`), aplicando migraciones y re-sembrando el perfil activo.
+ *
+ * @param options - Dependencias inyectables opcionales para pruebas aisladas.
+ * @returns Nueva instancia registrada de `AppServices` ya re-sembrada.
+ * @throws {AppError} `INVALID_AMOUNT` si la base activa no es `'demo'`.
+ * @satisfies RC-07, RNF-07, SEC-07
+ */
+export async function resetDemoDatabase(
+  options: ResetDemoDatabaseOptions = {},
+): Promise<AppServices> {
+  const current = getAppServices();
+  if (current.dbMode !== 'demo') {
+    throw new AppError(
+      'INVALID_AMOUNT',
+      'Solo es posible reiniciar los datos cuando el Modo Demo está activo.',
+    );
+  }
+  const envConfig = options.envConfig ?? readEnvConfig();
+  const profile: DemoSeedProfile =
+    options.profile ?? (envConfig.forceDemoMode ? 'portfolio' : 'base');
+  const isNative = options.isNative ?? Capacitor.isNativePlatform();
+
+  const migrate = options.runMigrations ?? runDatabaseMigrations;
+  await current.db.close();
+  if (options.clearPersistedDb) {
+    await options.clearPersistedDb(DEMO_DB_NAME);
+    await current.db.open(DEMO_DB_NAME);
+    await migrate(current.db);
+  } else if (!isNative) {
+    const { IndexedDbBlobStore } = await import('./web/indexedDbBlobStore');
+    await new IndexedDbBlobStore().remove(DEMO_DB_NAME);
+    await current.db.open(DEMO_DB_NAME);
+    await migrate(current.db);
+  } else {
+    await current.db.open(DEMO_DB_NAME);
+    await migrate(current.db);
+    await clearDemoDatabaseContents(current.db, current.clock.nowIso());
+  }
+
+  const nextServices = createAppServicesFromAdapters(current, {
+    dbMode: 'demo',
+    dbName: DEMO_DB_NAME,
+  });
+  const { seedDemoDatabase } = await import('@/database/demoSeed');
+  await seedDemoDatabase(nextServices.repos, { force: true, profile });
+  setAppServices(nextServices);
+  return nextServices;
 }
 
 /**

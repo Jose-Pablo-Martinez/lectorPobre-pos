@@ -2,36 +2,84 @@
 /**
  * @file ThumbnailCacheCard.vue
  * @description Tarjeta compacta para sincronizar miniaturas offline (`<= 240×240 px`) tras
- * importar un CSV sin conexión o restaurar un respaldo `.db`, con progreso accesible (`<output>`
- * y `role="progressbar"`) y botón táctil `>= 48 px`.
+ * importar un CSV sin conexión o restaurar un respaldo `.db`, con desglose principales/variantes,
+ * progreso accesible (`<output>` + `<progress>`) y reintento inteligente de fallos.
  * @satisfies RF-03, RF-07, RNF-03, RC-01, RC-02
  */
-import { Download, ImageDown } from '@lucide/vue';
+import { Download, ImageDown, RotateCw } from '@lucide/vue';
 import { computed } from 'vue';
 import HelpTipButton from '@/shared/components/HelpTipButton.vue';
 import TouchButton from '@/shared/components/TouchButton.vue';
-import type { ThumbnailSyncProgress } from '../utils/thumbnailCacheRunner';
+import type {
+  ThumbnailDownloadFailure,
+  ThumbnailSyncProgress,
+} from '../utils/thumbnailCacheRunner';
+import ThumbnailFailureList from './ThumbnailFailureList.vue';
 
 interface Props {
   readonly pendingCount: number;
+  readonly pendingParentsCount?: number;
+  readonly pendingVariantsCount?: number;
   readonly syncing?: boolean;
+  readonly retryingId?: string | null;
   readonly progress?: ThumbnailSyncProgress | null;
+  readonly failures?: readonly ThumbnailDownloadFailure[];
   readonly lastSummary?: string | null;
 }
 
-const { pendingCount, syncing = false, progress = null, lastSummary = null } = defineProps<Props>();
+const {
+  pendingCount,
+  pendingParentsCount = 0,
+  pendingVariantsCount = 0,
+  syncing = false,
+  retryingId = null,
+  progress = null,
+  failures = [],
+  lastSummary = null,
+} = defineProps<Props>();
 
-const emit = defineEmits<{ sync: [] }>();
+const emit = defineEmits<{
+  sync: [onlyRetryable?: boolean];
+  'retry-item': [failure: ThumbnailDownloadFailure];
+  'copy-failures': [];
+}>();
+
+const retryableFailuresCount = computed(
+  () => failures.filter((item) => item.retryable).length,
+);
+
+const hasOnlyNonRetryableFailures = computed(
+  () => failures.length > 0 && retryableFailuresCount.value === 0 && pendingCount <= failures.length,
+);
 
 const statusLabel = computed(() => {
   if (pendingCount === 0) {
     return 'Miniaturas listas para uso sin conexión';
   }
-  if (pendingCount === 1) {
-    return '1 miniatura pendiente de descarga';
+  const base =
+    pendingCount === 1
+      ? '1 miniatura pendiente de descarga'
+      : `${pendingCount} miniaturas pendientes de descarga`;
+  if (pendingParentsCount > 0 || pendingVariantsCount > 0) {
+    return `${base} (${pendingParentsCount} principales · ${pendingVariantsCount} variantes)`;
   }
-  return `${pendingCount} miniaturas pendientes de descarga`;
+  return base;
 });
+
+const actionLabel = computed(() => {
+  if (retryableFailuresCount.value > 0) {
+    return `Reintentar fallos de red (${retryableFailuresCount.value})`;
+  }
+  return 'Descargar miniaturas';
+});
+
+const isMainButtonDisabled = computed(
+  () => pendingCount === 0 || hasOnlyNonRetryableFailures.value || retryingId !== null,
+);
+
+function handleMainAction(): void {
+  emit('sync', retryableFailuresCount.value > 0);
+}
 </script>
 
 <template>
@@ -48,7 +96,8 @@ const statusLabel = computed(() => {
           description="Optimiza y guarda las imágenes del catálogo web (hasta 240×240 px) para operar sin conexión en bazares."
           :details="[
             'Las descargas se ejecutan en segundo plano después de importar un CSV sin bloquear ventas.',
-            'Si se restaura un respaldo .db en otro equipo o se importó sin red, usar este botón descarga las imágenes faltantes.',
+            'Si ocurre un error de red temporal, es posible reintentar únicamente los elementos afectados.',
+            'Cuando un enlace del CSV está roto o no es una imagen válida, primero se corrige en el catálogo y se reimporta.',
           ]"
         />
       </div>
@@ -76,15 +125,28 @@ const statusLabel = computed(() => {
       {{ lastSummary }}
     </output>
 
+    <p v-if="hasOnlyNonRetryableFailures" class="text-xs font-medium text-status-danger">
+      Las miniaturas fallidas requieren corregir su URL o archivo en el CSV antes de volver a descargarlas.
+    </p>
+
     <TouchButton
       variant="secondary"
       full-width
-      :disabled="pendingCount === 0"
+      :disabled="isMainButtonDisabled"
       :loading="syncing"
-      @click="emit('sync')"
+      @click="handleMainAction"
     >
-      <Download class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>Descargar miniaturas</span>
+      <RotateCw v-if="retryableFailuresCount > 0" class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <Download v-else class="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span>{{ actionLabel }}</span>
     </TouchButton>
+
+    <ThumbnailFailureList
+      :failures="failures"
+      :busy="syncing || retryingId !== null"
+      :retrying-id="retryingId"
+      @retry="emit('retry-item', $event)"
+      @copy-report="emit('copy-failures')"
+    />
   </section>
 </template>

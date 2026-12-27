@@ -119,9 +119,22 @@ describe('CachedThumbnail.vue — fallbackSrc e hidratación asíncrona offline'
 
     expect(TOAST_MESSAGES.thumbnailsSyncResult(1, 0)).toBe('1 miniatura descargada');
     expect(TOAST_MESSAGES.thumbnailsSyncResult(3, 0)).toBe('3 miniaturas descargadas');
-    expect(TOAST_MESSAGES.thumbnailsSyncResult(2, 1)).toBe('2 descargadas · 1 pendientes (sin red)');
-    expect(TOAST_MESSAGES.thumbnailsSyncResult(0, 2)).toBe(
-      'No fue posible descargar miniaturas (sin red)',
+    expect(TOAST_MESSAGES.thumbnailsSyncResult(2, 1)).toBe('2 descargadas · 1 con fallo');
+    expect(TOAST_MESSAGES.thumbnailsSyncResult(2, 1, { allOffline: true })).toBe(
+      '2 descargadas · 1 con fallo (sin red)',
     );
+    expect(TOAST_MESSAGES.thumbnailsSyncResult(0, 1)).toBe(
+      'No fue posible descargar 1 miniatura',
+    );
+    expect(TOAST_MESSAGES.thumbnailsSyncResult(0, 2)).toBe(
+      'No fue posible descargar 2 miniaturas',
+    );
+    expect(TOAST_MESSAGES.thumbnailsSyncResult(0, 2, { allOffline: true })).toBe(
+      'Sin conexión para descargar miniaturas',
+    );
+    expect(TOAST_MESSAGES.entryItemAdded('Pin', 2)).toBe('Pin agregado (2 en la nota)');
+    expect(TOAST_MESSAGES.tempCacheCleared(0)).toBe('Sin archivos temporales por limpiar');
+    expect(TOAST_MESSAGES.tempCacheCleared(1)).toBe('1 archivo temporal eliminado');
+    expect(TOAST_MESSAGES.tempCacheCleared(3)).toBe('3 archivos temporales eliminados');
   });
 });

@@ -75,6 +75,9 @@ const summaryPrice = computed(() => {
 });
 
 const variantThumbnailSrc = computed(() => variant.localImagePath ?? variant.remoteImageUrl);
+const variantThumbnailFallbackSrc = computed(() =>
+  variant.localImagePath ? variant.remoteImageUrl : null,
+);
 
 watch(
   () => invalidFields,
@@ -122,6 +125,7 @@ function confirmRemove(): void {
         <CachedThumbnail
           v-if="variantThumbnailSrc"
           :src="variantThumbnailSrc"
+          :fallback-src="variantThumbnailFallbackSrc"
           :alt="summaryLabel"
           size="sm"
         />
@@ -383,6 +387,7 @@ function confirmRemove(): void {
       <div v-if="multiVariant" class="flex flex-wrap items-center gap-2.5">
         <CachedThumbnail
           :src="variantThumbnailSrc"
+          :fallback-src="variantThumbnailFallbackSrc"
           :alt="variant.label || 'Variante'"
           size="sm"
         />

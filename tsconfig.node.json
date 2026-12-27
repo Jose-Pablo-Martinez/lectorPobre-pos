@@ -23,6 +23,7 @@
     "vitest.config.ts",
     "tailwind.config.ts",
     "capacitor.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.demo.config.ts"
   ]
 }

@@ -8,6 +8,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppError } from '@/core/domain';
+import type { ThumbnailCacheResult } from '@/core/ports';
 import { useSyncStore } from '@/modules/csv-sync/store/syncStore';
 import {
   type PosTestContext,
@@ -177,14 +178,14 @@ describe('useSyncStore — CSV P6.5-C v2 (set / delta / export)', () => {
     expect(store.pendingThumbnailsCount).toBe(1);
 
     const summary = await store.syncPendingThumbnails();
-    expect(summary).toEqual({ total: 1, completed: 1, downloaded: 1, failed: 0 });
+    expect(summary).toEqual({ total: 1, completed: 1, downloaded: 1, failed: 0, failures: [] });
     expect(store.pendingThumbnailsCount).toBe(0);
     expect(store.lastThumbnailSummary).toBe('1 miniatura descargada');
     expect(cacheSpy).toHaveBeenCalledOnce();
 
     // Segunda llamada sin pendientes no re-descarga
     const emptySummary = await store.syncPendingThumbnails();
-    expect(emptySummary).toEqual({ total: 0, completed: 0, downloaded: 0, failed: 0 });
+    expect(emptySummary).toEqual({ total: 0, completed: 0, downloaded: 0, failed: 0, failures: [] });
 
     // Importar CSV con nueva imagen dispara cola post-commit sin bloquear
     const updateCsv = [
@@ -203,5 +204,159 @@ describe('useSyncStore — CSV P6.5-C v2 (set / delta / export)', () => {
     await Promise.resolve();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(cacheSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('diagnostica fallos por elemento, reintenta solo errores de red/individual, repara huérfanos y copia reporte', async () => {
+    const store = useSyncStore();
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Llaveros',
+      slug: 'llaveros',
+    });
+    const prod = await ctx.services.repos.products.createProduct({
+      name: 'Llavero Multi',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-diag-1',
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/parent-ok.png',
+      variants: [
+        {
+          label: 'Rojo',
+          isDefault: true,
+          sanityVariantKey: 'vk-1',
+          sku: 'LLA-R',
+          stock: 2,
+          priceCents: 8000,
+          remoteImageUrl: 'https://cdn.sanity.io/images/d/p/missing-404.png',
+        },
+        {
+          label: 'Azul',
+          isDefault: false,
+          sanityVariantKey: 'vk-2',
+          sku: 'LLA-A',
+          stock: 2,
+          priceCents: 8500,
+          remoteImageUrl: 'https://cdn.sanity.io/images/d/p/timeout.png',
+        },
+      ],
+    });
+    const varRed = prod.variants.find((v) => v.sku === 'LLA-R')!;
+    const varBlue = prod.variants.find((v) => v.sku === 'LLA-A')!;
+
+    await store.loadSyncOverview();
+    expect(store.pendingParentThumbnailsCount).toBe(1);
+    expect(store.pendingVariantThumbnailsCount).toBe(2);
+
+    const detailedSpy = vi.fn<(cacheKey: string) => Promise<ThumbnailCacheResult>>(
+      async (cacheKey: string) => {
+        if (cacheKey.includes(prod.id)) {
+          return { ok: true, localPath: `lp-thumb:${cacheKey}` };
+        }
+        if (cacheKey.includes(varRed.id)) {
+          return {
+            ok: false,
+            reason: 'http_error',
+            retryable: false,
+            httpStatus: 404,
+            detail: 'La imagen no existe en el servidor (HTTP 404). Revisar la URL en el CSV.',
+          };
+        }
+        return {
+          ok: false,
+          reason: 'timeout',
+          retryable: true,
+          detail: 'La descarga tardó demasiado.',
+        };
+      },
+    );
+    ctx.services.fileTransfer.cacheThumbnailDetailed = detailedSpy;
+
+    // Copiar detalle sin fallos devuelve false
+    expect(await store.copyThumbnailFailuresReport()).toBe(false);
+
+    const firstRun = await store.syncPendingThumbnails();
+    expect(firstRun.downloaded).toBe(1);
+    expect(firstRun.failed).toBe(2);
+    expect(store.thumbnailFailures).toHaveLength(2);
+    expect(store.lastThumbnailSummary).toBe('1 descargadas · 2 con fallo');
+    expect(store.lastThumbnailSummary).not.toContain('sin red');
+
+    // Copiar detalle de fallos
+    const copySpy = vi.spyOn(ctx.services.feedback, 'copyText').mockResolvedValueOnce(true);
+    expect(await store.copyThumbnailFailuresReport()).toBe(true);
+    expect(copySpy.mock.calls[0]?.[0]).toContain('LLA-R');
+    expect(copySpy.mock.calls[0]?.[0]).toContain('LLA-A');
+    copySpy.mockResolvedValueOnce(false);
+    expect(await store.copyThumbnailFailuresReport()).toBe(false);
+
+    // Reintentar solo fallos de red omite el 404 y vuelve a intentar únicamente Azul
+    detailedSpy.mockClear();
+    await store.syncPendingThumbnails({ onlyRetryable: true });
+    expect(detailedSpy).toHaveBeenCalledTimes(1);
+    expect(store.thumbnailFailures).toHaveLength(2);
+
+    // Reintento individual exitoso sobre Azul
+    detailedSpy.mockResolvedValueOnce({ ok: true, localPath: 'lp-thumb:blue_fixed' });
+    const blueFailure = store.thumbnailFailures.find((f) => f.entityId === varBlue.id)!;
+    expect(await store.retrySingleThumbnail(blueFailure)).toBe(true);
+    expect(store.thumbnailFailures).toHaveLength(1);
+    expect(store.thumbnailFailures[0]?.entityId).toBe(varRed.id);
+
+    // Reintento individual fallido conserva el error actualizado
+    detailedSpy.mockResolvedValueOnce({
+      ok: false,
+      reason: 'http_error',
+      retryable: false,
+      httpStatus: 404,
+      detail: 'Sigue 404',
+    });
+    expect(await store.retrySingleThumbnail(store.thumbnailFailures[0]!)).toBe(false);
+
+    // Todos los fallos offline => mensaje explícito "Sin conexión para descargar miniaturas"
+    detailedSpy.mockResolvedValue({
+      ok: false,
+      reason: 'offline',
+      retryable: true,
+      detail: 'Sin conexión a internet.',
+    });
+    await store.syncPendingThumbnails();
+    expect(store.lastThumbnailSummary).toBe('Sin conexión para descargar miniaturas');
+
+    // Guard contra llamadas concurrentes a syncPendingThumbnails
+    let resolveSlow!: () => void;
+    const slowPromise = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    detailedSpy.mockImplementationOnce(async () => {
+      await slowPromise;
+      return { ok: true as const, localPath: 'lp-thumb:slow' };
+    });
+    const concurrentFirst = store.syncPendingThumbnails();
+    await Promise.resolve();
+    const concurrentSecond = await store.syncPendingThumbnails();
+    expect(concurrentSecond.total).toBeLessThanOrEqual(2);
+    resolveSlow();
+    await concurrentFirst;
+
+    // Detección de caché huérfana: localFileExists false limpia ruta y vuelve a descargar
+    ctx.services.fileTransfer.localFileExists = vi.fn().mockResolvedValue(false);
+    detailedSpy.mockResolvedValue({ ok: true, localPath: 'lp-thumb:repaired' });
+    await store.syncPendingThumbnails();
+    expect(store.pendingThumbnailsCount).toBe(0);
+    expect(store.thumbnailFailures).toHaveLength(0);
+  });
+
+  it('descarga el CSV de prueba demo tolerando cancelación y errores de plataforma', async () => {
+    const store = useSyncStore();
+    const shareSpy = vi.spyOn(ctx.services.fileTransfer, 'saveAndShareCsv').mockResolvedValueOnce();
+    expect(await store.downloadDemoSampleCsv()).toBe(true);
+    expect(shareSpy).toHaveBeenCalledWith('catalogo_prueba_demo.csv', expect.stringContaining('demo-san-06'));
+
+    shareSpy.mockRejectedValueOnce(new AppError('FILE_TRANSFER_CANCELLED', 'Cancelado'));
+    expect(await store.downloadDemoSampleCsv()).toBe(false);
+    expect(store.errorMessage).toBeNull();
+
+    shareSpy.mockRejectedValueOnce(new Error('fallo share demo'));
+    expect(await store.downloadDemoSampleCsv()).toBe(false);
+    expect(store.errorMessage).not.toBeNull();
   });
 });

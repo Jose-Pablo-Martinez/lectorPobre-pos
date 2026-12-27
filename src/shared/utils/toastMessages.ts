@@ -63,9 +63,15 @@ export const TOAST_MESSAGES = {
   csvImportApplied: 'Importación CSV aplicada',
   csvExportShared: 'Archivo CSV P6.5-C generado',
   thumbnailsUpToDate: 'Miniaturas al día para uso sin conexión',
-  thumbnailsSyncResult: (downloaded: number, failed: number): string => {
+  thumbnailFailuresCopied: 'Detalle de fallos copiado',
+  thumbnailsSyncResult: (
+    downloaded: number,
+    failed: number,
+    options?: { readonly allOffline?: boolean },
+  ): string => {
+    const offlineSuffix = options?.allOffline ? ' (sin red)' : '';
     if (downloaded > 0 && failed > 0) {
-      return `${downloaded} descargadas · ${failed} pendientes (sin red)`;
+      return `${downloaded} descargadas · ${failed} con fallo${offlineSuffix}`;
     }
     if (downloaded === 1) {
       return '1 miniatura descargada';
@@ -73,7 +79,12 @@ export const TOAST_MESSAGES = {
     if (downloaded > 1) {
       return `${downloaded} miniaturas descargadas`;
     }
-    return 'No fue posible descargar miniaturas (sin red)';
+    if (options?.allOffline) {
+      return 'Sin conexión para descargar miniaturas';
+    }
+    return failed === 1
+      ? 'No fue posible descargar 1 miniatura'
+      : `No fue posible descargar ${failed} miniaturas`;
   },
   lowStockSaved: 'Umbral de existencias actualizado',
   paymentFeesSaved: 'Comisiones actualizadas para ventas futuras',
@@ -84,6 +95,8 @@ export const TOAST_MESSAGES = {
   backupRestored: 'Respaldo restaurado',
   demoModeEnabled: 'Modo Demo activado',
   demoModeDisabled: 'Modo Demo desactivado',
+  demoResetSuccess: 'Datos demo restaurados',
+  demoSampleCsvDownloaded: 'CSV de prueba generado',
   unsavedSettingsWarning: 'Guarda o corrige los cambios resaltados antes de salir',
   tempCacheCleared: (count: number): string => {
     if (count === 0) {

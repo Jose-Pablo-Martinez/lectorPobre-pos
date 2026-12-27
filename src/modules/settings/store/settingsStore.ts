@@ -16,7 +16,12 @@ import {
 } from '@/core/domain';
 import type { PickedBinaryFile } from '@/core/ports';
 import type { LocalDiagnosticsCounts } from '@/database/repositories/settingsRepository';
-import { type DatabaseMode, getAppServices, switchPlatformDatabaseMode } from '@/platform';
+import {
+  type DatabaseMode,
+  getAppServices,
+  resetDemoDatabase,
+  switchPlatformDatabaseMode,
+} from '@/platform';
 import { showToast } from '@/shared/composables/useToast';
 import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
@@ -274,6 +279,24 @@ export const useSettingsStore = defineStore('settings', () => {
     }
   }
 
+  async function resetDemoData(): Promise<boolean> {
+    saving.value = true;
+    errorMessage.value = null;
+    try {
+      await resetDemoDatabase();
+      await loadSettings();
+      showToast(TOAST_MESSAGES.demoResetSuccess, 'success', TOAST_DURATION_SHORT_MS);
+      return true;
+    } catch (error) {
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
+      return false;
+    } finally {
+      saving.value = false;
+    }
+  }
+
   async function clearTempCache(): Promise<number> {
     saving.value = true;
     errorMessage.value = null;
@@ -312,6 +335,7 @@ export const useSettingsStore = defineStore('settings', () => {
     pickBackupForRestore,
     restoreBackupFile,
     toggleDemoMode,
+    resetDemoData,
     clearTempCache,
   };
 });
