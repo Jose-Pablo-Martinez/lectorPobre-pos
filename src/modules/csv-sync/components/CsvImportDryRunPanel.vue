@@ -6,7 +6,7 @@
  * sin `v-html` (`SEC-04`, `RF-03`, `RNF-08`).
  * @satisfies RF-03, RF-28, RNF-05, RNF-08, RC-01, RC-02
  */
-import { FileUp } from '@lucide/vue';
+import { FileDown, FileUp } from '@lucide/vue';
 import { computed, ref, useId, watch } from 'vue';
 import type { CsvImportMode, CsvImportPlan } from '@/core/domain';
 import type { PickedTextFile } from '@/core/ports';
@@ -40,6 +40,7 @@ interface Props {
   readonly applying?: boolean;
   readonly canApply?: boolean;
   readonly errorMessage?: string | null;
+  readonly isDemoMode?: boolean;
 }
 
 const {
@@ -53,10 +54,12 @@ const {
   applying = false,
   canApply = false,
   errorMessage = null,
+  isDemoMode = false,
 } = defineProps<Props>();
 
 const emit = defineEmits<{
   'pick-file': [];
+  'download-demo-csv': [];
   'change-mode': [mode: CsvImportMode];
   'update:adoptCsvStock': [value: boolean];
   'update:createEntryNote': [value: boolean];
@@ -148,6 +151,23 @@ const filterTabs: readonly { readonly value: PreviewFilter; readonly label: stri
       >
         <FileUp class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Seleccionar CSV</span>
+      </TouchButton>
+    </div>
+
+    <div
+      v-if="isDemoMode && !selectedFile"
+      class="flex flex-col gap-2 rounded-xl border border-border-subtle/45 bg-surface-input/55 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
+    >
+      <p class="text-xs text-ink-muted">
+        Archivo de muestra con 2 actualizaciones y 1 producto nuevo para probar la vista previa.
+      </p>
+      <TouchButton
+        variant="secondary"
+        class="w-full shrink-0 whitespace-nowrap sm:w-auto"
+        @click="emit('download-demo-csv')"
+      >
+        <FileDown class="h-4 w-4 shrink-0" aria-hidden="true" />
+        <span>Descargar CSV de prueba</span>
       </TouchButton>
     </div>
 

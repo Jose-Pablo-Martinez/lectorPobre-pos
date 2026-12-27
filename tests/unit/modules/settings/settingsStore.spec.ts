@@ -166,5 +166,18 @@ describe('useSettingsStore — ajustes, QR, respaldos, caché y Modo Demo', () =
     expect(await store.clearTempCache()).toBe(0);
     vi.spyOn(active.preferences, 'set').mockRejectedValueOnce(new Error('fallo demo'));
     expect(await store.toggleDemoMode(false)).toBe(false);
+
+    // resetDemoData funciona en modo demo (con archivo temporal aislado) y maneja errores
+    const resetDbPath = join(ctx.dbPath, '..', 'demo-reset.db');
+    const resetOpenSpy = vi.spyOn(active.db, 'open').mockImplementation(async () => {
+      await originalOpen(resetDbPath);
+    });
+    expect(await store.resetDemoData()).toBe(true);
+    expect(store.dbMode).toBe('demo');
+    expect(store.diagnostics.productsCount).toBe(8);
+    resetOpenSpy.mockRestore();
+
+    vi.spyOn(active.db, 'close').mockRejectedValueOnce(new Error('fallo reset'));
+    expect(await store.resetDemoData()).toBe(false);
   });
 });

@@ -25,16 +25,28 @@ import { getUserErrorMessage } from '@/shared/utils/errorMessages';
 import { TOAST_DURATION_SHORT_MS, TOAST_MESSAGES } from '@/shared/utils/toastMessages';
 import { UI_VALIDATION_MESSAGES } from '@/shared/utils/validationMessages';
 import { buildP65cExportFilename, detectCsvModeFromHeaders } from '../utils/csvSyncFormatters';
+import { DEMO_SAMPLE_CSV_FILENAME, buildDemoSampleCsv } from '../utils/demoSampleCsv';
 import {
+  type ThumbnailDownloadFailure,
   type ThumbnailSyncProgress,
   cleanupObsoleteThumbnails,
+  formatThumbnailFailuresReport,
   runThumbnailCacheQueue,
 } from '../utils/thumbnailCacheRunner';
 
 export interface SyncThumbnailsOptions {
   readonly silent?: boolean;
   readonly obsoletePaths?: readonly string[];
+  readonly onlyRetryable?: boolean;
 }
+
+const EMPTY_THUMBNAIL_PROGRESS: ThumbnailSyncProgress = {
+  total: 0,
+  completed: 0,
+  downloaded: 0,
+  failed: 0,
+  failures: [],
+};
 
 async function computeImportDryRun(
   file: PickedTextFile,
@@ -64,9 +76,45 @@ function resolveThumbnailToastTone(
   failed: number,
 ): 'success' | 'warning' | 'info' {
   if (downloaded === 0) {
-    return 'info';
+    return failed > 0 ? 'warning' : 'info';
   }
   return failed > 0 ? 'warning' : 'success';
+}
+
+function makeFailureKey(scope: string, entityId: string): string {
+  return `${scope}:${entityId}`;
+}
+
+async function repairMissingCachedThumbnails(expectedDbName: string): Promise<void> {
+  const services = getAppServices();
+  if (!services.fileTransfer.localFileExists || !services.repos.sync.listCachedThumbnailEntries) {
+    return;
+  }
+  const cachedEntries = await services.repos.sync.listCachedThumbnailEntries();
+  for (const entry of cachedEntries) {
+    if (!isSameActiveDb(expectedDbName)) {
+      return;
+    }
+    const exists = await services.fileTransfer.localFileExists(entry.localPath);
+    if (!exists) {
+      await services.repos.sync.clearOrphanThumbnailPath({
+        scope: entry.scope,
+        entityId: entry.entityId,
+      });
+    }
+  }
+}
+
+function mergeFailureLists(
+  previous: readonly ThumbnailDownloadFailure[],
+  next: readonly ThumbnailDownloadFailure[],
+  onlyRetryable: boolean,
+): readonly ThumbnailDownloadFailure[] {
+  if (!onlyRetryable) {
+    return next;
+  }
+  const preservedNonRetryable = previous.filter((item) => !item.retryable);
+  return [...preservedNonRetryable, ...next];
 }
 
 export const useSyncStore = defineStore('csv-sync', () => {
@@ -84,26 +132,52 @@ export const useSyncStore = defineStore('csv-sync', () => {
   const errorMessage = ref<string | null>(null);
 
   const pendingThumbnailsCount = ref(0);
+  const pendingParentThumbnailsCount = ref(0);
+  const pendingVariantThumbnailsCount = ref(0);
   const syncingThumbnails = ref(false);
+  const retryingThumbnailId = ref<string | null>(null);
   const thumbnailProgress = shallowRef<ThumbnailSyncProgress | null>(null);
+  const thumbnailFailures = shallowRef<readonly ThumbnailDownloadFailure[]>([]);
   const lastThumbnailSummary = ref<string | null>(null);
   let activeThumbnailAbortController: AbortController | null = null;
 
   const canApplyDryRun = computed(() => hasApplicableChanges(dryRunPlan.value));
+
+  function updatePendingCountsFromTargets(targets: readonly PendingThumbnailTarget[]): void {
+    let parents = 0;
+    let variants = 0;
+    for (const target of targets) {
+      if (target.scope === 'parent') {
+        parents += 1;
+      } else {
+        variants += 1;
+      }
+    }
+    pendingParentThumbnailsCount.value = parents;
+    pendingVariantThumbnailsCount.value = variants;
+    pendingThumbnailsCount.value = parents + variants;
+  }
+
+  async function refreshPendingThumbnailCounts(): Promise<readonly PendingThumbnailTarget[]> {
+    const { repos } = getAppServices();
+    const targets = await repos.sync.listPendingThumbnailTargets();
+    updatePendingCountsFromTargets(targets);
+    return targets;
+  }
 
   async function loadSyncOverview(): Promise<void> {
     loading.value = true;
     errorMessage.value = null;
     try {
       const { repos } = getAppServices();
-      const [exportable, logs, pendingCount] = await Promise.all([
+      const [exportable, logs, targets] = await Promise.all([
         repos.sync.findWebExportableVariants(),
         repos.sync.listSyncLogs(50),
-        repos.sync.countPendingThumbnails(),
+        repos.sync.listPendingThumbnailTargets(),
       ]);
       exportableCount.value = exportable.length;
       recentLogs.value = logs;
-      pendingThumbnailsCount.value = pendingCount;
+      updatePendingCountsFromTargets(targets);
     } catch (error) {
       const message = getUserErrorMessage(error);
       errorMessage.value = message;
@@ -181,11 +255,28 @@ export const useSyncStore = defineStore('csv-sync', () => {
     activeThumbnailAbortController = null;
   }
 
+  function selectTargetsForRun(
+    allTargets: readonly PendingThumbnailTarget[],
+    onlyRetryable: boolean,
+  ): readonly PendingThumbnailTarget[] {
+    if (!onlyRetryable || thumbnailFailures.value.length === 0) {
+      return allTargets;
+    }
+    const nonRetryableKeys = new Set(
+      thumbnailFailures.value
+        .filter((item) => !item.retryable)
+        .map((item) => makeFailureKey(item.scope, item.entityId)),
+    );
+    return allTargets.filter(
+      (target) => !nonRetryableKeys.has(makeFailureKey(target.scope, target.entityId)),
+    );
+  }
+
   async function syncPendingThumbnails(
     options: SyncThumbnailsOptions = {},
   ): Promise<ThumbnailSyncProgress> {
     if (syncingThumbnails.value) {
-      return thumbnailProgress.value ?? { total: 0, completed: 0, downloaded: 0, failed: 0 };
+      return thumbnailProgress.value ?? EMPTY_THUMBNAIL_PROGRESS;
     }
     const services = getAppServices();
     const startedDbName = services.dbName;
@@ -198,15 +289,23 @@ export const useSyncStore = defineStore('csv-sync', () => {
       if (options.obsoletePaths && options.obsoletePaths.length > 0) {
         await cleanupObsoleteThumbnails(options.obsoletePaths, services.fileTransfer);
       }
-      const targets = await services.repos.sync.listPendingThumbnailTargets();
+      if (!options.silent) {
+        await repairMissingCachedThumbnails(startedDbName);
+      }
+      const allTargets = await services.repos.sync.listPendingThumbnailTargets();
+      const onlyRetryable = options.onlyRetryable ?? false;
+      const targets = selectTargetsForRun(allTargets, onlyRetryable);
+
       if (targets.length === 0) {
-        pendingThumbnailsCount.value = 0;
-        const empty: ThumbnailSyncProgress = { total: 0, completed: 0, downloaded: 0, failed: 0 };
-        thumbnailProgress.value = empty;
+        updatePendingCountsFromTargets(allTargets);
+        if (!onlyRetryable) {
+          thumbnailFailures.value = [];
+        }
+        thumbnailProgress.value = EMPTY_THUMBNAIL_PROGRESS;
         if (!options.silent) {
           showToast(TOAST_MESSAGES.thumbnailsUpToDate, 'info', TOAST_DURATION_SHORT_MS);
         }
-        return empty;
+        return EMPTY_THUMBNAIL_PROGRESS;
       }
 
       const result = await runThumbnailCacheQueue({
@@ -230,9 +329,18 @@ export const useSyncStore = defineStore('csv-sync', () => {
       });
 
       if (isSameActiveDb(startedDbName)) {
-        pendingThumbnailsCount.value = await services.repos.sync.countPendingThumbnails();
+        await refreshPendingThumbnailCounts();
       }
-      const summary = TOAST_MESSAGES.thumbnailsSyncResult(result.downloaded, result.failed);
+      thumbnailFailures.value = mergeFailureLists(
+        thumbnailFailures.value,
+        result.failures,
+        onlyRetryable,
+      );
+      const allOffline =
+        result.failures.length > 0 && result.failures.every((item) => item.reason === 'offline');
+      const summary = TOAST_MESSAGES.thumbnailsSyncResult(result.downloaded, result.failed, {
+        allOffline,
+      });
       lastThumbnailSummary.value = summary;
       if (!options.silent) {
         showToast(summary, resolveThumbnailToastTone(result.downloaded, result.failed));
@@ -244,6 +352,75 @@ export const useSyncStore = defineStore('csv-sync', () => {
       }
       syncingThumbnails.value = false;
     }
+  }
+
+  async function retrySingleThumbnail(failure: ThumbnailDownloadFailure): Promise<boolean> {
+    if (syncingThumbnails.value || retryingThumbnailId.value !== null) {
+      return false;
+    }
+    const services = getAppServices();
+    const startedDbName = services.dbName;
+    retryingThumbnailId.value = makeFailureKey(failure.scope, failure.entityId);
+    try {
+      const target: PendingThumbnailTarget = {
+        scope: failure.scope,
+        entityId: failure.entityId,
+        remoteUrl: failure.remoteUrl,
+        previousLocalPath: null,
+        displayName: failure.displayName,
+        sku: failure.sku,
+      };
+      const result = await runThumbnailCacheQueue({
+        targets: [target],
+        fileTransfer: services.fileTransfer,
+        concurrency: 1,
+        persistLocalPath: async (item, localPath) => {
+          if (!isSameActiveDb(startedDbName)) {
+            return;
+          }
+          await services.repos.sync.updateEntityLocalImagePath({
+            scope: item.scope,
+            entityId: item.entityId,
+            localPath,
+          });
+        },
+      });
+      const targetKey = makeFailureKey(failure.scope, failure.entityId);
+      if (result.downloaded === 1) {
+        thumbnailFailures.value = thumbnailFailures.value.filter(
+          (item) => makeFailureKey(item.scope, item.entityId) !== targetKey,
+        );
+        if (isSameActiveDb(startedDbName)) {
+          await refreshPendingThumbnailCounts();
+        }
+        showToast(TOAST_MESSAGES.thumbnailsSyncResult(1, 0), 'success', TOAST_DURATION_SHORT_MS);
+        return true;
+      }
+      const nextFailure = result.failures[0];
+      if (nextFailure) {
+        thumbnailFailures.value = thumbnailFailures.value.map((item) =>
+          makeFailureKey(item.scope, item.entityId) === targetKey ? nextFailure : item,
+        );
+        showToast(nextFailure.detail, 'warning');
+      }
+      return false;
+    } finally {
+      retryingThumbnailId.value = null;
+    }
+  }
+
+  async function copyThumbnailFailuresReport(): Promise<boolean> {
+    if (thumbnailFailures.value.length === 0) {
+      return false;
+    }
+    const report = formatThumbnailFailuresReport(thumbnailFailures.value);
+    const copied = await getAppServices().feedback.copyText(report);
+    if (copied) {
+      showToast(TOAST_MESSAGES.thumbnailFailuresCopied, 'success', TOAST_DURATION_SHORT_MS);
+      return true;
+    }
+    showToast(TOAST_MESSAGES.copyFailed, 'warning');
+    return false;
   }
 
   async function applyDryRunPlan(): Promise<SyncLogRecord | null> {
@@ -326,6 +503,26 @@ export const useSyncStore = defineStore('csv-sync', () => {
     }
   }
 
+  async function downloadDemoSampleCsv(): Promise<boolean> {
+    errorMessage.value = null;
+    try {
+      await getAppServices().fileTransfer.saveAndShareCsv(
+        DEMO_SAMPLE_CSV_FILENAME,
+        buildDemoSampleCsv(),
+      );
+      showToast(TOAST_MESSAGES.demoSampleCsvDownloaded, 'success', TOAST_DURATION_SHORT_MS);
+      return true;
+    } catch (error) {
+      if (isAppError(error) && error.code === 'FILE_TRANSFER_CANCELLED') {
+        return false;
+      }
+      const message = getUserErrorMessage(error);
+      errorMessage.value = message;
+      showToast(message, 'error');
+      return false;
+    }
+  }
+
   return {
     exportableCount,
     recentLogs,
@@ -341,8 +538,12 @@ export const useSyncStore = defineStore('csv-sync', () => {
     errorMessage,
     canApplyDryRun,
     pendingThumbnailsCount,
+    pendingParentThumbnailsCount,
+    pendingVariantThumbnailsCount,
     syncingThumbnails,
+    retryingThumbnailId,
     thumbnailProgress,
+    thumbnailFailures,
     lastThumbnailSummary,
     loadSyncOverview,
     pickAndAnalyzeCsv,
@@ -352,7 +553,10 @@ export const useSyncStore = defineStore('csv-sync', () => {
     clearSelectedImport,
     applyDryRunPlan,
     exportWebCatalogCsv,
+    downloadDemoSampleCsv,
     syncPendingThumbnails,
+    retrySingleThumbnail,
+    copyThumbnailFailuresReport,
     cancelThumbnailSync,
   };
 });

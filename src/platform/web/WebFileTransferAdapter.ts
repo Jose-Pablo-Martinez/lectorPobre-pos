@@ -6,16 +6,18 @@
  * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-01, RNF-03, RNF-10
  */
 import { AppError } from '@/core/domain';
-import type { IFileTransferAdapter, PickedBinaryFile, PickedTextFile } from '@/core/ports';
-import { buildSanityThumbnailDownloadUrl } from '@/core/services/imageUrl';
+import type {
+  IFileTransferAdapter,
+  PickedBinaryFile,
+  PickedTextFile,
+  ThumbnailCacheResult,
+} from '@/core/ports';
 import {
-  fetchBinaryBytes,
+  executeThumbnailCachePipeline,
   pickBrowserFile,
   resizeImageBytes,
-  resizeImageBytesToJpeg,
 } from '@/platform/browserMediaHelpers';
 import {
-  MAX_THUMBNAIL_DIMENSION_PX,
   isShareCancelledError,
   resolveImageMaxDimensionPx,
   sanitizePathSegment,
@@ -51,16 +53,16 @@ function triggerBlobDownload(fileName: string, blob: Blob): void {
 export class WebFileTransferAdapter implements IFileTransferAdapter {
   private readonly thumbnailCache = new Map<string, string>();
   private readonly thumbnailStore: WebThumbnailStore;
-  private readonly fetchBytes: (url: string) => Promise<Uint8Array | null>;
-  private readonly resizeThumbnail: (
+  private readonly customFetchBytes?: (url: string) => Promise<Uint8Array | null>;
+  private readonly customResizeThumbnail?: (
     bytes: Uint8Array,
     maxDimensionPx: number,
   ) => Promise<Uint8Array>;
 
   constructor(deps: WebFileTransferAdapterDeps = {}) {
     this.thumbnailStore = new WebThumbnailStore(deps.blobStore);
-    this.fetchBytes = deps.fetchBytes ?? fetchBinaryBytes;
-    this.resizeThumbnail = deps.resizeImageBytes ?? resizeImageBytesToJpeg;
+    this.customFetchBytes = deps.fetchBytes;
+    this.customResizeThumbnail = deps.resizeImageBytes;
   }
 
   public async pickCsvFile(): Promise<PickedTextFile | null> {
@@ -126,22 +128,40 @@ export class WebFileTransferAdapter implements IFileTransferAdapter {
   }
 
   public async cacheThumbnail(cacheKey: string, remoteUrl: string): Promise<string | null> {
-    const downloadUrl = buildSanityThumbnailDownloadUrl(remoteUrl);
-    if (!downloadUrl) {
-      return null;
+    const result = await this.cacheThumbnailDetailed(cacheKey, remoteUrl);
+    return result.ok ? result.localPath : null;
+  }
+
+  public cacheThumbnailDetailed(
+    cacheKey: string,
+    remoteUrl: string,
+  ): Promise<ThumbnailCacheResult> {
+    return executeThumbnailCachePipeline({
+      cacheKey,
+      remoteUrl,
+      customFetchBytes: this.customFetchBytes,
+      customResizeBytes: this.customResizeThumbnail,
+      checkExisting: async (safeKey) => {
+        const uri = this.thumbnailStore.toUri(safeKey);
+        if (await this.thumbnailStore.has(uri)) {
+          await this.thumbnailStore.resolveObjectUrl(uri);
+          return uri;
+        }
+        return null;
+      },
+      persistBytes: (safeKey, bytes) => this.thumbnailStore.save(safeKey, bytes),
+    });
+  }
+
+  public async localFileExists(localPath: string): Promise<boolean> {
+    const cleanPath = localPath.trim();
+    if (cleanPath.length === 0) {
+      return false;
     }
-    const safeKey = sanitizePathSegment(cacheKey, 'thumb');
-    const uri = this.thumbnailStore.toUri(safeKey);
-    if (await this.thumbnailStore.has(uri)) {
-      await this.thumbnailStore.resolveObjectUrl(uri);
-      return uri;
+    if (isWebThumbnailUri(cleanPath)) {
+      return this.thumbnailStore.has(cleanPath);
     }
-    const downloaded = await this.fetchBytes(downloadUrl);
-    if (!downloaded) {
-      return null;
-    }
-    const resized = await this.resizeThumbnail(downloaded, MAX_THUMBNAIL_DIMENSION_PX);
-    return this.thumbnailStore.save(safeKey, resized);
+    return true;
   }
 
   public async deleteLocalFile(localPath: string): Promise<void> {

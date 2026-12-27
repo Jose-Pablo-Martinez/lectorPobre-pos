@@ -368,7 +368,15 @@ export async function executeCsvSetImportInTx(
 
   for (const groupRows of createGroups.values()) {
     const parent = await ensureParentProductFromGroup(tx, groupRows, categoryCache, nowIso);
-    if (groupRows[0]?.remoteImageUrl) {
+    const groupRemoteImage = groupRows[0]?.remoteImageUrl ?? null;
+    if (groupRemoteImage) {
+      // Si el padre ya existía sin URL remota, se completa al agregar nuevas variantes que la incluyen.
+      await tx.execute(
+        `UPDATE products
+         SET remote_image_url = ?, updated_at = ?
+         WHERE id = ? AND (remote_image_url IS NULL OR trim(remote_image_url) = '')`,
+        [groupRemoteImage, nowIso, parent.productId],
+      );
       changedImageParentIds.add(parent.productId);
     }
     for (const [idx, row] of groupRows.entries()) {

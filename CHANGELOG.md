@@ -8,6 +8,35 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ## [Unreleased]
 
+### Agregado
+
+- **Demo Web de portafolio en GitHub Pages (`RC-07`, `SEC-07`, `ST-10`):**
+  - Semilla curada `portfolio` (`demoThumbnails.ts`, `demoSessionSeed.ts`, `demoSampleCsv.ts`) con 8 miniaturas SVG offline, catálogo híbrido (`web_sync` / `pos_only`), sesión archivada **`Bazar Tsunami Mérida · Demo`** con corte exacto (`$675.00`), sesión activa **`FILEY · Stand Demo`** con borrador **`Mesa 2 · Demo`** y registro inicial `catalogo_sanity_demo.csv` en `sync_logs`.
+  - Auto-siembra `portfolio` en modo forzado (`VITE_FORCE_DEMO_MODE=true`), reinicio seguro **`Reiniciar datos demo`** protegido por guardia `dbMode === 'demo'` (`SEC-07`) y botón **`Descargar CSV de prueba`** (`catalogo_prueba_demo.csv`) en Archivos.
+  - Selección opcional de historial hash (`VITE_ROUTER_MODE=hash` vía `createAppRouterHistory()` en `src/router/index.ts`), workflow automatizado **`.github/workflows/deploy-demo.yml`** (`--base=/lectorPobre-pos/`, `.nojekyll`, `404.html`), suite E2E aislada **`ST-10`** (`playwright.demo.config.ts`) en `360×800` y `1024×768`, y guía de recorrido de 2 minutos en `README.md`.
+
+---
+
+## [1.2.1] - 2026-12-26
+
+### Agregado
+
+- **Diagnóstico individual y reintento inteligente de miniaturas (`RF-03`, `RNF-03`):**
+  - Resultado tipado `ThumbnailCacheResult` y `ThumbnailFailureReason` en `IFileTransferAdapter` (`offline`, `timeout`, `http_error`, `invalid_url`, `invalid_content`, `storage_error`) junto con `localFileExists()` para detectar rutas huérfanas en Android e IndexedDB.
+  - Nuevo componente paginado `ThumbnailFailureList.vue` (`5` por página) con insignia `Principal`/`Variante`, etiqueta `Error de red` vs. `Revisar CSV / imagen`, botón individual `Reintentar` únicamente en errores temporales y acción `Copiar detalle`.
+  - Desglose de pendientes (*principales / variantes*) en `ThumbnailCacheCard.vue` y validación temprana de URLs `https://` en el Dry-Run CSV `set` (`csvSetImportPlanner.ts`).
+
+### Cambiado
+
+- **Pipeline compartido y robusto de descarga (`browserMediaHelpers.ts`):** timeout ampliado a `12 s`, `1` reintento automático tras `500 ms` en fallos temporales con red activa, fallback a URL original ante HTTP `400`/`415` de Sanity CDN, validación estricta de MIME/tamaño/decodificación de imagen y reutilización de `executeThumbnailCachePipeline()` en Capacitor y Web (`0 %` de duplicación).
+- **Mensajes precisos en toasts (`toastMessages.ts`):** el texto `(sin red)` / `Sin conexión` aparece únicamente cuando todos los fallos corresponden a falta de conectividad real.
+- **Versionado Android y paquete (`package.json`, `android/app/build.gradle`):** sincronizados `version` / `versionName` en **`1.2.1`** y elevado `versionCode` a **`4`**.
+
+### Corregido
+
+- **Detección y visualización de miniaturas propias de variantes (`stockRules.ts`, `VariantQuickPickerModal.vue`, `InventoryProductCard.vue`, `ProductSelectorCard.vue`):** `resolveVariantThumbnailSources()` impide que la foto local del padre oculte la URL remota propia de una variante; las tarjetas multi-variante muestran miniatura por renglón y `CollapsibleVariantItem.vue` / `ProductMetadataFields.vue` pasan `:fallback-src`.
+- **Completado de `products.remote_image_url` y preservación en celdas vacías (`syncSetExecutor.ts`, `csvSetImportPlanner.ts`):** evita borrar por accidente la imagen remota padre ante celdas vacías en updates y completa la URL padre si se añaden variantes a un producto existente sin foto.
+
 ---
 
 ## [1.2.0] - 2026-12-26
@@ -114,7 +143,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
-[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v0.1.0-alpha.1...v1.0.0

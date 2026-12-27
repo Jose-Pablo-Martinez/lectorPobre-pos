@@ -286,7 +286,126 @@ describe('CsvSyncView.vue — Dry-Run, filtros, paginación y defensa XSS [SEC-0
     const card = tabletWrapper.findComponent({ name: 'ThumbnailCacheCard' });
     expect(card.exists()).toBe(true);
     expect(card.text()).toContain('2 miniaturas pendientes de descarga');
+    card.vm.$emit('sync', false);
+    await flushPromises();
+    card.vm.$emit('copy-failures');
+    card.vm.$emit('retry-item', {
+      scope: 'parent',
+      entityId: 'missing-id',
+      displayName: 'Pin Dos',
+      sku: null,
+      remoteUrl: 'https://cdn.sanity.io/images/d/p/pin-ui-2.png',
+      reason: 'timeout',
+      retryable: true,
+      detail: 'Timeout',
+    });
+    await flushPromises();
     await tabletWrapper.setProps({});
     tabletWrapper.unmount();
+  });
+
+  it('muestra lista paginada de fallos con botón Reintentar solo en errores de red y Copiar detalle', async () => {
+    setViewport(360, 800);
+    const cat = await ctx.services.repos.products.createCategory({
+      name: 'Stickers',
+      slug: 'stickers',
+    });
+    const prod = await ctx.services.repos.products.createProduct({
+      name: 'Sticker Fallos',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-fail-ui',
+      remoteImageUrl: 'https://cdn.sanity.io/images/d/p/parent-404.png',
+      variants: Array.from({ length: 5 }, (_, idx) => ({
+        label: `Var ${idx + 1}`,
+        isDefault: idx === 0,
+        sanityVariantKey: `vk-${idx}`,
+        sku: `FAIL-${idx}`,
+        stock: 1,
+        priceCents: 2500,
+        remoteImageUrl: `https://cdn.sanity.io/images/d/p/var-${idx}.png`,
+      })),
+    });
+
+    ctx.services.fileTransfer.cacheThumbnailDetailed = vi.fn(async (cacheKey: string) => {
+      if (cacheKey.includes(prod.id)) {
+        return {
+          ok: false as const,
+          reason: 'http_error' as const,
+          retryable: false,
+          httpStatus: 404,
+          detail: 'La imagen no existe en el servidor (HTTP 404). Revisar la URL en el CSV.',
+        };
+      }
+      return {
+        ok: false as const,
+        reason: 'timeout' as const,
+        retryable: true,
+        detail: 'La descarga tardó demasiado.',
+      };
+    });
+    vi.spyOn(ctx.services.feedback, 'copyText').mockResolvedValue(true);
+
+    const wrapper = mount(CsvSyncView);
+    await flushPromises();
+    expect(wrapper.text()).toContain('1 principales · 5 variantes');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descargar miniaturas'))
+      ?.trigger('click');
+    await flushPromises();
+
+    expect(wrapper.text()).toContain('Reintentar fallos de red (5)');
+    expect(wrapper.text()).toContain('Detalle de fallos (6)');
+    expect(wrapper.text()).toContain('Revisar CSV / imagen');
+    expect(wrapper.text()).toContain('Error de red');
+    expect(wrapper.text()).toContain('Página 1 de 2');
+
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Copiar detalle'))
+      ?.trigger('click');
+    await flushPromises();
+
+    // Avanza a página 2 y reintenta un fallo individual de red
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Siguiente'))
+      ?.trigger('click');
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Reintentar')
+      ?.trigger('click');
+    await flushPromises();
+    wrapper.unmount();
+  });
+
+  it('muestra y acciona Descargar CSV de prueba únicamente cuando la base activa es demo', async () => {
+    setViewport(1024, 768);
+    const prodWrapper = mount(CsvSyncView);
+    await flushPromises();
+    expect(prodWrapper.text()).not.toContain('Descargar CSV de prueba');
+
+    const { setAppServices } = await import('@/platform/appServices');
+    const shareSpy = vi.spyOn(ctx.services.fileTransfer, 'saveAndShareCsv').mockResolvedValue();
+    setAppServices({ ...ctx.services, dbMode: 'demo' });
+    await flushPromises();
+
+    expect(prodWrapper.text()).toContain(
+      'Archivo de muestra con 2 actualizaciones y 1 producto nuevo para probar la vista previa.',
+    );
+    const demoCsvBtn = prodWrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Descargar CSV de prueba'));
+    expect(demoCsvBtn?.exists()).toBe(true);
+    await demoCsvBtn?.trigger('click');
+    await flushPromises();
+    expect(shareSpy).toHaveBeenCalledWith(
+      'catalogo_prueba_demo.csv',
+      expect.stringContaining('demo-san-01'),
+    );
+    prodWrapper.unmount();
   });
 });

@@ -270,4 +270,53 @@ describe('SettingsView.vue — acordeones, tema, comisiones, QR, backup y guarda
 
     wrapper.unmount();
   });
+
+  it('muestra Reiniciar datos demo únicamente en Modo Demo y exige confirmación antes de reiniciar', async () => {
+    const settingsStore = (await import('@/modules/settings/store/settingsStore')).useSettingsStore();
+    const resetSpy = vi.spyOn(settingsStore, 'resetDemoData').mockResolvedValue(true);
+    const router = createSettingsTestRouter();
+    await router.push('/settings');
+    await router.isReady();
+
+    const wrapper = mount({ template: '<router-view />' }, { global: { plugins: [router] } });
+    await flushPromises();
+    const demoSectionBtn = wrapper.get(
+      'section[aria-label="Modo Demo y diagnóstico local"] button[aria-expanded]',
+    );
+    await demoSectionBtn.trigger('click');
+    await flushPromises();
+
+    // En modo prod no debe mostrarse el botón de reinicio
+    expect(wrapper.text()).not.toContain('Reiniciar datos demo');
+
+    // Cambiar a demo: aparece botón y modal de confirmación
+    settingsStore.dbMode = 'demo';
+    await flushPromises();
+    const resetBtn = wrapper
+      .findAll('button')
+      .find((btn) => btn.text().includes('Reiniciar datos demo'));
+    expect(resetBtn?.exists()).toBe(true);
+    expect(resetBtn?.classes()).toContain('text-status-danger');
+
+    await resetBtn?.trigger('click');
+    await flushPromises();
+    const demoSection = wrapper.find('section[aria-label="Modo Demo y diagnóstico local"]');
+    const confirmModal = demoSection.findComponent({ name: 'ConfirmModal' });
+    expect(confirmModal.props('open')).toBe(true);
+    expect(confirmModal.props('title')).toBe('¿Reiniciar datos demo?');
+
+    confirmModal.vm.$emit('cancel');
+    await flushPromises();
+    expect(resetSpy).not.toHaveBeenCalled();
+
+    await resetBtn?.trigger('click');
+    await flushPromises();
+    const confirmActionBtn = confirmModal
+      .findAll('button')
+      .find((btn) => btn.text().trim() === 'Reiniciar');
+    await confirmActionBtn?.trigger('click');
+    await flushPromises();
+    expect(resetSpy).toHaveBeenCalledOnce();
+    wrapper.unmount();
+  });
 });

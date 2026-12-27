@@ -11,6 +11,7 @@ import type { ProductVariant, ProductWithVariants, StockStatus } from '@/core/do
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   evaluateVariantStockStatus,
+  resolveVariantThumbnailSources,
 } from '@/core/services/stockRules';
 import CachedThumbnail from '@/shared/components/CachedThumbnail.vue';
 import StockBadge from '@/shared/components/StockBadge.vue';
@@ -76,6 +77,17 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
     return 'Única presentación';
   }
   return variant.label;
+}
+
+function getVariantThumbnailProps(variant: ProductVariant): {
+  readonly src: string | null;
+  readonly fallbackSrc: string | null;
+} {
+  const { localPath, fallbackSrc } = resolveVariantThumbnailSources(product, variant);
+  return {
+    src: localPath ?? fallbackSrc,
+    fallbackSrc: localPath ? fallbackSrc : null,
+  };
 }
 </script>
 
@@ -146,24 +158,34 @@ function getVariantDisplayLabel(variant: ProductVariant): string {
         class="flex flex-col gap-2 rounded-xl border border-border-subtle/40 bg-surface-input/60 p-2.5 sm:flex-row sm:items-center sm:justify-between"
         :class="variant.isActive ? '' : 'opacity-70'"
       >
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="truncate text-sm font-semibold text-ink">
-              {{ getVariantDisplayLabel(variant) }}
-            </span>
-            <span v-if="!variant.isActive" class="text-[11px] font-semibold text-ink-muted">
-              (Inactiva)
-            </span>
-            <span v-if="variant.sku" class="text-xs font-medium tabular-nums text-ink-muted">
-              {{ variant.sku }}
-            </span>
-          </div>
+        <div class="flex min-w-0 flex-1 items-start gap-2.5">
+          <CachedThumbnail
+            v-if="isMultiVariant"
+            :src="getVariantThumbnailProps(variant).src"
+            :fallback-src="getVariantThumbnailProps(variant).fallbackSrc"
+            :alt="`${product.name} · ${variant.label}`"
+            size="sm"
+          />
 
-          <div class="mt-1.5 flex flex-wrap items-center gap-2">
-            <span class="text-sm font-bold tabular-nums text-ink">
-              {{ formatMoney(variant.priceCents) }} MXN
-            </span>
-            <StockBadge :status="getVariantStatus(variant)" :quantity="variant.stock" />
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="truncate text-sm font-semibold text-ink">
+                {{ getVariantDisplayLabel(variant) }}
+              </span>
+              <span v-if="!variant.isActive" class="text-[11px] font-semibold text-ink-muted">
+                (Inactiva)
+              </span>
+              <span v-if="variant.sku" class="text-xs font-medium tabular-nums text-ink-muted">
+                {{ variant.sku }}
+              </span>
+            </div>
+
+            <div class="mt-1.5 flex flex-wrap items-center gap-2">
+              <span class="text-sm font-bold tabular-nums text-ink">
+                {{ formatMoney(variant.priceCents) }} MXN
+              </span>
+              <StockBadge :status="getVariantStatus(variant)" :quantity="variant.stock" />
+            </div>
           </div>
         </div>
 

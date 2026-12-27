@@ -531,6 +531,10 @@ describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB
       `parent:${prod.id}`,
       `variant:${varGold.id}`,
     ]);
+    expect(pending[0]?.displayName).toBe('Pin Héroe');
+    expect(pending[0]?.sku).toBeNull();
+    expect(pending[1]?.displayName).toBe('Pin Héroe · Dorado');
+    expect(pending[1]?.sku).toBe('PIN-H2');
     expect(await ctx.sync.countPendingThumbnails()).toBe(2);
 
     // Guardar y luego limpiar ruta huérfana
@@ -539,7 +543,41 @@ describe('Sincronización CSV P6.5-C (set / delta) y Notas ENT- [IT-DB-09, IT-DB
       entityId: prod.id,
       localPath: 'thumbnails/parent_old_1111.jpg',
     });
+    await ctx.sync.updateEntityLocalImagePath({
+      scope: 'variant',
+      entityId: varGold.id,
+      localPath: 'thumbnails/var_gold_cached.jpg',
+    });
+    expect(await ctx.sync.countPendingThumbnails()).toBe(0);
+    const cachedEntries = await ctx.sync.listCachedThumbnailEntries();
+    expect(cachedEntries).toEqual([
+      { scope: 'parent', entityId: prod.id, localPath: 'thumbnails/parent_old_1111.jpg' },
+      { scope: 'variant', entityId: varGold.id, localPath: 'thumbnails/var_gold_cached.jpg' },
+    ]);
+    await ctx.sync.clearOrphanThumbnailPath({ scope: 'variant', entityId: varGold.id });
     expect(await ctx.sync.countPendingThumbnails()).toBe(1);
+
+    // Agregar nueva variante a padre existente sin imagen remota debe completar products.remote_image_url
+    const orphanParent = await ctx.products.createProduct({
+      name: 'Pin Sin Foto',
+      categoryId: cat.id,
+      productScope: 'web_sync',
+      sanityId: 'san-orphan-parent',
+      sku: 'PIN-ORP-1',
+      stock: 2,
+      priceCents: 4000,
+    });
+    const backfillCsv = [
+      'sanity_id,variant_key,sku,nombre,variante,stock,precio,imagen_url',
+      'san-orphan-parent,vk-new,PIN-ORP-2,Pin Sin Foto,Extra,1,45.00,https://cdn.sanity.io/images/d/p/backfill.png',
+    ].join('\n');
+    const backfillPlan = buildCsvSetImportPlan(
+      parseIncomingCsv(backfillCsv, Buffer.byteLength(backfillCsv, 'utf8')),
+      await ctx.sync.listExistingCatalogForCsv(),
+    );
+    await ctx.sync.applyCsvSetPlan(backfillPlan, { fileName: 'backfill.csv' });
+    const afterBackfill = await ctx.products.getProductById(orphanParent.id);
+    expect(afterBackfill?.remoteImageUrl).toBe('https://cdn.sanity.io/images/d/p/backfill.png');
 
     // Actualizar URL del padre debe notificar la ruta cacheada obsoleta post-commit
     const obsoleteSpy: string[] = [];

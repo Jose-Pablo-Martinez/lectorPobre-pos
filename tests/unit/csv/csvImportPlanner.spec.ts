@@ -349,4 +349,28 @@ describe('csvImportPlanner — vista previa Dry-Run en modos set y delta [UT-CSV
     expect(conflictPlan.previewRows[5]?.message).toContain('(subcategorías)');
     expect(conflictPlan.previewRows[7]?.message).toContain('(imagen_url)');
   });
+
+  it('rechaza URLs no-HTTPS o malformadas en Dry-Run y preserva imagen padre existente ante celda vacía', () => {
+    const invalidUrlsCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,stock,precio,imagen_url,imagen_variante_url',
+        'san-u1,vk-1,U-1,Prod Http,2,50.00,http://cdn.sanity.io/bad.jpg,',
+        'san-u2,vk-2,U-2,Prod Var Mal,2,50.00,https://cdn.sanity.io/ok.jpg,no-es-url',
+      ].join('\n'),
+    );
+    const invalidPlan = buildCsvSetImportPlan(invalidUrlsCsv, []);
+    expect(invalidPlan.errorCount).toBe(2);
+    expect(invalidPlan.previewRows[0]?.message).toContain('imagen_url');
+    expect(invalidPlan.previewRows[1]?.message).toContain('imagen_variante_url');
+
+    const keepParentCsv = parseIncomingCsv(
+      [
+        'sanity_id,variant_key,sku,nombre,stock,precio,imagen_url',
+        'san-stk-01,vk-stk-1,LP-STK-GAT,Sticker Gato Cósmico,20,25.00,',
+      ].join('\n'),
+    );
+    const keepPlan = buildCsvSetImportPlan(keepParentCsv, [makeExistingCatalogRef()]);
+    expect(keepPlan.unchangedCount).toBe(1);
+    expect(keepPlan.setRows[0]?.remoteImageUrl).toBe('https://cdn.sanity.io/gato.jpg');
+  });
 });

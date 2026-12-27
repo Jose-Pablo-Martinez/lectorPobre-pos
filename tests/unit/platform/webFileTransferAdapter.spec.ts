@@ -89,4 +89,20 @@ describe('WebFileTransferAdapter y WebThumbnailStore — caché IndexedDB sin BL
     expect(revokeSpy).toHaveBeenCalledWith('blob:store-2');
     expect(store.getCachedObjectUrl(uri)).toBeNull();
   });
+
+  it('verifica existencia real de lp-thumb: mediante localFileExists', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:exists-1');
+    const blobStore = new InMemoryDatabaseBlobStore();
+    const adapter = new WebFileTransferAdapter({
+      blobStore,
+      fetchBytes: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+      resizeImageBytes: (bytes) => Promise.resolve(bytes),
+    });
+
+    const uri = await adapter.cacheThumbnail('exists_k', 'https://cdn.sanity.io/a.jpg');
+    expect(await adapter.localFileExists('   ')).toBe(false);
+    expect(await adapter.localFileExists('data:image/png;base64,AAAA')).toBe(true);
+    expect(await adapter.localFileExists(uri!)).toBe(true);
+    expect(await adapter.localFileExists('lp-thumb:missing')).toBe(false);
+  });
 });

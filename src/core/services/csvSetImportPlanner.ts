@@ -203,6 +203,19 @@ interface EvaluateRowContext {
   readonly adoptCsvStock: boolean;
 }
 
+function validateOptionalImageUrl(
+  rawUrl: string | undefined,
+  columnName: 'imagen_url' | 'imagen_variante_url',
+): string | null {
+  const trimmed = rawUrl?.trim() ?? '';
+  if (trimmed.length === 0) {
+    return null;
+  }
+  return normalizeRemoteImageUrl(trimmed)
+    ? null
+    : `URL de imagen inválida en ${columnName} (se requiere https:// válido).`;
+}
+
 function resolveRowImageUrls(
   rawRow: Readonly<Record<string, string>>,
   sanityId: string | null,
@@ -216,7 +229,9 @@ function resolveRowImageUrls(
   let parentRemoteUrl: string | null;
   if (ctx.flags.hasParentImage) {
     const csvImg = sanityId ? (ctx.csvParentImages.get(sanityId) ?? null) : null;
-    parentRemoteUrl = normalizeRemoteImageUrl(rawRow.imagen_url) ?? csvImg;
+    // Una celda vacía en una fila existente conserva la imagen padre previa para no borrarla por accidente.
+    parentRemoteUrl =
+      normalizeRemoteImageUrl(rawRow.imagen_url) ?? csvImg ?? existing?.remoteImageUrl ?? null;
   } else {
     parentRemoteUrl =
       existing?.remoteImageUrl ??
@@ -258,6 +273,20 @@ function evaluateSetRow(
   const stock = parseStockCell(rawRow.stock);
   if (stock === null) {
     return failSetPreview(rowNumber, rowRefs, 'Stock inválido: debe ser entero entre 0 y 99999.');
+  }
+
+  const parentUrlError = ctx.flags.hasParentImage
+    ? validateOptionalImageUrl(rawRow.imagen_url, 'imagen_url')
+    : null;
+  if (parentUrlError) {
+    return failSetPreview(rowNumber, rowRefs, parentUrlError);
+  }
+
+  const variantUrlError = ctx.flags.hasVariantImage
+    ? validateOptionalImageUrl(rawRow.imagen_variante_url, 'imagen_variante_url')
+    : null;
+  if (variantUrlError) {
+    return failSetPreview(rowNumber, rowRefs, variantUrlError);
   }
 
   const existing = matchExistingVariant(sanityId, variantKey, sku, ctx.maps);

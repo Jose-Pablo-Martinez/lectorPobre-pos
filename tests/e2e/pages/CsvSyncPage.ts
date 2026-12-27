@@ -52,7 +52,13 @@ export class CsvSyncPage {
     return this.page.locator('section[aria-label="Miniaturas offline"]');
   }
 
+  thumbnailActionButton() {
+    return this.thumbnailSection().getByRole('button', {
+      name: /^(Descargar miniaturas|Reintentar fallos de red \(\d+\))$/,
+    });
+  }
+
   async clickDownloadThumbnails(): Promise<void> {
-    await this.thumbnailSection().getByRole('button', { name: 'Descargar miniaturas' }).click();
+    await this.thumbnailActionButton().click();
   }
 }

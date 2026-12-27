@@ -4,7 +4,13 @@
  * `/inventory`, `/promotions`, `/partners`, `/sessions`, `/csv-sync`, `/settings`).
  * @satisfies RC-01, RNF-01, RF-32
  */
-import { type RouteRecordRaw, createRouter, createWebHistory } from 'vue-router';
+import {
+  type RouteRecordRaw,
+  type RouterHistory,
+  createRouter,
+  createWebHashHistory,
+  createWebHistory,
+} from 'vue-router';
 import { NAV_DESTINATIONS } from '@/shared/utils/navDestinations';
 
 function resolveRouteComponent(path: string) {
@@ -42,8 +48,25 @@ export const routes: RouteRecordRaw[] = [
   { path: '/pos/promotions', redirect: '/promotions' },
 ];
 
+/**
+ * Crea el historial de navegación respetando `VITE_ROUTER_MODE=hash` únicamente en compilaciones
+ * estáticas sin rewrites SPA (como GitHub Pages) y conservando `history` por defecto.
+ * @param routerMode - Modo de enrutador (`hash` u otro valor para history API).
+ * @param baseUrl - Ruta base pública de Vite (`import.meta.env.BASE_URL`).
+ * @returns Instancia de historial lista para `createRouter`.
+ */
+export function createAppRouterHistory(
+  routerMode: string | undefined = import.meta.env.VITE_ROUTER_MODE,
+  baseUrl: string = import.meta.env.BASE_URL,
+): RouterHistory {
+  if (routerMode?.trim().toLowerCase() === 'hash') {
+    return createWebHashHistory(baseUrl);
+  }
+  return createWebHistory(baseUrl);
+}
+
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createAppRouterHistory(),
   routes,
 });
 

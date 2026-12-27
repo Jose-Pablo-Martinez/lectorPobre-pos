@@ -7,19 +7,56 @@
  * manual y monitoreo de miniaturas offline (`RNF-03`).
  * @satisfies RF-03, RF-04, RNF-03, RNF-05, RNF-08, RC-01, RC-02
  */
-import { onMounted, ref } from 'vue';
-import { hasAppServices } from '@/platform/appServices';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { getAppServices, hasAppServices, subscribeAppServices } from '@/platform/appServices';
 import { useViewportLayout } from '@/shared/composables/useViewportLayout';
 import CsvExportPanel from '../components/CsvExportPanel.vue';
 import CsvImportDryRunPanel from '../components/CsvImportDryRunPanel.vue';
 import ThumbnailCacheCard from '../components/ThumbnailCacheCard.vue';
 import { useSyncStore } from '../store/syncStore';
+import type { ThumbnailDownloadFailure } from '../utils/thumbnailCacheRunner';
 
 type CsvTab = 'import' | 'export';
 
 const syncStore = useSyncStore();
 const { usesSplitView } = useViewportLayout();
 const activeTab = ref<CsvTab>('import');
+const isDemoMode = ref(hasAppServices() && getAppServices().dbMode === 'demo');
+
+const unsubscribeServices = subscribeAppServices((next) => {
+  isDemoMode.value = next?.dbMode === 'demo';
+});
+
+onBeforeUnmount(() => {
+  unsubscribeServices();
+});
+
+function handleDownloadDemoCsv(): void {
+  void syncStore.downloadDemoSampleCsv();
+}
+
+const thumbnailCardProps = computed(() => ({
+  pendingCount: syncStore.pendingThumbnailsCount,
+  pendingParentsCount: syncStore.pendingParentThumbnailsCount,
+  pendingVariantsCount: syncStore.pendingVariantThumbnailsCount,
+  syncing: syncStore.syncingThumbnails,
+  retryingId: syncStore.retryingThumbnailId,
+  progress: syncStore.thumbnailProgress,
+  failures: syncStore.thumbnailFailures,
+  lastSummary: syncStore.lastThumbnailSummary,
+}));
+
+function handleSyncThumbnails(onlyRetryable?: boolean): void {
+  void syncStore.syncPendingThumbnails({ onlyRetryable });
+}
+
+function handleRetryThumbnail(failure: ThumbnailDownloadFailure): void {
+  void syncStore.retrySingleThumbnail(failure);
+}
+
+function handleCopyThumbnailFailures(): void {
+  void syncStore.copyThumbnailFailuresReport();
+}
 
 onMounted(async () => {
   if (!hasAppServices()) {
@@ -90,7 +127,9 @@ onMounted(async () => {
           :applying="syncStore.applying"
           :can-apply="syncStore.canApplyDryRun"
           :error-message="syncStore.errorMessage"
+          :is-demo-mode="isDemoMode"
           @pick-file="syncStore.pickAndAnalyzeCsv"
+          @download-demo-csv="handleDownloadDemoCsv"
           @change-mode="syncStore.setImportMode"
           @update:adopt-csv-stock="syncStore.setAdoptCsvStock"
           @update:create-entry-note="syncStore.createEntryNote = $event"
@@ -101,11 +140,10 @@ onMounted(async () => {
 
         <ThumbnailCacheCard
           v-if="!usesSplitView"
-          :pending-count="syncStore.pendingThumbnailsCount"
-          :syncing="syncStore.syncingThumbnails"
-          :progress="syncStore.thumbnailProgress"
-          :last-summary="syncStore.lastThumbnailSummary"
-          @sync="syncStore.syncPendingThumbnails()"
+          v-bind="thumbnailCardProps"
+          @sync="handleSyncThumbnails"
+          @retry-item="handleRetryThumbnail"
+          @copy-failures="handleCopyThumbnailFailures"
         />
       </div>
 
@@ -122,11 +160,10 @@ onMounted(async () => {
 
         <ThumbnailCacheCard
           v-if="usesSplitView"
-          :pending-count="syncStore.pendingThumbnailsCount"
-          :syncing="syncStore.syncingThumbnails"
-          :progress="syncStore.thumbnailProgress"
-          :last-summary="syncStore.lastThumbnailSummary"
-          @sync="syncStore.syncPendingThumbnails()"
+          v-bind="thumbnailCardProps"
+          @sync="handleSyncThumbnails"
+          @retry-item="handleRetryThumbnail"
+          @copy-failures="handleCopyThumbnailFailures"
         />
       </div>
     </div>
