@@ -11,7 +11,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 ### Agregado
 
 - **Demo Web de portafolio en GitHub Pages (`RC-07`, `SEC-07`, `ST-10`):**
-  - Semilla curada `portfolio` (`demoThumbnails.ts`, `demoSessionSeed.ts`, `demoSampleCsv.ts`) con 8 miniaturas SVG offline, catálogo híbrido (`web_sync` / `pos_only`), sesión archivada **`Bazar Tsunami Mérida · Demo`** con corte exacto (`$675.00`), sesión activa **`FILEY · Stand Demo`** con borrador **`Mesa 2 · Demo`** y registro inicial `catalogo_sanity_demo.csv` en `sync_logs`.
+  - Semilla curada `portfolio` (`demoThumbnails.ts`, `demoSessionSeed.ts`, `demoSampleCsv.ts`) con 8 fotografías reales locales CC0/PDM (`public/demo-images/*.jpg`), catálogo híbrido (`web_sync` / `pos_only`), sesión archivada **`Bazar Tsunami Mérida · Demo`** con corte exacto (`$675.00`), sesión activa **`FILEY · Stand Demo`** con borrador **`Mesa 2 · Demo`** y registro inicial `catalogo_sanity_demo.csv` en `sync_logs`.
+  - Banner de **Modo Demo** simplificado a `MODO DEMO` (`DemoBanner.vue`).
   - Auto-siembra `portfolio` en modo forzado (`VITE_FORCE_DEMO_MODE=true`), reinicio seguro **`Reiniciar datos demo`** protegido por guardia `dbMode === 'demo'` (`SEC-07`) y botón **`Descargar CSV de prueba`** (`catalogo_prueba_demo.csv`) en Archivos.
   - Selección opcional de historial hash (`VITE_ROUTER_MODE=hash` vía `createAppRouterHistory()` en `src/router/index.ts`), workflow automatizado **`.github/workflows/deploy-demo.yml`** (`--base=/lectorPobre-pos/`, `.nojekyll`, `404.html`), suite E2E aislada **`ST-10`** (`playwright.demo.config.ts`) en `360×800` y `1024×768`, y guía de recorrido de 2 minutos en `README.md`.
 

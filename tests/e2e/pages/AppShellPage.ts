@@ -81,7 +81,7 @@ export class AppShellPage {
   }
 
   demoBanner(): Locator {
-    return this.page.locator('output').filter({ hasText: 'MODO DEMO — Datos ficticios' });
+    return this.page.locator('output').filter({ hasText: /^MODO DEMO$/ });
   }
 
   async expectDemoBannerVisible(): Promise<void> {

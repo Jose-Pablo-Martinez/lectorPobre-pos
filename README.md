@@ -35,10 +35,10 @@ Try **`lectorpobre-pos`** directly in your browser (no installation required):
 
 - **URL:** [https://jose-pablo-martinez.github.io/lectorPobre-pos/](https://jose-pablo-martinez.github.io/lectorPobre-pos/)
 
-> **100% Local & Fictitious Data:** Every product, SVG thumbnail, sale, partner record, and cash cut in the Web Demo is synthetic and stored locally in your browser via `sql.js` (SQLite WASM) + IndexedDB. There is no remote backend, no authentication, and no personal or studio production data.
+> **100% Local & Fictitious Data:** Every product, sample photo (`public/demo-images/`), sale, partner record, and cash cut in the Web Demo is synthetic and stored locally in your browser via `sql.js` (SQLite WASM) + IndexedDB. There is no remote backend, no authentication, and no personal or studio production data.
 
 #### 2-Minute Guided Walkthrough
-1. **Point of Sale (`/#/pos`):** Browse the pre-seeded catalog with offline SVG thumbnails, open the ready-to-checkout draft ticket **`Mesa 2 · Demo`**, try quick discounts, split payment, or offline checkout assistants.
+1. **Point of Sale (`/#/pos`):** Browse the pre-seeded catalog with local CC0/PDM demo photos, open the ready-to-checkout draft ticket **`Mesa 2 · Demo`**, try quick discounts, split payment, or offline checkout assistants.
 2. **Catalog (`/#/inventory`):** Review the hybrid `web_sync` / `pos_only` catalog, variants, low-stock traffic lights, and Kardex movement history.
 3. **Promotions (`/#/promotions`):** Inspect local bundle rules such as **`3 Stickers por $60`**.
 4. **Partners (`/#/partners`):** Explore consignment and wholesale tracking isolated from cash cuts.
@@ -334,10 +334,10 @@ Prueba **`lectorpobre-pos`** directamente en el navegador (sin instalación):
 
 - **URL:** [https://jose-pablo-martinez.github.io/lectorPobre-pos/](https://jose-pablo-martinez.github.io/lectorPobre-pos/)
 
-> **Datos 100 % ficticios y locales:** Todos los productos, miniaturas SVG, ventas, aliados y cortes mostrados en la Demo Web son sintéticos y viven localmente en el navegador mediante `sql.js` (SQLite WASM) e IndexedDB. No existe backend remoto, inicio de sesión ni datos reales del estudio.
+> **Datos 100 % ficticios y locales:** Todos los productos, fotos de ejemplo (`public/demo-images/`), ventas, aliados y cortes mostrados en la Demo Web son sintéticos y viven localmente en el navegador mediante `sql.js` (SQLite WASM) e IndexedDB. No existe backend remoto, inicio de sesión ni datos reales del estudio.
 
 #### Recorrido Guiado de 2 Minutos
-1. **Punto de venta (`/#/pos`):** Explora el catálogo precargado con miniaturas SVG offline, abre el borrador **`Mesa 2 · Demo`**, aplica descuentos o prueba pago mixto y asistentes offline en caja.
+1. **Punto de venta (`/#/pos`):** Explora el catálogo precargado con fotos locales de ejemplo (CC0/PDM), abre el borrador **`Mesa 2 · Demo`**, aplica descuentos o prueba pago mixto y asistentes offline en caja.
 2. **Catálogo (`/#/inventory`):** Revisa el catálogo híbrido (`web_sync` / `pos_only`), variantes, semáforo de stock e historial Kardex.
 3. **Promociones (`/#/promotions`):** Consulta las reglas locales de descuento, como **`3 Stickers por $60`**.
 4. **Aliados (`/#/partners`):** Revisa envíos, consignación y liquidaciones aisladas del corte de caja.

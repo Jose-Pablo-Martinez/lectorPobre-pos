@@ -36,7 +36,7 @@ describe('Componentes base táctiles accesibles (`src/shared/components/`)', () 
 
   it('renderiza DemoBanner literal con icono Lucide y contraste alto [UT-UI-03]', () => {
     const wrapper = track(mount(DemoBanner));
-    expect(wrapper.text()).toBe('MODO DEMO — Datos ficticios');
+    expect(wrapper.text()).toBe('MODO DEMO');
     expect(wrapper.get('output').classes()).toContain('bg-demo-bg');
   });
 

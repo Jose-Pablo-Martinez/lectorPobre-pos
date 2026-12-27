@@ -13,6 +13,6 @@ import { AlertTriangle } from '@lucide/vue';
     class="px-safe-viewport pt-safe-banner flex w-full items-center justify-center gap-2 bg-demo-bg py-2 text-sm font-semibold text-demo-ink"
   >
     <AlertTriangle class="h-4 w-4 shrink-0" aria-hidden="true" />
-    <span>MODO DEMO — Datos ficticios</span>
+    <span>MODO DEMO</span>
   </output>
 </template>

@@ -50,7 +50,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     expect(router.currentRoute.value.path).toBe('/pos');
     expect(wrapper.text()).toContain('LectorPobre POS');
     expect(wrapper.text()).toContain('Punto de venta');
-    expect(wrapper.text()).not.toContain('MODO DEMO — Datos ficticios');
+    expect(wrapper.text()).not.toContain('MODO DEMO');
     expect(wrapper.find('img[alt="Lector Pobre"]').exists()).toBe(true);
     expect(wrapper.get('header').classes()).toContain('pt-safe-header');
   });
@@ -73,7 +73,7 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
     wrappers.push(wrapper);
 
     const demoBanner = wrapper.get('output');
-    expect(demoBanner.text()).toBe('MODO DEMO — Datos ficticios');
+    expect(demoBanner.text()).toBe('MODO DEMO');
     expect(demoBanner.classes()).toContain('pt-safe-banner');
     expect(wrapper.get('header').classes()).not.toContain('pt-safe-header');
     expect(wrapper.text()).toContain('Entorno: demo');
@@ -116,10 +116,10 @@ describe('App.vue — shell adaptativo, redirección /pos y Modo Demo', () => {
       wrappers.push(wrapper);
       await flushPromises();
 
-      expect(wrapper.text()).not.toContain('MODO DEMO — Datos ficticios');
+      expect(wrapper.text()).not.toContain('MODO DEMO');
       setAppServices({ ...ctx.services, dbMode: 'demo' });
       await flushPromises();
-      expect(wrapper.get('output').text()).toBe('MODO DEMO — Datos ficticios');
+      expect(wrapper.get('output').text()).toBe('MODO DEMO');
 
       // Botón Atrás cierra overlay superior primero, luego regresa a /pos y finalmente cede al sistema
       let closedByBack = false;

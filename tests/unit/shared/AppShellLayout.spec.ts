@@ -97,7 +97,7 @@ describe('AppShellLayout — navegación adaptativa MD3 (vertical, horizontal y 
     });
     wrappers.push(wrapper);
 
-    expect(wrapper.text()).toContain('MODO DEMO — Datos ficticios');
+    expect(wrapper.text()).toContain('MODO DEMO');
     const darkThemeButton = wrapper.get('button[aria-label="Cambiar a modo claro"]');
     expect(darkThemeButton.attributes('title')).toBe('Cambiar a modo claro');
     expect(darkThemeButton.find('svg').classes()).toContain('text-status-warn');

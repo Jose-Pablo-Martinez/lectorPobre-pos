@@ -1,11 +1,13 @@
 /**
  * @file demoSeed.integration.spec.ts
  * @description Pruebas reales en SQLite 3FN (`001..003`) para el perfil `'portfolio'` de
- * `seedDemoDatabase`: miniaturas SVG offline, catálogo híbrido `web_sync`/`pos_only`,
+ * `seedDemoDatabase`: miniaturas fotográficas locales, catálogo híbrido `web_sync`/`pos_only`,
  * sesiones/cortes exactos, borrador abierto, bitácora `sync_logs`, idempotencia y validez
  * del archivo `catalogo_prueba_demo.csv`.
  * @satisfies RF-03, RF-04, RF-17..RF-22, RF-32, RF-37, RF-38, RC-07, SEC-07
  */
+import { existsSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildCsvSetImportPlan, parseIncomingCsv } from '@/core/services/csvCodec';
 import { seedDemoDatabase } from '@/database/demoSeed';
@@ -23,7 +25,7 @@ describe('seedDemoDatabase (profile: portfolio) — portafolio completo e idempo
     await ctx.cleanup();
   });
 
-  it('siembra 7 módulos poblados, miniaturas SVG, corte exacto, CSV de prueba válido y sin duplicados', async () => {
+  it('siembra 7 módulos poblados, miniaturas reales, corte exacto, CSV de prueba válido y sin duplicados', async () => {
     ctx = await setupPosTestServices();
 
     const first = await seedDemoDatabase(ctx.services.repos, { profile: 'portfolio' });
@@ -42,7 +44,13 @@ describe('seedDemoDatabase (profile: portfolio) — portafolio completo e idempo
     const products = await ctx.services.repos.products.listProductsWithVariants(true);
     expect(products).toHaveLength(8);
     for (const product of products) {
-      expect(product.localImagePath?.startsWith('data:image/svg+xml;utf8,')).toBe(true);
+      expect(product.localImagePath).toMatch(/\/demo-images\/[a-z-]+\.jpg$/);
+      const imageFile = resolve(
+        process.cwd(),
+        'public/demo-images',
+        basename(product.localImagePath ?? ''),
+      );
+      expect(existsSync(imageFile)).toBe(true);
     }
 
     const bySku = new Map(
