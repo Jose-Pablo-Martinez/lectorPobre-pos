@@ -18,6 +18,19 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
+## [1.2.2] - 2026-12-26
+
+### Corregido
+
+- **Descarga nativa de miniaturas en Android sin bloqueos CORS (`capacitorHttpImageFetcher.ts`, `CapacitorFileTransferAdapter.ts`, `RF-03`, `RNF-03`):** ejecuta las descargas de miniaturas remotas vía `CapacitorHttp.get()` (`responseType: 'arraybuffer'`) fuera del WebView, evitando enviar `Origin: https://localhost` contra Sanity CDN u otros hosts `https://` sin modificar la configuración CORS de Sanity ni parchear `window.fetch` globalmente. Conserva códigos HTTP reales (`400`, `403`, `404`, `415`, `429`, `5xx`), timeout, reintento automático y fallback de Sanity.
+- **Decodificación Base64 multilínea (`platformBinaryHelpers.ts`):** `base64ToUint8Array()` elimina saltos de línea `\r`/`\n` emitidos por `android.util.Base64.DEFAULT` antes de decodificar.
+
+### Cambiado
+
+- **Versionado Android y paquete (`package.json`, `android/app/build.gradle`):** sincronizados `version` / `versionName` en **`1.2.2`** y elevado `versionCode` a **`5`**.
+
+---
+
 ## [1.2.1] - 2026-12-26
 
 ### Agregado
@@ -144,7 +157,8 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/
 
 ---
 
-[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/Jose-Pablo-Martinez/lectorPobre-pos/compare/v1.0.0...v1.1.0

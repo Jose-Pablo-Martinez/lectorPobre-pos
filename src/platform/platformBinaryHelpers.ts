@@ -75,7 +75,9 @@ export function uint8ArrayToBase64(bytes: Uint8Array): string {
  */
 export function base64ToUint8Array(base64: string): Uint8Array {
   const commaIndex = base64.indexOf(',');
-  const payload = commaIndex >= 0 ? base64.slice(commaIndex + 1) : base64;
+  const rawPayload = commaIndex >= 0 ? base64.slice(commaIndex + 1) : base64;
+  // Android `Base64.DEFAULT` inserta saltos de línea cada 76 caracteres; se limpian linealmente.
+  const payload = rawPayload.replaceAll('\n', '').replaceAll('\r', '').trim();
   if (typeof atob === 'function') {
     const binary = atob(payload);
     const bytes = new Uint8Array(binary.length);

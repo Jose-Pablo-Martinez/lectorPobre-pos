@@ -4,7 +4,7 @@
  * miniaturas cacheadas `<= 240×240 px` y compartición vía hoja nativa Share de Android.
  * @satisfies RF-03, RF-04, RF-16, RF-24, RF-25, RF-28..RF-30, RF-36, RNF-03, RNF-10
  */
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import { AppError } from '@/core/domain';
@@ -15,11 +15,16 @@ import type {
   ThumbnailCacheResult,
 } from '@/core/ports';
 import {
+  type ImageBinaryFetcher,
   type SelectedBrowserFile,
   executeThumbnailCachePipeline,
   pickBrowserFile,
   resizeImageBytes,
 } from '@/platform/browserMediaHelpers';
+import {
+  type NativeHttpFacade,
+  createCapacitorImageFetcher,
+} from './capacitorHttpImageFetcher';
 import {
   isShareCancelledError,
   resolveImageMaxDimensionPx,
@@ -28,6 +33,7 @@ import {
 } from '@/platform/platformBinaryHelpers';
 
 export type { SelectedBrowserFile } from '@/platform/browserMediaHelpers';
+export type { NativeHttpFacade } from './capacitorHttpImageFetcher';
 
 /** Fachada mínima inyectable de `@capacitor/filesystem`. */
 export interface FileTransferFilesystemFacade {
@@ -57,6 +63,7 @@ export interface CapacitorFileTransferAdapterDeps {
   readonly filesystem?: FileTransferFilesystemFacade;
   readonly share?: ShareFacade;
   readonly pickFile?: (accept: string) => Promise<SelectedBrowserFile | null>;
+  readonly httpClient?: NativeHttpFacade;
   readonly fetchBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly resizeImageBytes?: (
     bytes: Uint8Array,
@@ -71,6 +78,7 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
   private readonly filesystem: FileTransferFilesystemFacade;
   private readonly share: ShareFacade;
   private readonly pickFile: (accept: string) => Promise<SelectedBrowserFile | null>;
+  private readonly nativeImageFetcher: ImageBinaryFetcher;
   private readonly customFetchBytes?: (url: string) => Promise<Uint8Array | null>;
   private readonly customResizeImageBytes?: (
     bytes: Uint8Array,
@@ -88,6 +96,7 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     this.filesystem = deps.filesystem ?? Filesystem;
     this.share = deps.share ?? Share;
     this.pickFile = deps.pickFile ?? pickBrowserFile;
+    this.nativeImageFetcher = createCapacitorImageFetcher(deps.httpClient ?? CapacitorHttp);
     this.customFetchBytes = deps.fetchBytes;
     this.customResizeImageBytes = deps.resizeImageBytes;
     this.resizeImageBytes = deps.resizeImageBytes ?? resizeImageBytes;
@@ -205,6 +214,8 @@ export class CapacitorFileTransferAdapter implements IFileTransferAdapter {
     return executeThumbnailCachePipeline({
       cacheKey,
       remoteUrl,
+      // Usa descarga HTTP nativa en Android para omitir CORS del WebView sin tocar Sanity.
+      fetchOnce: this.nativeImageFetcher,
       customFetchBytes: this.customFetchBytes,
       customResizeBytes: this.customResizeImageBytes
         ? (bytes, maxDim) => this.customResizeImageBytes!(bytes, maxDim, 'jpeg')
