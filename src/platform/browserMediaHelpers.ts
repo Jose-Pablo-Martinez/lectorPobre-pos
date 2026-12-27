@@ -51,12 +51,16 @@ export type ImageResizeResult =
   | { readonly ok: true; readonly bytes: Uint8Array }
   | { readonly ok: false; readonly detail: string };
 
+/** Firma inyectable de descarga binaria de un único intento con diagnóstico HTTP/red. */
+export type ImageBinaryFetcher = (url: string, timeoutMs: number) => Promise<ImageBinaryFetchResult>;
+
 /** Opciones del pipeline compartido de descarga y cacheo local de miniaturas. */
 export interface ThumbnailCachePipelineOptions {
   readonly cacheKey: string;
   readonly remoteUrl: string;
   readonly checkExisting: (safeKey: string) => Promise<string | null>;
   readonly persistBytes: (safeKey: string, bytes: Uint8Array) => Promise<string>;
+  readonly fetchOnce?: ImageBinaryFetcher;
   readonly customFetchBytes?: (url: string) => Promise<Uint8Array | null>;
   readonly customResizeBytes?: (bytes: Uint8Array, maxDimensionPx: number) => Promise<Uint8Array>;
   readonly timeoutMs?: number;
@@ -163,7 +167,13 @@ export function classifyHttpFailure(status: number): {
   };
 }
 
-function isBrowserOffline(): boolean {
+/**
+ * Indica si el entorno de ejecución reporta ausencia explícita de conectividad (`navigator.onLine === false`).
+ *
+ * @returns `true` cuando el navegador o WebView informa estado sin conexión.
+ * @satisfies RF-03, RNF-03
+ */
+export function isBrowserOffline(): boolean {
   return globalThis.navigator?.onLine === false;
 }
 
@@ -171,7 +181,15 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && (error.name === 'AbortError' || error.message === 'AbortError');
 }
 
-function validateDownloadedContent(
+/**
+ * Valida tipo MIME y longitud mínima (> 0 bytes) de una imagen descargada.
+ *
+ * @param bytes - Contenido binario descargado.
+ * @param contentType - Valor del encabezado `Content-Type`, si el servidor lo envió.
+ * @returns Fallo `invalid_content` clasificado o `null` cuando la respuesta es aceptable.
+ * @satisfies RF-03, RNF-03
+ */
+export function validateDownloadedImageContent(
   bytes: Uint8Array,
   contentType: string | null,
 ): ImageBinaryFetchResult | null {
@@ -245,7 +263,7 @@ export async function fetchImageBinaryOnce(
     }
     const contentType = response.headers?.get('content-type') ?? null;
     const bytes = new Uint8Array(await response.arrayBuffer());
-    const contentError = validateDownloadedContent(bytes, contentType);
+    const contentError = validateDownloadedImageContent(bytes, contentType);
     if (contentError) {
       return contentError;
     }
@@ -296,16 +314,21 @@ function sleepMs(delayMs: number): Promise<void> {
  */
 export async function fetchImageBinaryWithDiagnostics(
   url: string,
-  options: { readonly timeoutMs?: number; readonly retryDelayMs?: number } = {},
+  options: {
+    readonly timeoutMs?: number;
+    readonly retryDelayMs?: number;
+    readonly fetchOnce?: ImageBinaryFetcher;
+  } = {},
 ): Promise<ImageBinaryFetchResult> {
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_FETCH_RETRY_DELAY_MS;
-  const firstAttempt = await fetchImageBinaryOnce(url, timeoutMs);
+  const runFetch = options.fetchOnce ?? fetchImageBinaryOnce;
+  const firstAttempt = await runFetch(url, timeoutMs);
   if (firstAttempt.ok || !firstAttempt.retryable || isBrowserOffline()) {
     return firstAttempt;
   }
   await sleepMs(retryDelayMs);
-  return fetchImageBinaryOnce(url, timeoutMs);
+  return runFetch(url, timeoutMs);
 }
 
 /**
@@ -313,13 +336,17 @@ export async function fetchImageBinaryWithDiagnostics(
  * ante HTTP `400`/`415`, recurriendo a la URL `https:` original sin parámetros extra.
  *
  * @param remoteUrl - URL remota original almacenada en catálogo.
- * @param options - Timeout y retardo de reintento opcionales.
+ * @param options - Timeout, retardo de reintento y transporte HTTP opcionales.
  * @returns Resultado diagnóstico con bytes listos para validar y redimensionar.
  * @satisfies RF-03, RNF-02, RNF-03
  */
 export async function downloadThumbnailWithFallback(
   remoteUrl: string,
-  options: { readonly timeoutMs?: number; readonly retryDelayMs?: number } = {},
+  options: {
+    readonly timeoutMs?: number;
+    readonly retryDelayMs?: number;
+    readonly fetchOnce?: ImageBinaryFetcher;
+  } = {},
 ): Promise<ImageBinaryFetchResult> {
   const rawUrl = normalizeRemoteImageUrl(remoteUrl);
   if (!rawUrl) {
@@ -492,6 +519,7 @@ export async function executeThumbnailCachePipeline(
     const fetchResult = await downloadThumbnailWithFallback(options.remoteUrl, {
       timeoutMs: options.timeoutMs,
       retryDelayMs: options.retryDelayMs,
+      fetchOnce: options.fetchOnce,
     });
     if (!fetchResult.ok) {
       return fetchResult;
