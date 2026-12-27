@@ -2,7 +2,7 @@
  * @file st10-web-demo-portfolio.spec.ts
  * @description Flujo E2E `ST-10` en móvil (`360×800`) y tableta (`1024×768`) validando la Demo Web
  * estática bajo `/lectorPobre-pos/` con router hash (`VITE_ROUTER_MODE=hash`), siembra automática
- * `portfolio`, miniaturas SVG offline, sesiones demo, CSV de prueba, reinicio seguro (`SEC-07`),
+ * `portfolio`, miniaturas fotográficas locales, sesiones demo, CSV de prueba, reinicio seguro (`SEC-07`),
  * recarga en subrutas hash y salud de consola/red/`sql-wasm.wasm`.
  * @satisfies ST-10, RC-01, RC-02, RC-07, SEC-07
  */
@@ -59,12 +59,12 @@ async function expectHorizontalFit(page: Page): Promise<void> {
   expect(hasOverflow).toBe(false);
 }
 
-async function expectLoadedSvgThumbnails(page: Page, minCount: number): Promise<void> {
+async function expectLoadedDemoThumbnails(page: Page, minCount: number): Promise<void> {
   await expect
     .poll(async () =>
       page.evaluate(() => {
         const imgs = Array.from(document.querySelectorAll('img')).filter((img) =>
-          img.getAttribute('src')?.startsWith('data:image/svg+xml'),
+          img.getAttribute('src')?.includes('/lectorPobre-pos/demo-images/'),
         );
         return imgs.filter((img) => img.complete && img.naturalWidth > 0).length;
       }),
@@ -123,10 +123,10 @@ test.describe('ST-10 — Demo Web de portafolio en GitHub Pages (/lectorPobre-po
     await expect(page.getByText('Sticker Periquito Lector').first()).toBeVisible();
     await guide.expectClosed();
 
-    // 2. Ruta #/pos: DemoBanner persistente, miniaturas SVG reales y borrador abierto "Mesa 2 · Demo"
+    // 2. Ruta #/pos: DemoBanner persistente, miniaturas reales cargadas y borrador abierto "Mesa 2 · Demo"
     await shell.expectDemoBannerVisible();
     await expect(page).toHaveURL(/\/lectorPobre-pos\/#\/pos$/);
-    await expectLoadedSvgThumbnails(page, 5);
+    await expectLoadedDemoThumbnails(page, 5);
     await expectDraftPresence(page, shell, ['Mesa 2 · Demo']);
 
     // 3. Ruta #/inventory + recarga directa F5
