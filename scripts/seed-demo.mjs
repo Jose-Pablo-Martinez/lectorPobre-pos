@@ -26,56 +26,15 @@ const MIGRATION_PATHS = [
 const DEFAULT_OUT_PATH = resolve(process.cwd(), 'lectorpobre_demo.db');
 const NOW_ISO = new Date().toISOString();
 
-function encodeSvgThumb(innerSvg, background) {
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">` +
-    `<rect x="2" y="2" width="92" height="92" rx="16" fill="${background}" stroke="#18181b" stroke-width="3"/>` +
-    `${innerSvg}</svg>`;
-  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-}
-
 const DEMO_THUMBS = {
-  periquito: encodeSvgThumb(
-    '<circle cx="48" cy="48" r="28" fill="#ffd000" stroke="#18181b" stroke-width="3"/>' +
-      '<ellipse cx="48" cy="54" rx="16" ry="20" fill="#0073a8" stroke="#18181b" stroke-width="3"/>' +
-      '<circle cx="48" cy="37" r="12" fill="#edf8f1" stroke="#18181b" stroke-width="3"/>' +
-      '<path d="M44 40 L52 40 L48 47 Z" fill="#e4007c" stroke="#18181b" stroke-width="2"/>',
-    '#edf8f1',
-  ),
-  gato: encodeSvgThumb(
-    '<rect x="24" y="42" width="48" height="32" rx="10" fill="#0073a8" stroke="#18181b" stroke-width="3"/>' +
-      '<path d="M32 42 L34 26 L44 38 L52 38 L62 26 L64 42 Z" fill="#ffd000" stroke="#18181b" stroke-width="3"/>',
-    '#fff8db',
-  ),
-  ajolote: encodeSvgThumb(
-    '<ellipse cx="48" cy="48" rx="25" ry="20" fill="#ffd6e8" stroke="#18181b" stroke-width="3"/>' +
-      '<path d="M24 34 L12 28 M24 44 L10 44 M72 34 L84 28 M72 44 L86 44" stroke="#e4007c" stroke-width="5" stroke-linecap="round"/>',
-    '#f1f5f9',
-  ),
-  dragon: encodeSvgThumb(
-    '<circle cx="48" cy="20" r="8" fill="none" stroke="#18181b" stroke-width="3.5"/>' +
-      '<path d="M30 42 L48 30 L66 42 L60 72 L36 72 Z" fill="#0073a8" stroke="#18181b" stroke-width="3"/>',
-    '#e0f2fe',
-  ),
-  fantasma: encodeSvgThumb(
-    '<path d="M28 74 V44 a20 20 0 0 1 40 0 v30 l-10 -8 l-10 8 l-10 -8 Z" fill="#ffffff" stroke="#18181b" stroke-width="3"/>',
-    '#fdf2f8',
-  ),
-  zorro: encodeSvgThumb(
-    '<path d="M22 30 L34 22 L42 36 H54 L62 22 L74 30 L68 58 L48 76 L28 58 Z" fill="#ffd000" stroke="#18181b" stroke-width="3"/>',
-    '#fef3c7',
-  ),
-  luna: encodeSvgThumb(
-    '<circle cx="48" cy="48" r="30" fill="#0073a8" stroke="#18181b" stroke-width="3"/>' +
-      '<path d="M56 26 a22 22 0 1 0 12 38 a17 17 0 1 1 -12 -38 Z" fill="#ffd000" stroke="#18181b" stroke-width="2.5"/>',
-    '#e0f2fe',
-  ),
-  jardin: encodeSvgThumb(
-    '<rect x="20" y="14" width="56" height="68" rx="4" fill="#edf8f1" stroke="#18181b" stroke-width="3"/>' +
-      '<circle cx="36" cy="32" r="9" fill="#ffd000" stroke="#18181b" stroke-width="2.5"/>' +
-      '<circle cx="62" cy="36" r="7" fill="#e4007c" stroke="#18181b" stroke-width="2.5"/>',
-    '#ffffff',
-  ),
+  periquito: '/demo-images/sticker-periquito.jpg',
+  gato: '/demo-images/sticker-gato.jpg',
+  ajolote: '/demo-images/sticker-ajolote.jpg',
+  dragon: '/demo-images/llavero-dragon.jpg',
+  fantasma: '/demo-images/llavero-fantasma.jpg',
+  zorro: '/demo-images/pin-zorro.jpg',
+  luna: '/demo-images/pin-luna.jpg',
+  jardin: '/demo-images/print-jardin.jpg',
 };
 
 function parseCliArgs(argv) {
