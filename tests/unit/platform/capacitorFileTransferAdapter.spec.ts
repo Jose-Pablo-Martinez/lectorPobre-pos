@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CapacitorFileTransferAdapter,
   type FileTransferFilesystemFacade,
+  type NativeHttpFacade,
   type SelectedBrowserFile,
   type ShareFacade,
 } from '@/platform/capacitor/CapacitorFileTransferAdapter';
+import { uint8ArrayToBase64 } from '@/platform/platformBinaryHelpers';
 
 function createFakeSelectedFile(name: string, content: string): SelectedBrowserFile {
   const bytes = new TextEncoder().encode(content);
@@ -224,5 +226,75 @@ describe('CapacitorFileTransferAdapter — SAF, miniaturas cacheadas y Share nat
     expect(
       await adapter.localFileExists('file:///data/user/0/app/files/thumbnails/missing.jpg'),
     ).toBe(false);
+  });
+
+  it('descarga vía CapacitorHttp nativo preservando fallback Sanity 400, reintento 503 y error 404', async () => {
+    const { filesystem, share } = createFakeFsAndShare();
+    const rawBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9, 1, 2, 3, 4]);
+    const b64 = uint8ArrayToBase64(rawBytes);
+    const multilineB64 = `${b64.slice(0, 4)}\n${b64.slice(4)}\n`;
+    const httpClient: NativeHttpFacade = {
+      get: vi
+        .fn()
+        // Caso 1: Sanity CDN rechaza parámetros transformados (400) -> fallback a URL original
+        .mockResolvedValueOnce({ status: 400, data: 'bad params' })
+        .mockResolvedValueOnce({
+          status: 200,
+          headers: { 'Content-Type': 'image/jpeg' },
+          data: multilineB64,
+        })
+        // Caso 2: HTTP 503 -> reintento automático exitoso
+        .mockResolvedValueOnce({ status: 503, data: 'busy' })
+        .mockResolvedValueOnce({
+          status: 200,
+          headers: { 'Content-Type': 'image/png' },
+          data: b64,
+        })
+        // Caso 3: HTTP 404 -> fallo permanente sin reintento
+        .mockResolvedValueOnce({ status: 404, data: 'not found' }),
+    };
+    const adapter = new CapacitorFileTransferAdapter({
+      filesystem,
+      share,
+      httpClient,
+      resizeImageBytes: (bytes) => Promise.resolve(bytes),
+    });
+
+    const sanityRes = await adapter.cacheThumbnailDetailed(
+      'native_sanity_1',
+      'https://cdn.sanity.io/images/demo/prod/fox.png?w=1200',
+    );
+    expect(sanityRes.ok).toBe(true);
+    expect(httpClient.get).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        url: 'https://cdn.sanity.io/images/demo/prod/fox.png?w=240&h=240&fit=max&fm=jpg&q=82',
+        responseType: 'arraybuffer',
+      }),
+    );
+    expect(httpClient.get).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        url: 'https://cdn.sanity.io/images/demo/prod/fox.png?w=1200',
+      }),
+    );
+
+    const retryRes = await adapter.cacheThumbnailDetailed(
+      'native_retry_503',
+      'https://example.invalid/flaky.png',
+    );
+    expect(retryRes.ok).toBe(true);
+
+    const missingRes = await adapter.cacheThumbnailDetailed(
+      'native_missing_404',
+      'https://example.invalid/missing.png',
+    );
+    expect(missingRes).toMatchObject({
+      ok: false,
+      reason: 'http_error',
+      httpStatus: 404,
+      retryable: false,
+    });
+    expect(httpClient.get).toHaveBeenCalledTimes(5);
   });
 });

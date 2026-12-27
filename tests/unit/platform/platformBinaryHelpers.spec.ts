@@ -39,6 +39,8 @@ describe('platformBinaryHelpers — utilidades binarias y saneamiento compartido
     const encoded = uint8ArrayToBase64(original);
     expect(base64ToUint8Array(encoded)).toEqual(original);
     expect(base64ToUint8Array(`data:application/octet-stream;base64,${encoded}`)).toEqual(original);
+    // Tolerancia a saltos de línea emitidos por android.util.Base64.DEFAULT
+    expect(base64ToUint8Array(`${encoded.slice(0, 4)}\r\n${encoded.slice(4)}\n`)).toEqual(original);
 
     vi.stubGlobal('btoa', undefined);
     vi.stubGlobal('atob', undefined);
